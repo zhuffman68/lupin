@@ -56,10 +56,13 @@ Explicit retries and changed shop pixels retain their normal scheduling.
 Two independently complete capped frames can establish the inventory-primary
 role with different widths or fitted bottom alignment. Incomplete sibling
 recovery keeps its tighter top/width constraints. A failed source-bound title
-uses its current full measured header instead of generic popup searches. Explicit
-retries can replace a short OCR fragment only after two full-header readings
-agree; subsequent unchanged-title cache hits return that complete reading.
-Neither path guesses a name or borrows the comparison's title.
+uses its current full measured header. When visible ink continues beyond a
+short marker read, Lupin checks the full header within the same request. Two
+full-header readings must agree before Lupin caches and prices that name. An
+unreadable full header is cached against its current ink so stationary captures
+can reuse that decision. A newly verified inventory title can request its own
+spelling retry promptly even if the previous item just retried. A visible price
+still requires a catalog match and current inventory and title pixels.
 
 The annotation's pointer region is the actual proved inventory cell, transformed
 into screen coordinates, rather than the entire game area. Scaled cells retain

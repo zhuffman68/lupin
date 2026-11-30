@@ -1,5 +1,6 @@
 """Offline reference navigation, real image decoders and visible-only motion."""
 import base64
+import json
 from pathlib import Path
 from unittest.mock import patch
 import tempfile
@@ -11,11 +12,12 @@ from PySide6.QtNetwork import QNetworkReply
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication,QLabel,QSlider,QPushButton
 from price_lens.domain import Catalog,Quote
+from price_lens.reference_drop_pack import decode_drop_pack
 from price_lens.reference_service import ReferenceService
 from price_lens.reference_media import ReferenceMedia,ReferenceSprite,decode
 from price_lens.reference_ui import DatabasePanel
 from price_lens.watchlist import Watchlist
-from test_reference import generation,report,documents,allow_fixture
+from test_reference import acquisition_notice,generation,report,documents,allow_fixture,pack_bytes
 
 ANIMATION=base64.b64decode('UklGRoQAAABXRUJQVlA4WAoAAAACAAAABwAABwAAQU5JTQYAAAAAAAAAAABBTk1GKAAAAAAAAAAAAAcAAAcAAFAAAAJWUDhMDwAAAC8HwAEABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAcAAAcAAHgAAABWUDhMDwAAAC8HwAEAB1DAiP4HIqL/AQA=')
 ICON='https://osmsdataexplorer.com/data/current/images/items/00001001.png'
@@ -86,7 +88,7 @@ class DatabaseUiTests(unittest.TestCase):
     def test_shop_sightings_is_a_third_item_tab_and_navigation_preserves_it(self):
         p=self.panel;self.app.setProperty('reduceMotion',True);p.resize(460,680)
         p.open(('items',1001));self.app.processEvents()
-        self.assertEqual([p.detail.tabs.tabText(i) for i in range(p.detail.tabs.count())],['Overview','Sources','Where seen'])
+        self.assertEqual([p.detail.tabs.tabText(i) for i in range(p.detail.tabs.count())],['Overview','Sources','Where seen','History'])
         self.assertLessEqual(p.detail.tabs.tabBar().sizeHint().width(),p.detail.tabs.width())
         p.detail.tabs.setCurrentIndex(2);p.open(('monsters',13));self.app.processEvents()
         self.assertNotIn('Where seen',[p.detail.tabs.tabText(i) for i in range(p.detail.tabs.count())])
@@ -99,9 +101,53 @@ class DatabaseUiTests(unittest.TestCase):
         self.assertIn('Mushroom Garden',labels);self.assertIn('40.00% observed',labels);self.assertIn('100 kills',labels)
         p.open(('items',4001));self.assertEqual(p.selected.kind,'items');p.detail.tabs.setCurrentIndex(1)
         self.assertIn('Green Mushroom',' '.join(row['name'] for row in p.detail.drop_list.records))
+        mushroom=next(row for row in p.detail.drop_list.records if row['target']==('monsters',13))
+        self.assertEqual(mushroom['detail'],'Lv. 14 · Mushroom Garden')
+        self.assertIn('31 spawn points',mushroom['tip'])
         p.go_back();self.assertEqual(p.selected.key,('monsters',13))
         p.go_back();self.assertIsNone(p.selected);self.assertEqual(p.kind,'monsters');self.assertEqual(p.query.text(),'green')
         self.assertEqual(p.results.count(),1)
+
+    def test_personal_drop_note_displays_its_source_in_both_database_views(self):
+        from datetime import date
+        from price_lens.reference_drop_notes import DROP_NOTES_FILE, load_drop_notes
+
+        url='https://example.org/classic/monster/13'
+        note=dict(monster_id=13,monster_name='Green Mushroom',item_id=1001,item_name='Leaf Earrings',
+                  source_url=url,source_name='Reviewed Classic World report',checked_on=date.today().isoformat())
+        path=self.panel.store.path.with_name(DROP_NOTES_FILE)
+        path.write_text(json.dumps(dict(schema_version=1,market='Classic World',reports=[note])))
+        self.panel.store.local_drop_notes=load_drop_notes(path)
+        self.app.setProperty('reduceMotion',True)
+        p=self.panel
+        p.open(('monsters',13));p.detail.tabs.setCurrentIndex(2);self.app.processEvents()
+        row=next(row for row in p.detail.drop_list.records if row['target']==('items',1001))
+        self.assertEqual(row['rate'],'Reported')
+        self.assertIn('Source checked '+note['checked_on'],row['tip'])
+        urls=[]
+        p.source_requested.connect(urls.append)
+        p.detail.open_reports()
+        self.assertEqual(urls,[url])
+
+        p.open(('items',1001));p.detail.tabs.setCurrentIndex(1);self.app.processEvents()
+        row=next(row for row in p.detail.source_list.records if row['target']==('monsters',13))
+        self.assertIn(note['source_name'],row['tip'])
+
+    def test_drop_pack_refreshes_open_item_sources_in_place(self):
+        self.app.setProperty('reduceMotion',True)
+        p=self.panel;p.resize(460,680);p.open(('items',1001));p.detail.tabs.setCurrentIndex(1)
+        detail=p.detail
+        self.assertFalse(any(row['target']==('monsters',13) for row in detail.source_list.records))
+        document=json.loads(pack_bytes())
+        document['reports'][0].update(evidence='official',event_ends_on='2020-01-05',context='Seasonal fixture')
+        self.service.store.save_drop_pack(decode_drop_pack(json.dumps(document).encode()))
+        self.service.updated.emit();self.app.processEvents()
+        self.assertIs(p.detail,detail)
+        row=next(row for row in detail.source_list.records if row['target']==('monsters',13))
+        self.assertEqual(row['rate'],'Past event drop')
+        self.assertIn('Seasonal fixture',row['tip'])
+        p.open(('monsters',13));p.detail.tabs.setCurrentIndex(2);self.app.processEvents()
+        self.assertTrue(any(row['target']==('items',1001) for row in p.detail.drop_list.records))
 
     def test_item_overview_uses_full_width_without_an_inner_scrollbar(self):
         from PySide6.QtWidgets import QScrollArea
@@ -241,7 +287,7 @@ class DatabaseUiTests(unittest.TestCase):
         for key in (('items',1001),('monsters',13),('items',5001)):
             p.open(key);QCoreApplication.sendPostedEvents(None,QEvent.Type.DeferredDelete);self.app.processEvents()
             self.assertEqual(p.detail.findChildren(QSlider),[]);self.assertIsNone(p.rank_slider)
-        self.assertEqual([p.detail.tabs.tabText(i) for i in range(p.detail.tabs.count())],['Sources','Where seen']);self.assertIsNone(p.detail.drop_list)
+        self.assertEqual([p.detail.tabs.tabText(i) for i in range(p.detail.tabs.count())],['Sources','Where seen','History']);self.assertIsNone(p.detail.drop_list)
         labels=' '.join(w.text() for w in p.detail.findChildren(QLabel))
         self.assertNotIn('No confirmed',labels)
         self.assertFalse(any(w.isVisible() and 'reports' in w.text().lower() for w in p.detail.findChildren(QPushButton)))
@@ -262,6 +308,18 @@ class DatabaseUiTests(unittest.TestCase):
         with patch.object(self.service.extra.pool,'submit') as submit:
             self.panel.open(('items',5001));submit.assert_not_called()
         self.assertIsNone(self.panel.detail.drop_list);self.assertIsNone(self.service.extra.pending)
+
+    def test_cash_acquisition_shows_a_dated_source_without_a_drop_panel(self):
+        notice=acquisition_notice(event_ends_on='2020-01-01',context='January rotation')
+        self.service.store.save_drop_pack(decode_drop_pack(pack_bytes(acquisitions=[notice])))
+        panel=self.panel;links=[];panel.source_requested.connect(links.append)
+        panel.open(('items',5001));self.app.processEvents()
+        detail=panel.detail
+        self.assertIsNone(detail.drop_list);self.assertIsNone(detail.source_entry());self.assertTrue(detail.report_button.isHidden())
+        row,=detail.source_list.records
+        self.assertEqual((row['name'],row['subtitle']),('Test crate','Past cash shop crate'))
+        detail.navigate(row['target'])
+        self.assertEqual(links,[notice['source_url']])
 
     def test_detail_subpages_slide_and_background_updates_do_not_restart_navigation(self):
         self.app.setProperty('reduceMotion',False);self.search('monsters','green');self.panel.open_first();QTest.qWait(270)

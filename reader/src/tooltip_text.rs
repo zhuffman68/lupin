@@ -18,12 +18,11 @@ pub struct AlternativeTitles {
     cache: VecDeque<(Vec<u8>,Vec<String>)>,
 }
 
-/// Reuse a complete, already recognized marker title only. The selector still
-/// proves the current source/pane; this cache supplies neither source authority
-/// nor a name for changed ink. Cold reads retain the ordinary one-pass reader.
+/// Reuse a complete marker title, or a prior failed full-header read. The
+/// selector still proves the current source/pane before checking this cache.
 #[derive(Default)]
 pub struct MarkerTitles {
-    cache: VecDeque<(Vec<u8>,ScreenRect,String)>,
+    cache: VecDeque<(Vec<u8>,Option<(ScreenRect,String)>)>,
 }
 
 fn title_local(capture:&ItemCapture,area:ScreenRect)->Option<(u32,u32)> {
@@ -44,6 +43,32 @@ fn title_ink(capture:&ItemCapture,area:ScreenRect)->Option<GrayImage> {
     }))
 }
 
+/// A marker read can stop at a wide word gap or a stroke through the panel.
+/// Require several exposed columns of current title ink to its right before
+/// replacing that read with the independently measured full header.
+pub fn title_continues(capture:&ItemCapture,header:ScreenRect,found:&Value)->bool {
+    let Some((x,y))=title_local(capture,header) else {return false};
+    let area=&found["area"];
+    let (Some(start),Some(width),Some(top),Some(height))=(area["x"].as_i64(),area["width"].as_i64(),
+        area["y"].as_i64(),area["height"].as_i64()) else {return false};
+    let mut columns=0;
+    let mut pixels=0;
+    let scale=header.height as f32/17.0;
+    let left=(start+width-i64::from(capture.origin.x)+(scale.ceil() as i64)).max(i64::from(x));
+    let v0=(top-i64::from(capture.origin.y)).max(i64::from(y));
+    let v1=(top+height-i64::from(capture.origin.y)).min(i64::from(y+header.height));
+    for col in left..i64::from(x+header.width) {
+        let ink=(v0..v1).filter(|&row|crate::tooltip_surface::title_light(
+            crate::tooltip_surface::rgb(&capture.frame,col as u32,row as u32)).is_some_and(|v|v>=150)).count();
+        pixels+=ink;
+        columns+=usize::from(ink>0);
+        if columns>=(4.0*scale).ceil() as usize && pixels>=(12.0*scale*scale).ceil().max(8.0) as usize {
+            return true;
+        }
+    }
+    false
+}
+
 fn marker_key(capture:&ItemCapture,area:ScreenRect)->Option<Vec<u8>> {
     // Match the current-title proof's 150-light ink policy: only dark native
     // background can vary. All included glyph colours/positions remain exact.
@@ -62,7 +87,8 @@ fn marker_key(capture:&ItemCapture,area:ScreenRect)->Option<Vec<u8>> {
 impl MarkerTitles {
     pub fn get(&self,capture:&ItemCapture,area:ScreenRect)->Option<ItemTooltip> {
         let key=marker_key(capture,area)?;
-        let (_,relative,name)=self.cache.iter().find(|(old,_,_)|*old==key)?;
+        let (_,title)=self.cache.iter().find(|(old,_)|*old==key)?;
+        let Some((relative,name))=title else {return Some(ItemTooltip::None)};
         let rect=ScreenRect{x:area.x+relative.x,y:area.y+relative.y,width:relative.width,height:relative.height};
         if rect.x<capture.origin.x || rect.y<capture.origin.y
             || i64::from(rect.x)+i64::from(rect.width)>i64::from(capture.origin.x)+i64::from(capture.frame.width)
@@ -79,12 +105,20 @@ impl MarkerTitles {
             || i64::from(found.y)+i64::from(found.height)>i64::from(area.y)+i64::from(area.height) {return}
         let Some(key)=marker_key(capture,area) else {return};
         let relative=ScreenRect{x:found.x-area.x,y:found.y-area.y,width:found.width,height:found.height};
-        if let Some(index)=self.cache.iter().position(|(old,_,_)|*old==key) {
-            if self.cache[index].1==relative && self.cache[index].2==name {return}
+        self.store(key,Some((relative,name)));
+    }
+
+    pub fn remember_incomplete(&mut self,capture:&ItemCapture,area:ScreenRect) {
+        if let Some(key)=marker_key(capture,area) {self.store(key,None)}
+    }
+
+    fn store(&mut self,key:Vec<u8>,title:Option<(ScreenRect,String)>) {
+        if let Some(index)=self.cache.iter().position(|(old,_)|*old==key) {
+            if self.cache[index].1==title {return}
             self.cache.remove(index);
         }
         if self.cache.len()>=16 {self.cache.pop_front();}
-        self.cache.push_back((key,relative,name));
+        self.cache.push_back((key,title));
     }
 }
 
@@ -265,6 +299,19 @@ mod tests {
         assert_eq!(serde_json::to_value(cache.get(&capture,area).unwrap()).unwrap(),complete);
         cache.remember(&capture,area,&complete);
         assert_eq!(cache.cache.len(),1);
+    }
+
+    #[test]
+    fn an_unreadable_full_header_is_reused_only_for_the_same_ink() {
+        let (mut capture,area,complete)=marker_fixture();
+        let mut cache=MarkerTitles::default();
+        cache.remember_incomplete(&capture,area);
+        assert!(matches!(cache.get(&capture,area),Some(ItemTooltip::None)));
+        let changed=(20*240+85)*4;
+        capture.frame.rgba[changed..changed+3].copy_from_slice(&[240;3]);
+        assert!(cache.get(&capture,area).is_none());
+        cache.remember(&capture,area,&complete);
+        assert!(matches!(cache.get(&capture,area),Some(ItemTooltip::Found{..})));
     }
 
     #[test]

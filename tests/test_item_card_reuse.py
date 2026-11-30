@@ -81,8 +81,9 @@ class ItemCardReuseTests(unittest.TestCase):
             self.assertEqual(card.entry.id,identity)
             self.assertEqual(card.watch_button.item.game_id,identity)
             self.assertEqual(card.where_seen.item.game_id,identity)
+            self.assertEqual(card.price_history.item.game_id,identity)
             self.assertEqual(len(card.lists),1)
-            expected=['Sources','Where seen'] if row.get('cash') else ['Overview','Sources','Where seen']
+            expected=['Sources','Where seen','History'] if row.get('cash') else ['Overview','Sources','Where seen','History']
             self.assertEqual([card.tabs.tabText(i) for i in range(card.tabs.count())],expected)
 
     def test_rebinding_keeps_the_card_morph_and_frozen_departing_pixels(self):

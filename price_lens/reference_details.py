@@ -1,4 +1,5 @@
 """Owned, compact entry views. Background reports update only their own rows."""
+from datetime import datetime, timezone
 import json
 import re
 import time
@@ -7,16 +8,17 @@ from shiboken6 import isValid
 from PySide6.QtWidgets import QAbstractButton,QFrame,QGridLayout,QHBoxLayout,QPushButton,QSlider,QVBoxLayout,QWidget,QComboBox
 from .motion import MotionLabel,RollingLabel,AnimatedTabs
 from .reference_data import image_url,wiki_url
+from .reference_drop_pack import NOTICE_METHODS
 from .reference_media import ReferenceSprite
 from .reference_skills import skill_ranks
 from .reference_widgets import ReferenceList
-from .reference_relations import quest_rewards,item_quest_sources,relationship
+from .reference_relations import quest_rewards,quest_start_items,item_quest_sources,item_crafting_sources,relationship
 from .reference_maps import MapPreview
 from .watchlist_ui import WatchButton
 from .domain import Item,item_name_matches
 from .price_widgets import ItemDetailTabs,PriceCard
 from .market_lookup import market_lookup
-from .listing_widgets import ITEM_TAB_STYLE,WhereSeenPanel
+from .listing_widgets import ITEM_TAB_STYLE,add_market_panels,sync_market_panels
 from .smooth_scroll import SmoothScrollArea
 from .widget_lifetime import retire_widget
 from .item_overview import formatted,item_overview,ItemOverview
@@ -138,12 +140,10 @@ class EntryDetails(QFrame):
         elif entry.kind=='quests':self.quest(body)
         elif entry.kind=='maps':self.map(body)
         elif entry.kind=='npcs':self.npc(body)
-        self.where_seen=None
+        self.market_panels=()
         if entry.kind=='items':
-            self.where_seen=WhereSeenPanel(self.item_identity(),getattr(getattr(panel,'market',None),'listings',None),source_requested=panel.source_requested.emit,
-                selected=lambda:self.tabs.currentWidget() is self.where_seen and getattr(panel,'listing_active',getattr(panel,'active',True)))
-            self.tabs.addTab(self.where_seen,'Where seen')
-            self.tabs.currentChanged.connect(self.sync_where_seen)
+            self.add_market_pages()
+            self.tabs.currentChanged.connect(lambda *_:sync_market_panels(self))
         body.addStretch()
         self.tabs.tabBar().setVisible(self.tabs.count()>1)
         self.tabs.currentChanged.connect(self.tab_changed)
@@ -153,8 +153,10 @@ class EntryDetails(QFrame):
         self.refresh_followups()
         if isinstance(self.tabs,ItemDetailTabs):self.tabs.fit_page()
 
-    def sync_where_seen(self,*_):
-        if self.where_seen:self.where_seen.sync()
+    def add_market_pages(self):
+        panel = self.panel
+        add_market_panels(self, self.item_identity(), getattr(panel,'market',None), panel.source_requested.emit,
+                          lambda:getattr(panel,'listing_active',getattr(panel,'active',True)))
 
     def rebind_item(self,entry,entry_row,*,automatic=False,**data):
         """Reuse the summary shell, replacing all item-specific page ownership."""
@@ -167,27 +169,25 @@ class EntryDetails(QFrame):
             for button in self.findChildren(QAbstractButton):button.setDown(False)
         quiet=self.property('suppressMotion');self.setProperty('suppressMotion',True);self.rebinding=True
         try:
-            if self.where_seen:self.where_seen.set_active(False)
+            for market_page in self.market_panels:market_page.set_active(False)
             self.tabs.finish_slide();self.tabs.finish_height();self.tabs.measure.stop()
             self.entry=entry;self.row=entry_row;self.drop_key=None;self.sources_activated=False
             if same_pages:
                 self.overview_content.set_model(item_overview(entry.name,entry_row))
                 self.update_source_evidence();self.source_list.populate([])
-                self.where_seen.set_item(self.item_identity())
+                item = self.item_identity()
+                for market_page in self.market_panels:market_page.set_item(item)
                 self.tabs.setCurrentIndex(0)
             else:
                 pages=[self.tabs.widget(index) for index in range(self.tabs.count())]
-                self.lists=[];self.source_list=self.drop_list=None;self.where_seen=None
+                self.lists=[];self.source_list=self.drop_list=None;self.market_panels=()
                 with QSignalBlocker(self.tabs),QSignalBlocker(self.tabs.tabBar()):
                     while self.tabs.count():self.tabs.removeTab(0)
                     for widget in pages:retire_widget(self,widget)
                     overview,self.overview,body=page(scrolling=False)
                     body.setContentsMargins(5,7,5,0);body.setSpacing(9)
                     self.tabs.addTab(overview,'Overview');self.item(body);body.addStretch()
-                    self.where_seen=WhereSeenPanel(self.item_identity(),getattr(getattr(self.panel,'market',None),'listings',None),
-                        source_requested=self.panel.source_requested.emit,
-                        selected=lambda:self.tabs.currentWidget() is self.where_seen and getattr(self.panel,'listing_active',getattr(self.panel,'active',True)))
-                    self.tabs.addTab(self.where_seen,'Where seen')
+                    self.add_market_pages()
                     self.tabs.tabBar().setVisible(self.tabs.count()>1)
                     self.tabs.setCurrentIndex(0);self.tabs.stack.setCurrentIndex(0)
                 self.tabs.previous_page=self.tabs.currentWidget();self.tabs.previous_index=0;self.tabs.scroll=0.
@@ -196,7 +196,7 @@ class EntryDetails(QFrame):
             self.refresh_drops();self.sources_activated=not automatic
             self.tabs.fit_page()
             if previous:self.restore(previous)
-            self.where_seen.set_active(True)
+            for market_page in self.market_panels:market_page.set_active(True)
         finally:self.rebinding=False;self.setProperty('suppressMotion',quiet)
         self.media_changed.emit()
         return True
@@ -206,7 +206,9 @@ class EntryDetails(QFrame):
         layout.addWidget(listing,1);self.lists.append(listing);return listing
 
     def navigate(self,key):
-        if isinstance(key,(tuple,list)) and len(key)==2:self.panel.open(tuple(key))
+        if not isinstance(key,(tuple,list)) or len(key)!=2:return
+        if key[0]=='source-url':self.panel.source_requested.emit(key[1])
+        else:self.panel.open(tuple(key))
 
     def source_selected(self):
         return self.entry.kind!='items' or self.tabs.currentWidget() is self.sources
@@ -214,6 +216,7 @@ class EntryDetails(QFrame):
     def source_entry(self):
         if getattr(self,'rebinding',False):return None
         if self.entry.kind!='items':return self.entry
+        if self.row.get('cash'):return None
         return self.entry if self.source_selected() and self.sources_activated else None
 
     def tab_changed(self,*_):
@@ -234,11 +237,13 @@ class EntryDetails(QFrame):
         self.drop_note=text('',11,'#a1afc2');source_body.addWidget(self.drop_note)
         self.report_button=self.report_link(source_body)
 
-    def update_source_evidence(self):
+    def update_source_evidence(self,crafting=False):
+        repeated={'Quest','Monster drop'}
+        if crafting:repeated.update(('Crafting','Scroll crafting with catalyst'))
         labels=[]
         for record in self.store.evidence('items',self.entry.id)[:3]:
             if record.get('source')=='market':continue
-            labels.extend(part.strip() for part in record.get('label','').split('/') if part.strip() not in ('Quest','Monster drop'))
+            labels.extend(part.strip() for part in record.get('label','').split('/') if part.strip() not in repeated)
         value=' · '.join(dict.fromkeys(labels));self.source_evidence.setText(value);self.source_evidence.setVisible(bool(value))
 
     def npc(self,layout):
@@ -306,7 +311,7 @@ class EntryDetails(QFrame):
         if other:facts(body,other)
         if not records and not other:body.addWidget(text('No additional requirements.',11,'#a6b4c7'))
         rewards,_,body=page();self.tabs.addTab(rewards,'Rewards');records=[];numbers=[]
-        for reward in quest_rewards(row):
+        for reward in (*quest_start_items(row), *quest_rewards(row)):
             kind=reward.get('type')
             if kind in ('money','exp'):
                 value=reward.get('value')
@@ -387,11 +392,27 @@ class EntryDetails(QFrame):
 
     def open_reports(self):
         rows=self.store.drops_for(self.entry.kind,self.entry.id)
+        if not rows and self.entry.kind=='items':
+            rows=[row for row in self.store.sources_for(self.entry.id) if row.get('source')=='drop-pack']
         if not rows:return
-        row=rows[0]
-        if row.get('source')=='meow':url=row.get('source_url')
-        else:url=wiki_url(row.get('page') if self.entry.kind=='monsters' else row.get('item_page') or self.entry.name)
+        row=next((r for r in rows if r.get('source') in ('drop-pack','local-note')),rows[0])
+        url=row.get('source_url')
+        if row.get('source')=='wiki':
+            url=wiki_url(row.get('page') if self.entry.kind=='monsters' else row.get('item_page') or self.entry.name)
         if url:self.panel.source_requested.emit(url)
+
+    def notice_source(self,row,today):
+        linked=row.get('target')
+        target=None
+        if linked:
+            record=self.store.entry(linked['kind'],linked['id'])
+            if record and record[0].name==linked['name'] and self.store.available(*record[0].key):target=record[0]
+        end=row.get('event_ends_on')
+        caption=NOTICE_METHODS[row['method']]
+        if end and end<today:caption='Past '+caption.lower()
+        return dict(key=('source','notice',row['id']),target=target.key if target else ('source-url',row['source_url']),
+            name=row['name'],subtitle=caption,detail=row.get('context',''),icon=target.icon if target else '',
+            tip='\n'.join(filter(None,(row['source_name'],row.get('context'),row['source_url']))))
 
     def refresh_drops(self):
         if self.entry.kind=='items' and not self.source_selected():return
@@ -400,40 +421,78 @@ class EntryDetails(QFrame):
         rows=[] if self.row.get('cash') else self.store.drops_for(self.entry.kind,self.entry.id)
         quests=item_quest_sources(self.store,self.entry.id) if self.entry.kind=='items' else []
         sources=self.store.sources_for(self.entry.id) if self.entry.kind=='items' else []
-        fingerprint=json.dumps([rows,quests,sources],sort_keys=True)
+        crafts=item_crafting_sources(self.store,self.entry,self.row) if self.entry.kind=='items' else []
+        kind,field=('monsters','monster_id') if self.entry.kind=='items' else ('items','item_id')
+        targets=self.store.entries(kind,(row[field] for row in rows if row[field] is not None),released=True)
+        places={}
+        if kind=='monsters':
+            maps=self.store.entries('maps',(spawn['map_id'] for _,body in targets.values() for spawn in body.get('spawns',[])),released=True)
+            for identity,(_,body) in targets.items():
+                spawns=[(spawn.get('count',0),maps[spawn['map_id']][0].name) for spawn in body.get('spawns',[]) if spawn['map_id'] in maps]
+                if spawns:places[identity]=min(spawns,key=lambda place:(-place[0],place[1]))
+        today=datetime.now(timezone.utc).date().isoformat()
+        fingerprint=json.dumps([rows,quests,sources,crafts,places,
+            today if any(r.get('event_ends_on') for r in (*rows,*sources)) else None],sort_keys=True)
         if fingerprint==self.drop_key:return
         self.drop_key=fingerprint;records=[]
+        if self.entry.kind=='items':self.update_source_evidence(crafting=bool(crafts))
         for row in sources:
+            if row['kind']=='notice':
+                records.append(self.notice_source(row,today));continue
             kind='npcs' if row['kind']=='npc' else 'items';source=self.store.entry(kind,row['id'])
             if source is None:continue
-            detail=f"Shop · {row['price']:,} mesos" if row['kind']=='npc' else 'Reward box · player reported'
+            if row['kind']=='npc':detail=f"Shop · {row['price']:,} mesos"
+            elif row.get('evidence')=='official':detail='Reward box · official notice'
+            else:detail='Reward box · player reported'
             records.append(dict(key=('source',row['kind'],row['id']),target=source[0].key if self.store.available(*source[0].key) else None,
                 name=source[0].name,subtitle=detail,icon=source[0].icon,
-                tip=' · '.join(filter(None,(row.get('map_name'),row.get('basis'),row.get('source_url'))))))
+                tip='\n'.join(filter(None,(row.get('map_name'),row.get('source_name'),row.get('basis'),row.get('source_url'))))))
+        records+=crafts
         for row in rows:
-            kind,identity=('monsters',row['monster_id']) if self.entry.kind=='items' else ('items',row['item_id'])
-            target=self.store.entry(kind,identity) if identity is not None else None
+            identity=row[field];target=targets.get(identity)
+            if identity is not None and target is None:continue
             name=target[0].name if target else 'Currency' if row['category']=='meso' else 'No item or currency'
             details=[]
             if row.get('minimum') is not None:
                 low,high=row['minimum'],row.get('maximum');details.append(str(low) if high in (None,low) else f'{low}–{high}')
-            rate=f"{row['rate']:.2f}% observed" if row.get('rate') is not None else 'Disputed report' if row.get('disputed') else 'Reported'
+            if row.get('rate') is not None:rate=f"{row['rate']:.2f}% observed"
+            elif row.get('disputed'):rate='Disputed report'
+            elif end:=row.get('event_ends_on'):rate='Past event drop' if end<today else 'Event drop'
+            else:rate={'official':'Official notice','firsthand':'Player observed'}.get(row.get('evidence'),'Reported')
             details.append(rate)
             if row.get('observed') is not None and row.get('kills'):details.append(f"{row['observed']:,} / {row['kills']:,} kills")
-            tip=['NiaMeowDB report' if row.get('source')=='meow' else 'MapleClassic Wiki observation']
+            source=row.get('source')
+            source_name=row.get('source_name') or ('NiaMeowDB report' if source=='meow' else 'MapleClassic Wiki observation')
+            tip=[source_name]
+            if source in ('drop-pack','local-note'):
+                tip.append('Source checked '+row['checked_on'])
+                if row.get('context'):tip.append(row['context'])
+                tip.append(row['source_url'])
             if row.get('version'):tip.append('Game version '+row['version'])
             if row.get('date'):tip.append('Observed '+row['date'])
             if row.get('low') is not None and row.get('high') is not None:tip.append(f"Reported interval: {row['low']:g}–{row['high']:g}%")
-            if row.get('source')=='meow':tip.append(f"Votes: {row.get('upvotes',0):g} for / {row.get('downvotes',0):g} against; not a rate")
+            if source=='meow':tip.append(f"Votes: {row.get('upvotes',0):g} for / {row.get('downvotes',0):g} against; not a rate")
             if row.get('also_reported'):tip.append('Also reported on NiaMeowDB')
             if row.get('quest'):details.append('Quest drop')
             tip.extend(details)
+            mapping=''
+            if identity in places:
+                count,location=places[identity]
+                level=target[0].level
+                mapping=(f'Lv. {level} · ' if level is not None else '')+location
+                tip.append(mapping+(f' · {count:,} spawn points' if count else ''))
             records.append(dict(key=(row['monster_id'],row['item_id'],row['category']),target=target[0].key if target else None,
-                name=name,subtitle=' · '.join(details),rate=rate,icon=target[0].icon if target else ':meso' if row['category']=='meso' else '',tip='\n'.join(tip)))
+                name=name,subtitle=' · '.join(details),detail=mapping,rate=rate,
+                icon=target[0].icon if target else ':meso' if row['category']=='meso' else '',tip='\n'.join(tip)))
         records+=quests
-        listing.populate(records);self.report_button.setVisible(bool(rows))
-        self.drop_note.setText('' if rows or self.row.get('cash') else 'No confirmed monster-drop reports recorded.' if self.entry.kind=='items' else 'No confirmed drop reports recorded.')
-        self.drop_note.setVisible(not records);self.media_changed.emit()
+        listing.populate(records)
+        self.report_button.setVisible(not self.row.get('cash') and
+            (bool(rows) or any(row.get('source')=='drop-pack' for row in sources)))
+        if self.entry.kind=='items':note='No acquisition sources saved for this item.'
+        elif self.row.get('invincible') is True:note='Invulnerable monster.'
+        else:note='No drop reports saved for this monster.'
+        self.drop_note.setText(note)
+        self.drop_note.setVisible(not records and not self.row.get('cash'));self.media_changed.emit()
 
     def item_identity(self):
         item=self.panel.catalog_item(self.entry)
@@ -475,7 +534,7 @@ class EntryDetails(QFrame):
 
     def set_active(self,active):
         if self.sprite:self.sprite.active=active;self.sprite.sync()
-        if self.where_seen:self.where_seen.set_active(active)
+        for market_page in self.market_panels:market_page.set_active(active)
 
     def sync_motion(self):
         if self.sprite:self.sprite.sync()

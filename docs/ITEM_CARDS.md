@@ -3,7 +3,7 @@
 Prices search, watched/recent selections, automatically read inventory/equipment
 or linked-item descriptions, and Database items share the same detailed card.
 The item picture/name/watch control sit above a compact market/asking-price
-summary. Overview, Sources and Where seen span the width below it. Player-shop
+summary. Overview, Sources, Where seen and History span the width below it. Player-shop
 rows retain a compact browsing form; clicking one opens the detailed card with
 its asking price and comparison. Clicking its star only changes the watch list.
 
@@ -27,8 +27,8 @@ survive same-item price updates.
 
 `item_overview.py` projects item facts independently of UI/database ownership.
 Its groups/cells grow only to the largest displayed model and clear/hide unused
-values. Rebinding requires a matching canonical item ID/name, releases the old
-Where seen lease, clears old source/listing rows and replaces every item-specific
+values. Rebinding requires a matching canonical item ID/name, releases old
+market detail demand, clears the old source rows and chart, and replaces every item-specific
 field. A different item returns to its default tab; same-ID data changes retain
 view state. Cash/non-cash schema changes rebuild the inner pages only. Button
 presses belonging to a previous item are cancelled.
@@ -75,12 +75,13 @@ observer is introduced.
 `PriceCard` supplies both compact shop rows and the detailed summary. Header,
 price and metadata rows have stable dimensions for the selected item/width, so
 changing digits or quote ages cannot move the tabs. `ItemDetailTabs` measures
-Overview's natural height, and source/listing views use a bounded list viewport.
+Overview's natural height. Sources and Where seen use a bounded list viewport,
+and History uses a compact chart.
 Overview contains a plain widget, with two fact cells per row and inline
 requirements. It has no nested scrollbar; unusually long content belongs to the
 outer Prices/Database page. Sources uses its list's scrolling rather than a
-scroll area around another scrolling list. Cash items retain Sources/Where seen
-without an irrelevant Overview.
+scroll area around another scrolling list. Cash items show Sources, Where seen
+and History.
 
 Sizing is established before inserting a new card and measured again on width
 or tab changes. `ItemDetailTabs` eases its height over 220 ms while its pages
@@ -92,7 +93,7 @@ height, including a return before the first tick. Quote updates retain the
 current geometry and transition clock.
 
 Detailed summaries are top-aligned so temporary spare card height cannot
-recenter the name and price fields. During Overview/Sources/Where seen motion,
+recenter the name and price fields. During subtab motion,
 `card_summary_motion.py` keeps two small live presentation images above the
 animated body. It uses the existing surface invalidation observers: quote/digit,
 thumbnail and watch-button changes remain live, and shortened text gets a clean
@@ -171,11 +172,9 @@ reference values still come from the local full-market snapshot.
 Stats and cached sources come from the local database. External item-source
 requests begin only for a visible Sources view. An automatic cash card showing
 its default Sources tab uses cached data until the user activates that tab.
-Where seen retains its separate 15-minute positive/empty/failure cache and only
-the selected visible item tab supplies demand; moving through descriptions does
-not preload every item's listings. Its body and cached sighting rows are also
-created only when that tab is visible; hidden refresh signals do not build or
-rebuild them. Previously displayed rows remain retained for the next visit.
+Where seen and History share a 15-minute positive/empty/failure cache. Only the
+selected visible market detail tab supplies demand. The chart or sighting rows
+are created when their tab is visible, with the last display available on return.
 `listing_rows.py` holds at most 100 lightweight sighting records in one painted
 viewport, without a widget tree per seller. Only exposed rows paint. Minute age
 changes retain visible rolling digits/fades using shared clocks rather than one

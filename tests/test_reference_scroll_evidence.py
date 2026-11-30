@@ -15,6 +15,7 @@ from price_lens.http_json import RequestToken
 from price_lens.reference_availability import screen_proof,user_confirmed_proofs
 from price_lens.reference_data import ReferenceStore
 from price_lens.reference_recipes import CATALYST_TEXT,RecipeAvailability,recipe_proofs,verified_recipes
+from price_lens.reference_relations import item_crafting_sources
 from price_lens.reference_service import ReferenceService
 from test_reference import documents,generation
 
@@ -95,7 +96,7 @@ class ScrollEvidenceTests(unittest.TestCase):
 
     def test_background_refresh_applies_recipe_proofs_after_core_verification(self):
         service=SimpleNamespace(store=self.store,fetch_json=lambda url:self.meta if url.endswith('meta.json') else {'cargoquery':[]},
-            fetch_bytes=Mock(return_value=self.raw),sources=SimpleNamespace(refresh_shops=Mock()))
+            fetch_bytes=Mock(return_value=self.raw),sources=SimpleNamespace(refresh_shops=Mock()),refresh_drop_pack=Mock(return_value=''))
         with patch('price_lens.reference_service.AvailabilityLoader.refresh'):
             self.assertEqual(ReferenceService.refresh(service,RequestToken(),False),{})
         self.assertTrue(self.store.available('items',2040803))
@@ -117,6 +118,34 @@ class ScrollEvidenceTests(unittest.TestCase):
             self.assertFalse(self.store.available('items',identity))
         self.assertEqual(recipe_proofs(self.store,self.meta,self.raw),[])
         self.assertEqual(self.store.payload('recipes.json',self.meta['files']['recipes.json']['sha256']),self.raw)
+
+    def test_item_sources_use_direct_recipes_and_verified_catalyst_routes(self):
+        self.store.confirm(recipe_proofs(self.store,self.meta,self.raw),'recipe',manifest=self.meta,payload=self.raw)
+        lesser=self.store.entry('items',2040000)
+        direct,=item_crafting_sources(self.store,*lesser)
+        self.assertEqual(direct['name'],'Crafting · Arcforge rank 2')
+        self.assertEqual(direct['subtitle'],'Makes 1 · Fee 10,000 mesos')
+        self.assertIn('3 × Garnet',direct['detail'])
+
+        target=self.store.entry('items',2040003)
+        alternate,=item_crafting_sources(self.store,*target)
+        self.assertEqual(alternate['target'],('items',2040000))
+        self.assertIn('Catalyst chance',alternate['subtitle'])
+        self.assertIn('Scroll Crafting Catalyst',alternate['detail'])
+        self.assertNotIn('%',alternate['tip'])
+
+        with self.store.connect() as db:
+            db.execute("DELETE FROM availability WHERE kind='items' AND id=4020100")
+        self.assertEqual(item_crafting_sources(self.store,*lesser),[])
+        self.assertEqual(item_crafting_sources(self.store,*target),[])
+
+    def test_sources_skip_unverified_payload_and_rank_ten_recipes(self):
+        lesser=self.store.entry('items',2040000)
+        self.assertEqual(item_crafting_sources(self.store,*lesser),[])
+        rank_ten=self.store.entry('items',2041012)
+        self.store.confirm([dict(kind='items',id=2041012,name=rank_ten[0].name)],'nia-release')
+        self.store.confirm([],'recipe',manifest=self.meta,payload=self.raw)
+        self.assertEqual(item_crafting_sources(self.store,*rank_ten),[])
 
     def test_unreleased_ingredient_or_catalyst_does_not_establish_an_outcome(self):
         for identity in (4020100,4130003):

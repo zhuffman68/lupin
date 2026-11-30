@@ -249,7 +249,7 @@ class SettingsDialog(QDialog):
         layout = self.card('Updates', 'Local database', 'Checks for changes and downloads only updated files. Saved entries stay available offline.')
         w.database_update_status = text('', MUTED, wrap=True)
         layout.addWidget(w.database_update_status)
-        w.database_update_button = button('Check for database updates', lambda:w.reference.start())
+        w.database_update_button = button('Check for database updates', w.reference.check_now)
         layout.addWidget(w.database_update_button)
 
     def sync_shortcuts(self):

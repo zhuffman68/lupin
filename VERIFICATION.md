@@ -1,4 +1,141 @@
-# Verification — 2026-11-20
+# Verification — 2026-11-22
+
+## Drop and acquisition coverage, revision 3 — 2026-11-30
+
+The English GMS Hub workbook matched 1,306 monster/item pairs by game ID,
+name, monster level and HP. With the private workbook import and revision 3,
+the same catalog now has 1,395 distinct reported pairs across 79 of 85 released
+monster entries. Two monsters have only one or two reports. Of the six entries
+with no defeat-drop report, four are invulnerable, Moon Bunny has a scripted
+quest objective, and the separate level-30 Zombie Mushroom still has no
+verified defeat-drop entry.
+
+At least one source is available for 1,560 of 1,692 indexed non-Cash items and
+473 of 476 Cash items. The pack itself contains 156 monster/item links, 107
+box rewards and 707 other acquisition links. The 132 non-Cash and three Cash
+source gaps are reproducible with `scripts/audit_drop_coverage.py --missing`.
+Counts measure reports and known acquisition sources. Unreported server-side
+drop relationships and probabilities remain unknown.
+
+All 328 focused tests passed in isolated Xvfb. A separate 460-pixel offline UI
+check matched Battle Shield and Curse Eye on both cards, showed the quest start
+sources for Sera's Mirror and Glowspore Lamp, and showed Sam for Brown Archer
+Top and the Founder's crate for White Jeans. It also verified that the item
+browser excluded the unreleased Teddy's Yellow Ribbon. These measurements use
+the private workbook import. Installers contain the revision 3 pack and the
+importer. The separate workbook and imported observations remain per-user data.
+
+## Drop and acquisition pack, revision 2 — 2026-11-30
+
+The pack contains 142 monster/item links, 45 box rewards and 386 other
+acquisition links. Applied to a read-only snapshot of the local catalog and
+saved observations, it adds 43 drop pairs for a combined 509 across 79 of 85
+released monster entries. Twenty-nine monsters have only one or two reported
+items. Four of the six entries with no defeat-drop reports are invulnerable.
+Moon Bunny has a verified party-quest objective item. The separate level-30
+Zombie Mushroom has no verified defeat-drop link in the snapshot.
+
+At least one acquisition source is present for 1,128 of 1,694 indexed non-Cash
+items and 326 of 464 indexed Cash items. This leaves 566 non-Cash and 138 Cash
+items without a documented source. `scripts/audit_drop_coverage.py --missing`
+lists the exact gaps. These are coverage measurements of the local snapshot,
+including saved observations and local notes.
+
+All 325 focused tests passed in isolated Xvfb. The 33 Database UI tests passed
+again after the final Sources control change. An offline 460-pixel Database
+panel showed Harry for Brown Lolico Armor, the Tania crate for Tania Cloak,
+Tory's exchange for Moon Bunny Hat, and the official Companion's Magic Box
+notice for Black Sack: Mano. Revision 2 is local. The GitHub feed and installer
+have yet to be published.
+
+## Git-backed drop pack — 2026-11-30
+
+Revision 1 contains 135 monster/item relationships and 43 dated reward-box
+relationships. Applied to a read-only copy of the local catalog and personal
+notes, it raised distinct item-drop pairs from 466 to 502 and added two
+historically available monsters with exact release evidence. There are reports
+for 78 of 85 released monster entries. Four of the remaining entries are
+invulnerable, and three lack verified defeat-drop reports. Thirty monsters have
+only one or two reported items. Including shops, quests, crafting and reward
+boxes, 1,072 of 1,694 released non-Cash items have at least one saved source.
+
+An isolated 460-pixel GUI run checked King Slime's drops, the reverse source on
+Squishy Shoes, and Lakelis Statue's dated box provenance. It loaded the bundled
+copy after a failed check, then accepted a simulated newer revision and kept
+the same open Sources card. The real GitHub path returned HTTP 404 pending
+publication. All 322 focused reference, item-card and market/UI checks passed
+in isolated Xvfb. No packaging or installed Windows tests were run.
+
+## Offline drop coverage — 2026-11-30
+
+The MapleCharts and Classic Maple public exports each yielded 99 identity-matched
+positive item drops. Every matched pair was already saved locally. Reviewed
+Classic World reports from MaplelandHub's Forgotten Hollow and throwing-star
+pages added 49 exact monster/item pairs across 18 released monsters, increasing
+the tested snapshot from 417 to 466 pairs. Myewood went from zero to five item
+drops and Rafflesia from one to six.
+
+Each added pair was resolved from both directions using `ReferenceStore` on a
+copy of the user's database. An isolated 460-pixel GUI check showed five Myewood
+drop rows and the reverse Cromi source. The 15,079-byte supplement was placed
+in per-user app data and is read on source startup. All 257 focused reference,
+item-card and UI checks passed in isolated Xvfb.
+
+## Item sources and saved monster drops — 2026-11-29
+
+A read-only snapshot of the local database contained 417 distinct monster/item pairs
+across 71 of 83 released monsters. Of the released monsters, 12 had zero saved
+item drops and 41 had one or two. Direct NiaMeowDB requests returned HTTP 403.
+The Wiki API timed out on both a site-info request and a small drop query.
+
+The same snapshot produced 327 direct crafting rows and 60 eligible Arcforge
+catalyst routes. At 460 px, Work Gloves and Sabretooth displayed their ranks,
+fees and ingredients. Cursed Doll showed Zombie Lupin and Monkey Swamp III.
+The isolated 254-check regression run included recipe eligibility, shared
+item-card behavior and replacement of item-side and monster-side reports. The
+56 focused checks passed again after the final label changes.
+
+## Item price history — 2026-11-28
+
+The rebuilt Linux helper read exact live Classic World detail for Work Gloves
+and Subi Throwing Stars. Work Gloves had reports on all 30 retained UTC days.
+Subi had reports on 22 days, with nine sparse days reproducing the daily median
+from individual prices. Sampled multi-quantity Subi reports matched the
+source's per-set medians using the reported price directly. IPC contained daily
+prices and counts within the 30-day bound.
+
+An isolated 460 × 840 Lupin render exercised both Prices and Database with a
+controlled response. The chart fit both 180-pixel panels without an inner
+scrollbar. Switching pages and changing the date range used one shared lookup.
+All 220 focused Python checks passed, including the native WebKitGTK fixture,
+history migration, partial refresh retention, unit checks and tab visibility.
+The Windows helper cross-compiled with the pinned toolchain. Live source and GUI
+verification used Linux.
+
+## Inventory flashes and wide scroll titles — local verification
+
+Against the installed 1.0.8 reader, a 600-pixel scroll description with a wide
+gap returned the name prefix through “Scroll” and cached it without its visible
+tier. The updated reader returns the complete Intermediate title on its first
+reply and reuses the complete read on the next frame. A separate scheduling
+test verifies that a newly hovered, source-verified title gets its own retry
+inside the previous title's half-second cooldown. Repeated reads of the same
+title leave its retry queued once.
+
+Generated frames cover simultaneous bright tab flashes and a blinking rim at
+75%, 100%, 125%, 150% and 200%, with an exposed frame and readable title at
+each scale. Compact captures still need both native side rails. Both directions
+between partially lit rim frames pass with the exposed icon pixels intact.
+Changed item pixels, unrelated border colours and lost frame evidence reject.
+
+All 24 archived new-item frames bind cold and pass all 576 cross-frame
+comparisons. Twenty-six saved inventory cases pass through the actual reader
+and offscreen annotation canvas with zero wrong-item labels. A saved Overall
+Armor DEX Scroll: Greater case shows the correct price reference in manual and
+automatic capture modes with controlled market data. All 337 focused Python
+tests and 82 native tests passed. Private receipts are under
+`evidence/inventory-overlay-followup-2026-11-22/`. Fresh in-game testing remains
+pending.
 
 ## Inventory animation and shop entry — unreleased
 

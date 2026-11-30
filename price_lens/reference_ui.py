@@ -62,7 +62,7 @@ class DatabasePanel(QWidget):
         listing.addWidget(self.results,1);self.more=QPushButton('Show more');listing.addWidget(self.more);self.more.hide();self.more.clicked.connect(self.show_more);self.pages.addWidget(self.list_page)
         self.tiles=ReferenceList(self.media,tiles=True);self.tiles.chosen.connect(self.enter_group);self.tiles.viewport_changed.connect(self.observe_media);self.pages.addWidget(self.tiles)
         self.status=MotionLabel();self.status.setWordWrap(True);self.status.setMinimumHeight(18);self.status.setStyleSheet('font-size:10px;color:#96a6bb');layout.addWidget(self.status)
-        self.status.setToolTip('Released-content evidence: NiaMeowDB source/release indexes and dated exact-ID market sales.\nReference values and images: OSMS Data Explorer / @ohmi, CC BY 4.0.\nDrop observations: MapleClassic Wiki; extra reports: NiaMeowDB. Game artwork © Nexon.')
+        self.status.setToolTip('Released-content evidence: NiaMeowDB source/release indexes and dated exact-ID market sales.\nReference values and images: OSMS Data Explorer / @ohmi, CC BY 4.0.\nDrops: reviewed Lupin reports, MapleClassic Wiki observations and NiaMeowDB reports. Game artwork © Nexon.')
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.setInterval(100);self.timer.timeout.connect(self.search)
         self.query.textChanged.connect(self.schedule);self.query.returnPressed.connect(self.open_first)
         self.media.ready.connect(self.image_ready);self.service.updated.connect(self.reloaded);self.service.changed.connect(self.update_status)

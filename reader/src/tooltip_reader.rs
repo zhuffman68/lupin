@@ -84,12 +84,20 @@ impl TooltipReader {
                 }
             }
         }
-        if retry && marker_source && let Some(header)=primary_header {
-            // Retrying only the first measured fragment cannot recover a wide
-            // title cut short at an OCR word gap. Two agreeing bounded reads
-            // of the current full header can; no catalog guessing is involved.
-            if let Some(complete)=self.primary.read(&tooltip_capture,header) {
+        if marker_source && let Some(header)=primary_header {
+            let found=&value["tooltip"]["found"];
+            let fragment=!cached && tooltip_text::title_continues(&tooltip_capture,header,found);
+            let letters=|name:&str|name.chars().filter(|c|c.is_alphanumeric()).count();
+            let prefix=found["name"].as_str().map_or(0,letters);
+            // A prefix with visible text beyond it cannot become a price or a
+            // cache hit. Read the full current header in this same request.
+            if (fragment || retry) && let Some(complete)=self.primary.read(&tooltip_capture,header).filter(|title|
+                !fragment || matches!(title,minerva_core::ItemTooltip::Found{name:Some(name),..} if letters(name)>prefix)) {
+                marker_title=false;
                 value["tooltip"]=serde_json::to_value(complete)?;
+            } else if fragment {
+                self.markers.remember_incomplete(&tooltip_capture,header);
+                value["tooltip"]=json!("none");
             }
         }
         if retry {

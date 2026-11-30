@@ -1,12 +1,11 @@
-# Where seen — shop sightings
+# Item market detail
 
 The **Where seen** subtab belongs to selected item cards in Prices and Database.
 It shows MesoWatch's recently observed seller, channel, FM room or other map,
-asking amount, quantity, optional stock and last-seen age. It is also available
-for exact catalog selections before the local database is downloaded. Cash items
-have Sources and Where seen; other item cards retain Overview and Sources.
-Monsters, skills, maps, quests and compact on-screen listings do not acquire an
-irrelevant shop-sighting tab.
+asking amount, quantity, optional stock and last-seen age. **History** shows
+MesoWatch's reported sale prices by day. Both tabs are available for exact catalog
+selections before the local database is downloaded. Cash items also show Sources.
+Regular item cards show Overview and Sources as well.
 
 These are sightings, not live availability or purchase links. They can be sold
 out before the user arrives. Missing channel/location fields remain unknown.
@@ -17,19 +16,18 @@ independent and keep their existing unscrolled policy.
 ## Request and cache lifecycle
 
 `PriceService.listings` owns one `ListingService`, shared by both item views.
-Only a visible, selected Where seen tab supplies demand. Opening Overview,
+Either visible, selected market detail tab supplies demand. Opening Overview,
 Sources, a search result, an overlay or a watched item does not download item
-details. Animated tab transitions check explicit subtab/owner selection without
+details. Moving between History and Where seen uses the same cached item response.
+Animated tab transitions check explicit subtab/owner selection without
 walking Qt's private page containers;
 temporarily showing outgoing pages cannot create another request. Hiding or
 minimizing the view removes pending demand and its age timer. An already started
 request may complete into the cache.
 
-The hidden tab does not build its body, query its saved state or construct
-sighting records. Build and refresh that presentation only when explicitly
-selected and visible. Hidden source changes leave retained rows alone; opening
-the tab reconciles them with the latest cached snapshot. This keeps cached
-popular items from adding hundreds of widgets to an unrelated card transition.
+Each subtab builds its presentation only when selected and visible. On returning,
+it reads the latest cached snapshot. Previously loaded charts and rows stay in
+place during refresh.
 
 One native helper runs at a time for this service. New selections replace pending
 demand; they never create a queue of obsolete items. If a full-market refresh is
@@ -45,10 +43,18 @@ data with its original check/publication ages and an explicit refresh warning.
 Expiry never makes an old sighting newly current. There is no background sweep
 of all items, no notification bot and no per-frame or per-hover network request.
 
+**Refresh** beside **Checked** requests a new copy for the selected item before
+the automatic cache expires. The button waits for an in-progress check and for
+30 seconds after the item's last completed attempt, including empty or failed
+responses. A click can wait for the shared helper to become free. Leaving the tab
+or changing items drops that pending click. A check that has already started can
+still save its result for the item it requested.
+
 Disk loading, parsing and saving use one bounded `LatestJob` worker. The in-memory
-cache holds at most 128 items. The shared SQLite entries cache is bounded and
-prunes old non-catalog entries. Only normalized sightings are persisted, never
-the detail feed's large sale history or arbitrary additional fields.
+cache holds at most 128 items. The shared SQLite entries cache stores validated
+sightings and compact sale series under one key and prunes old non-catalog
+entries. An older sighting-only record remains readable and receives one normal
+item detail lookup the next time either tab is opened.
 
 ## Native source and validation
 
@@ -63,16 +69,15 @@ request from the market page:
 The page's current bulk row supplies the listing ID, catalog ID, exact item name
 and item/set basis, which the standalone detail document does not itself expose.
 The raw detail document must independently report its exact ID, Classic World,
-version 2, item kind and a valid publication timestamp. Both IDs must agree with
-the selected canonical catalog item; aliases, wrong names/units/worlds and
-malformed or future publication times cannot supply sightings. Exact-ID approved
-gender spelling uses the same policy as price snapshots. Market coverage cannot
-resolve an item identity.
+version 2, item kind and a valid publication timestamp. Both IDs, the world,
+name and units must agree with the selected canonical catalog item. The service
+also rejects older publications and invalid or future publication timestamps.
+Exact-ID approved gender spelling uses the same policy as price snapshots.
 
 The native request rejects redirects and bounds the decoded network response
-to 32 MiB. It strips sale/history arrays, returning at most 500 source listing
-rows through the existing 8 MiB UTF-8 IPC limit and 20/25-second helper/parent
-deadlines. Python validates amounts as whole positive mesos and quantities,
+to 32 MiB. It projects at most 500 source listing rows and 30 days of compact
+history through the existing 8 MiB UTF-8 IPC limit and 20/25-second helper/parent
+deadlines. Python validates asking amounts as whole positive mesos and quantities,
 bounded plain-text names/locations and last-seen timestamps. Removed/sold-out,
 incomplete or invalid rows cannot become offers. Exact duplicate rows are
 removed; the newest 100 validated sightings from that returned sample are displayed/persisted, with a
@@ -83,7 +88,30 @@ The helper exits after each lookup, and late output is discarded on shutdown.
 Listing failures retain only fixed diagnostics in `listing-last-error.json`,
 separate from full-market diagnostics. No seller/chat/draft text enters logs.
 
-## Presentation and ages
+## Reported sale history
+
+The source provides a UTC date, median price and observed sale count per day.
+Lupin displays the source-normalized amount per item or set. In the sampled set
+feed, dividing by the listed quantity would divide a set price by the number
+of stars in the set. History reflects source observations, which can include
+equipment variants. It has no role in the market reference or overlay comparison.
+
+The initial chart covers seven UTC days ending on the source publication day.
+The 30-day range is available when it adds reported days. The chart opens on
+that range when all available reports are older than the seven-day view. Point
+at a day or use the chart's arrow keys to see its price and count. Days without
+reports are left blank. Sparse days show individual prices if the source sample
+reproduces the reported count and median. The stored projection contains only
+dates, counts, medians and up to four anonymous prices per day. An incomplete
+history update keeps the prior chart and its original ages even when sightings
+update successfully.
+
+The history chart is a single compact painted widget. It uses the existing
+subtab slide and a short plot fade on a changed series. A repeated response
+with the same data keeps the plot steady. The range and point selection operate
+on the loaded data.
+
+## Shop sighting presentation and ages
 
 - **Checked** is the local completed successful download time.
 - **Source published** is the detail feed's generation time, available on the
@@ -91,6 +119,10 @@ separate from full-market diagnostics. No seller/chat/draft text enters logs.
 - **Seen** is each seller/location sighting time. It is never reset by refreshing.
 - The whole-number asking amount is for the stated quantity, not an inferred
   unit price. The GUI's small coin remains the currency indicator.
+
+The list and scroll position stay in place while a check runs. A failure keeps
+the saved rows and shows **couldn’t refresh** beside their checked time. A
+successful check can return the same sightings with a newer **Checked** time.
 
 Subtabs use the existing slide animation and fit the minimum-width selected
 card. `listing_rows.py` paints exposed sightings inside one scrolling widget;

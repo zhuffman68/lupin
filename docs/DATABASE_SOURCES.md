@@ -1,6 +1,6 @@
 # Database sources and accuracy
 
-Availability audit updated November 20, 2026. Database is specific to **MapleStory Classic World**.
+Availability audit updated November 30, 2026. Database is specific to **MapleStory Classic World**.
 Original MapleStory, Mapleland and private-server balance tables are not fallbacks.
 
 ## Items, monsters, maps and skills
@@ -98,8 +98,9 @@ during that check. The verified patch records and prior positive evidence remain
 available. Counts can change with sales observations and source coverage.
 Downloaded index records stay in the per-user cache.
 
-Cash entries retain their release/market Sources, with no generic monster-drop section, empty drop message or drop-report
-button. Opening one does not request a drop feed. Client NX retail prices and
+Cash entries show release evidence and dated acquisition sources, including Cash
+Shop rotations and relevant exchanges. Opening one does not request a drop feed.
+Client NX retail prices and
 rental flags are omitted from cards where they cannot establish the actual released
 product's terms. Regular item Sources and monster Drops retain the evidence below.
 Crafting disciplines are excluded from skill browsing and search.
@@ -117,7 +118,9 @@ IDs/names. Known chain/step/class decorations are normalized, never guessed by
 similarity. Developer maps and unconfirmed records stay hidden. Published Hollow
 quest steps and their follow-ups use the same release evidence as the rest of
 Database browsing. The cached API quest fields supply requirements, rewards, quest givers
-and portraits. Reverse reward links make named quests appear in item Sources.
+and portraits. Items granted when accepting a released quest and items in its
+completion reward pools link back to that quest from Sources. Accepting a quest
+and receiving a completion reward have distinct labels on its Rewards page.
 Random reward weights are divided within their own class/choice group; duplicate
 flat export rows are omitted. These client references are not measured server
 drop probabilities.
@@ -227,6 +230,155 @@ overlap, the dated Wiki observation and its provenance are retained rather than
 averaging unrelated evidence. Neither source claims a complete authoritative
 server drop table.
 
+Item and monster lookups can both support the same community drop. The cache
+retains the evidence from each lookup separately while showing a single drop
+row. A successful reply replaces the evidence for its own lookup. The reverse
+item source shows the monster's level and the released map with the most known
+spawn points from the local export, when available.
+
+MapleClassic Wiki [announced its closure on December 31, 2026](https://mapleclassic.wiki/wiki/MapleWiki:Closing).
+The November 29 check found 417 distinct saved monster/item pairs across 71 of
+83 released monsters. Direct NiaMeowDB requests returned HTTP 403 and the Wiki
+API timed out. Coverage depends on the available dated observations and
+community reports.
+
+### Lupin drop pack
+
+Lupin bundles a reviewed pack of monster drops and item sources. It checks the
+same file on GitHub in the background on launch and daily. **Settings → Updates → Check for database
+updates** can check it immediately. Settings shows the active revision and its
+publication date. A data-only change on that branch can reach an installed
+version that supports the pack without an app update or API key. The bundled
+copy works offline. A failed download, invalid or older revision, or a revision
+that changed in place leaves the saved copy intact.
+[Bundled drop pack](../price_lens/resources/classic-drop-pack-v1.json),
+[Lupin GitHub main branch](https://github.com/zhuffman68/lupin/tree/main/price_lens/resources)
+
+Each relationship identifies both the monster and the item by exact Classic
+World ID and name. An official notice or firsthand Classic World observation
+can also establish that the matched entries were available. A secondary report
+needs independent release evidence. Monster Drops and Item Sources share the
+same relationships and retain better existing measured observations. Rows
+carry source links and a review date. Seasonal rows identify past events.
+An observation without a measured rate has no percentage assigned. The first
+Companion's Magic Box sample describes rewards observed before November 18.
+The official November 24 notice separately confirms the return of the Mano and
+Stumpy sacks. [1,000 Companion's Magic Box openings](https://www.reddit.com/r/MSClassicWorld/comments/1xqqr1m/1000_kpq_box_results_thread/),
+[Nexon November 24 maintenance notes](https://www.nexon.com/maplestory/news/maintenance/49052)
+
+Revision 2 also adds named NPC shop stock, party-quest objectives, event
+exchanges and seven Cash Shop rotations. Cash Shop records keep their rotation
+dates even when the same crate returns. Cash Shop and crate rows require an
+exact Cash item match. Named NPC shop rows require an exact non-Cash match.
+Cash sources are visible in the shared Sources card.
+[Harry's archived inventory](https://mapleclassic.wiki/wiki/Harry),
+[Nexon November update](https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes),
+[Nexon Black Friday Cash Shop notice](https://www.nexon.com/maplestory/news/sale/48409/classic-world-cash-shop-update-black-friday-and-nov-25)
+
+Revision 3 includes Founder’s bundles, launch and event rewards, the Frieren
+collection, Cash Shop essentials, named launch NPC shop stock, and the distinct
+GM-event Magic Box from Chun Ji. The housing box from Nyroth includes eight
+furniture items named in its published Classic World description.
+[Nexon Founder’s Packages FAQ](https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions),
+[Nexon Signature Style Collection](https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection),
+[Nexon Grand Launch notes](https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes),
+[Classic World v2.0 item descriptions](https://ms-classic.com/changelog/v2-0-0-nov-17)
+
+For a data update, edit the JSON, increment `revision`, and set `published_on`
+to the UTC calendar date. Each group contains `monster` and `items` with `id`
+and `name`, `source_name`, an HTTPS `source_url`, `checked_on`, and `evidence`
+(`official`, `firsthand`, or `reference`). `context`, `event_ends_on`, and the
+`quest_only` drop flag are optional. `event_ends_on` identifies the last UTC calendar day of the drop,
+sale or activity. `boxes` uses `box` in place of `monster`. `acquisitions` uses a
+stable slug `id`, a display `name`, and a `method` of `activity`, `cash-crate`,
+`cash-shop`, `event`, `exchange`, `package`, `quest`, or `shop`. Each acquisition uses the
+same item and evidence fields as drops. Its optional `target` supplies the
+`kind`, `id`, and `name` of a released item, monster, quest or map. Without a
+matching target, selecting the row opens the original source page. Give each
+separately dated rotation its own slug. Remove disproven rows in the next
+revision. Keep at most 20,000 relationships and 4 MiB combined, with one row
+per source/item pair.
+
+`unavailable` corrects catalog entries that were previously admitted by the
+NiaDB release index. Each group needs positive identification of the exact
+items, a dated source link and a reason in `context`. A correction suppresses
+that index's proof for the matching ID and name. Independent launch, package,
+sale or in-game evidence can establish availability on its own. Remove or
+revise an exclusion when the item becomes available in Classic World.
+
+Check a proposed revision against an existing database before publishing it.
+The audit opens the source read-only and applies the pack to a temporary copy.
+It reports exact pairs, monsters with sparse or missing reports, and optional
+item acquisition coverage using all saved sources. `--missing` lists every
+indexed released item without a saved source, grouped by Cash status.
+
+```sh
+python scripts/audit_drop_coverage.py /path/to/reference-v1.sqlite --items
+```
+
+The pack includes Nexon patch notes, specific player observations, quest
+references, Founder's Access records and archived shop inventory. The adapted
+pack data uses CC BY-NC-SA 4.0. Credit Classic Maple Wiki and MapleClassic Wiki
+contributors for those records.
+Lupin reformats the matched relationships, links their original wiki pages and
+omits their prose, artwork, sample percentages and unmatched item names.
+[Classic Maple Wiki's open export](https://classicmaple.wiki/contributing/#open-data),
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+The pack documents known relationships. A monster with one reported item can
+still have other drops, and an item with one acquisition source can still have
+other sources. Nexon keeps the drop tables server-side. The public Classic World
+catalog and published observations do not establish the complete pools or rates.
+The audit distinguishes invulnerable entries from other monsters with no
+reported drops. [v2.1.0 client data audit](https://ms-classic.com/changelog/v2-1-0-nov-23),
+[MaplelandHub's Classic World data notes](https://maplelandhub.com/classic/en/faq)
+
+### Personal drop notes
+
+An optional `drop-notes-v1.json` next to `reference-v1.sqlite` supplies reviewed
+reports when Lupin starts. It loads from local disk, works offline and stays in
+the user's app data directory. Each accepted pair appears on both Monster Drops
+and Item Sources. Existing observations take precedence on duplicate pairs, and
+the Source reports control prefers a reviewed source page when present.
+
+The file uses `schema_version` 1, `market` set to `Classic World`, and a `reports`
+list. Each entry needs `monster_id`, `monster_name`, `item_id`, `item_name`,
+`source_name`, an HTTPS `source_url`, and the ISO calendar date `checked_on`.
+That date records when the source was reviewed. Both names and IDs must match
+released entries in the current catalog. Notes supply a **Reported** relationship
+with an unknown rate. Files are bounded to 512 KiB and 2,000 reports.
+
+The November 30 personal supplement used identified Classic World reports on
+[MaplelandHub's Hollow pages](https://maplelandhub.com/classic/en/guides/classic-forgotten-hollow-drops)
+and its [throwing-star guide](https://maplelandhub.com/classic/en/guides/classic-throwing-stars).
+Hollow entries retain the NiaDB attribution carried by the published pages.
+The notes omit reference rates and are separate from the app's distributed files.
+
+### Downloaded monster workbook
+
+The English [GMS Hub monster workbook](https://gms-hub.com/en/monsters/)
+includes a **Who drops what** worksheet of Classic World player reports. Source
+game IDs come from the workbook's own links. The import matches exact item
+IDs and names, and exact monster IDs, names, levels and HP against the public
+catalog already in Lupin. The app also applies its release checks before
+showing a row. The workbook's date identifies the exported version, and a
+quest flag identifies known quest drops. Rows carry the GMS Hub and NiaDB
+attribution. The field remains a player report with an unknown drop probability.
+
+```sh
+python -m price_lens.reference_workbook /path/to/monsters-en.xlsx /path/to/reference-v1.sqlite
+```
+
+From an installed copy, run the same command from the Lupin install directory
+using its bundled `runtime/bin/python3` on Linux or `runtime\python.exe` on Windows.
+The importer reads the database in read-only mode. It replaces the private
+`drop-workbook-v1.json` atomically and validates the file completely before
+writing. Add `--dry-run` to inspect the number of valid pairs. Repeat with an
+updated download to refresh the imported reports on the next app start.
+Personal notes and imported reports are loaded together, with existing measured
+observations and curated drops taking precedence on duplicates. The workbook
+and its imported copy stay in local storage. The GitHub pack updates separately.
+
 ## Refresh and offline behavior
 
 - Check the bulk manifest asynchronously on launch and daily; download changed
@@ -260,8 +412,22 @@ rewards. Both exact item IDs are searchable and link to the box in Sources.
 The other four boss sacks still need release evidence independently of their
 records in the client export.
 
-The public [Nia NPC shop list](https://meowdb.com/msclassic/npc-shops) supplies named inventories, locations and published purchase prices. Lupin checks canonical item icon IDs and names and verifies the NPC identity. Both published icon URL formats are supported, with explicit name aliases for the two arrow types and Subi Throwing Stars. On November 20, all 44 rows for Luma, Torin and Nyroth matched the November catalog. Those launch inventory entries fill missing rows when the live index is offline. Refreshes can replace them with newer published data. NPC prices are displayed separately from market references and player shop asking prices.
+The public [Nia NPC shop list](https://meowdb.com/msclassic/npc-shops) supplies named inventories, locations and published purchase prices. Lupin checks canonical item icon IDs and names and verifies the NPC identity. Both published icon URL formats are supported, with explicit name aliases for the two arrow types and Subi Throwing Stars. An equipment name ending in `(M)` or `(F)` matches only when the icon ID and the catalog's gender agree. On November 20, all 44 rows for Luma, Torin and Nyroth matched the November catalog. Those launch inventory entries fill missing rows when the live index is offline. Refreshes can replace them with newer published data. NPC prices are displayed separately from market references and player shop asking prices.
 
 Selected item pages may also publish player-reported reward boxes, for example [Green Bamboo Hat](https://meowdb.com/msclassic/item-db/790). Both ends require a fresh matching public index binding before a box is linked to a canonical database entry. Box relationships are reports, not drop rates. Shops refresh daily; selected-item source checks cache successful/empty results for a day and errors for 30 minutes. Failures preserve matching last-good relationships.
+
+## Crafting sources
+
+Sources shows applicable recipes from the cached, hash-verified OSMS payload.
+The output, crafting discipline and ingredients must match the current catalog.
+Outputs and ingredients need release evidence, and the required rank must be
+within the current crafting cap. Each row lists the required rank, quantity made,
+fee and materials. The tooltip gives the full recipe when the materials line is
+too long for the card.
+
+Compatible higher-tier scrolls can also link to their base Arcforge recipe.
+These rows show a catalyst chance and reuse the exact family, tier and catalyst
+checks used by the release ledger. The route displays the base recipe's fee and
+ingredients alongside the catalyst.
 
 Known incomplete scroll targets are normalized by exact scroll-family ID plus canonical name. This corrects Hat, Topwear, Bottomwear and Pet equipment targets without changing verified raw files, success rates or effects. An unfamiliar or mismatched name stays unclassified.

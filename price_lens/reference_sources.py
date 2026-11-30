@@ -4,7 +4,7 @@ from html.parser import HTMLParser
 import re
 import time
 from PySide6.QtCore import QObject,Qt,Signal,Slot
-from .domain import key as name_key
+from .domain import Item,item_name_matches,key as name_key
 from .http_json import RequestToken,get_bytes,request_scope
 from .reference_data import DAY
 
@@ -65,7 +65,8 @@ def npc_shops(raw,store):
             if len(identities)!=1:continue
             iid=identities[0];item=store.entry('items',iid)
             if not item:continue
-            if name_key(item[0].name)!=name_key(items[0][1]) and (items[0][1],item[0].name)!=SHOP_ALIASES.get(iid):continue
+            entry,body=item;identity=Item(iid,entry.name,entry.category=='Equipment',gender=body.get('gender'))
+            if not item_name_matches(identity,items[0][1]) and (items[0][1],entry.name)!=SHOP_ALIASES.get(iid):continue
             match=re.fullmatch(r'([\d,]+)\s*mesos',cells[-1].text().strip())
             if not match or not re.fullmatch(r'\d{1,3}(?:,\d{3})*|\d+',match[1]):continue
             price=int(match[1].replace(',',''))

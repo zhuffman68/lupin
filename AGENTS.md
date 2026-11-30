@@ -26,19 +26,22 @@ On a Linux desktop, run GUI/native-helper QA and Wine UI tests inside an isolate
 
 Lupin keeps legacy internal application/settings/socket IDs for upgrade compatibility. Price Search works without capture and reads the same full-market snapshot as overlays and watched items. Typing, selecting, hovering or watching items must not issue individual price requests.
 
-The explicitly opened Where seen item subtab is a separate shop-sighting lookup,
-never a market-reference provider. Share one demand-driven ListingService across
-Prices/Database, with a 15-minute positive/empty/failure cache and exact Classic
-World ID/name/unit checks. Native listing mode uses the system web view, one
-bounded same-origin detail fetch and no sale-history persistence. Retain old
-sightings/ages on failure; equipment stats/continued availability are unverified.
-Hidden/minimized pages release pending demand. See docs/MARKET_LISTINGS.md.
+The explicitly opened Where seen and History item subtabs share one demand-driven
+ListingService across Prices and Database. Both use a 15-minute positive/empty/failure
+cache and exact Classic World ID/name/unit checks. Native listing mode uses the
+system web view and one bounded same-origin detail fetch. Keep up to 30 daily sale
+aggregates and four verified anonymous prices per sparse day. Exclude raw sales from
+IPC and cache. Preserve each panel's last-good data and ages on failure. Full-market
+references remain the sole price authority for comparisons.
+An explicit Refresh uses the same selected-item lease and can bypass the
+automatic cache after a 30-second per-item cooldown. Hidden/minimized pages
+release pending demand. See docs/MARKET_LISTINGS.md.
 
 Detailed item cards share the item_cards factory across search/selections and
 automatic inventory/equipment/link descriptions; compact shop rows open that
 view when clicked. Keep the price summary above full-width detail tabs, natural
-Overview height, bounded source/listing viewports and stable rows on quote ticks.
-Sources/listings are explicit visible-tab demand, with no preloading while
+Overview height, bounded source/market detail viewports and stable rows on quote ticks.
+Sources, Where seen and History are explicit visible-tab demand, with no preloading while
 hovering through items. Historical asking prices must say Last seen price and
 cannot become current offers. See docs/ITEM_CARDS.md.
 
@@ -51,7 +54,7 @@ authorize current observations/offers/overlays. Retain the normal card morph.
 Retain animation effects and durations when improving performance; do not
 substitute instant swaps or shortened fades. Only Reduce motion and hidden
 surfaces bypass motion. Tab slides show the pages in their travel range and keep
-unrelated pages hidden. Hidden Where seen tabs must not construct saved rows.
+unrelated pages hidden. Hidden Where seen and History tabs must defer presentation.
 Owned tab stacks defer native selection until slide completion. Temporary page
 surfaces hold departing/intermediate pixels steady while the destination remains
 live; release their buffers/observers when finished. Returning to a page promotes
@@ -112,13 +115,14 @@ Generic/shop title policies stay strict. Do not weaken shop-row or asking-price
 proofs to achieve this. Inventory source cells and interior header/frame guards
 remain independently verified. With an explicit native sourceTab, require the
 same visible pink selection. The shared colour-direction fit allows bounded
-white flashes in measured tab sprites. An inactive tab also needs a coherent
-gain across each interior scanline to preserve neutral letter shapes. Caption,
+white flashes in measured tab sprites. Inactive tabs and peak flashes need a
+coherent gain across each interior scanline to preserve letter shapes. Caption,
 buttons and pixels outside the tab sprites remain exact.
 Changed native-gold rim pixels may animate within the scaled outermost cell
 pixel. A second inset scanline and its blended fringe are allowed only with
 enough exposed, aligned rim anchors and bounded native colours. Anchors may
-be gold in both frames or gold against the native plain bevel in one direction.
+be gold in both frames, gold against the native plain bevel, or two partial
+phases that fit the same measured bevel-to-gold colour range.
 Exposed icon interiors must
 match exactly with a scaled 16-pixel
 minimum even on a byte-identical cursor frame. Older metadata retains strict

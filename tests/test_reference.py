@@ -1,6 +1,7 @@
 """Atomic reference generations, exact drop identities and offline refresh reuse."""
 from concurrent.futures import CancelledError
 from copy import deepcopy
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -12,8 +13,27 @@ from unittest.mock import patch
 from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
 from price_lens.reference_data import ReferenceStore,FILES,API,drop_url,image_url
+from price_lens.reference_drop_notes import DROP_NOTES_FILE
+from price_lens.reference_drop_pack import PACK_URL,decode_drop_pack
 from price_lens.reference_service import ReferenceService
 from price_lens.http_json import RequestToken
+
+
+def pack_bytes(revision=1, items=None, **fields):
+    stamp=datetime.now(timezone.utc).date().isoformat()
+    if items is None:items=[{'id':1001,'name':'Leaf Earrings'}]
+    group=dict(monster={'id':13,'name':'Green Mushroom'},source_name='Reviewed test evidence',
+        source_url='https://example.org/classic/monster/13',evidence='reference',checked_on=stamp,items=items)
+    doc=dict(schema_version=1,market='Classic World',revision=revision,published_on=stamp,reports=[group])
+    doc.update(fields)
+    return json.dumps(doc).encode()
+
+
+def acquisition_notice(item_id=5001,name='Test Cash Hat',**fields):
+    stamp=datetime.now(timezone.utc).date().isoformat()
+    return dict(dict(id='test-cash-crate',name='Test crate',method='cash-crate',evidence='official',checked_on=stamp,
+                    source_name='Published test notice',source_url='https://example.org/classic/sale',
+                    items=[dict(id=item_id,name=name)]),**fields)
 
 
 def documents():
@@ -151,6 +171,177 @@ class ReferenceStoreTests(unittest.TestCase):
         self.assertEqual(self.store.drops_for('monsters',13),[])
         self.assertEqual(self.store.metadata()['drop_count'],0)
 
+    def test_personal_drop_notes_fill_both_directions_and_preserve_measured_reports(self):
+        self.store.save_drops([report()])
+        source='https://example.org/classic/monster/13'
+        note=dict(monster_id=13,monster_name='Green Mushroom',item_id=1001,item_name='Leaf Earrings',
+                  source_url=source,source_name='Reviewed public report',checked_on=date.today().isoformat())
+        reports=[dict(note,rate=10),note,dict(note,item_id=4001,item_name='Green Mushroom Cap'),
+                 dict(note,monster_id=14),dict(note,monster_id=14,monster_name='Blue Mushroom',source_url='file:///tmp/untrusted'),
+                 dict(note,monster_id=14,monster_name='Blue Mushroom',checked_on=(date.today()+timedelta(days=2)).isoformat())]
+        self.store.path.with_name(DROP_NOTES_FILE).write_text(json.dumps(dict(schema_version=1,market='Classic World',reports=reports)))
+        store=ReferenceStore(self.store.path)
+
+        row,=store.drops_for('items',1001)
+        self.assertEqual((row['source'],row['source_url'],row['rate']),('local-note',source,None))
+        self.assertIn(row,store.drops_for('monsters',13))
+        self.assertEqual(store.drops_for('monsters',14),[])
+        measured,=store.drops_for('items',4001)
+        self.assertEqual((measured['source'],measured['rate']),('wiki',40))
+        with store.connect() as db:db.execute("DELETE FROM availability WHERE kind='items' AND id=1001")
+        self.assertEqual(store.drops_for('items',1001),[])
+
+    def test_drop_notes_reject_other_worlds(self):
+        note=dict(monster_id=13,monster_name='Green Mushroom',item_id=1001,item_name='Leaf Earrings',
+                  source_url='https://example.org/monster/13',source_name='Reviewed report',checked_on=date.today().isoformat())
+        self.store.path.with_name(DROP_NOTES_FILE).write_text(json.dumps(dict(schema_version=1,market='Other',reports=[note])))
+        self.assertEqual(ReferenceStore(self.store.path).drops_for('items',1001),[])
+
+    def test_drop_pack_replaces_both_directions_and_supplements_existing_rates(self):
+        self.store.save_drops([report()])
+        seed=decode_drop_pack(pack_bytes())
+        self.assertTrue(self.store.save_drop_pack(seed))
+        row,=self.store.drops_for('items',1001)
+        self.assertEqual((row['source'],row['rate']),('drop-pack',None))
+        self.assertIn(row,self.store.drops_for('monsters',13))
+        self.assertFalse(self.store.save_drop_pack(seed,verified_at=123))
+        self.assertEqual(self.store.value('drop_pack_checked_at'),123)
+
+        replacement=decode_drop_pack(pack_bytes(2,[{'id':4001,'name':'Green Mushroom Cap'},{'id':1001,'name':'Wrong item'}]))
+        self.assertTrue(self.store.save_drop_pack(replacement))
+        self.assertEqual(self.store.drops_for('items',1001),[])
+        measured,=self.store.drops_for('monsters',13)
+        self.assertEqual((measured['item_id'],measured['source'],measured['rate']),(4001,'wiki',40))
+        self.assertEqual(ReferenceStore(self.store.path).value('drop_pack')['revision'],2)
+
+    def test_malformed_or_unrelated_pack_leaves_last_good_data(self):
+        seed=decode_drop_pack(pack_bytes(2))
+        self.store.save_drop_pack(seed,verified_at=123)
+        with self.assertRaises(ValueError):decode_drop_pack(pack_bytes(market='Other World'))
+        with self.assertRaises(ValueError):decode_drop_pack(pack_bytes(items=[{'id':1001,'name':'Leaf Earrings'}]*2))
+        invalid=(pack_bytes(1),pack_bytes(2)+b'\n',pack_bytes(3,[{'id':1001,'name':'Wrong item'}]),
+                 pack_bytes(3,[{'id':5001,'name':'Test Cash Hat'}]))
+        for payload in invalid:
+            with self.subTest(payload=payload),self.assertRaises(ValueError):
+                self.store.save_drop_pack(decode_drop_pack(payload),verified_at=456)
+        guard=iter([None,CancelledError()])
+        def cancelled():
+            if error:=next(guard):raise error
+        with self.assertRaises(CancelledError):self.store.save_drop_pack(decode_drop_pack(pack_bytes(3)),guard=cancelled)
+        self.assertEqual(self.store.value('drop_pack')['revision'],2)
+        self.assertEqual(self.store.value('drop_pack_checked_at'),123)
+        self.assertEqual(len(self.store.drops_for('items',1001)),1)
+
+    def test_only_positive_layered_evidence_adds_release_evidence(self):
+        with self.store.connect() as db:db.execute("DELETE FROM availability WHERE (kind='items' AND id=1001) OR (kind='monsters' AND id=13)")
+        self.store.save_drop_pack(decode_drop_pack(pack_bytes()))
+        self.assertEqual(self.store.drops_for('monsters',13),[])
+        official=json.loads(pack_bytes(2));official['reports'][0]['evidence']='official'
+        self.store.save_drop_pack(decode_drop_pack(json.dumps(official).encode()))
+        self.assertTrue(self.store.available('monsters',13))
+        self.assertTrue(self.store.available('items',1001))
+        self.assertEqual(len(self.store.drops_for('items',1001)),1)
+        firsthand=json.loads(pack_bytes(3));firsthand['reports'][0]['evidence']='firsthand'
+        self.store.save_drop_pack(decode_drop_pack(json.dumps(firsthand).encode()))
+        self.assertTrue(self.store.available('monsters',13))
+        self.store.save_drop_pack(decode_drop_pack(pack_bytes(4)))
+        self.assertFalse(self.store.available('monsters',13))
+        self.assertEqual(self.store.drops_for('items',1001),[])
+
+    def test_reviewed_box_rewards_survive_empty_provider_refresh(self):
+        docs=documents()
+        docs['items.json'].append(dict(id=2430000,name="Companion's Magic Box",category='Consumable'))
+        self.store.replace(*generation(docs));allow_fixture(self.store)
+        doc=json.loads(pack_bytes())
+        group={k:v for k,v in doc['reports'][0].items() if k!='monster'}
+        group.update(box=dict(id=2430000,name="Companion's Magic Box"),evidence='firsthand',context='Dated observation')
+        doc['boxes']=[group]
+        self.store.save_drop_pack(decode_drop_pack(json.dumps(doc).encode()))
+        self.store.save_sources('box',[],item_id=1001)
+        row,=self.store.sources_for(1001)
+        self.assertEqual((row['id'],row['kind'],row['basis']),(2430000,'box','Dated observation'))
+        self.assertEqual(len(self.store.drops_for('items',1001)),1)
+        cached=dict(id=2430000,item_id=1001,item_name='Leaf Earrings',kind='box',name="Companion's Magic Box")
+        self.store.save_sources('box',[cached],item_id=1001)
+        self.assertEqual(self.store.sources_for(1001),[cached])
+        doc['revision']=2;group['evidence']='official'
+        self.store.save_drop_pack(decode_drop_pack(json.dumps(doc).encode()))
+        row,=self.store.sources_for(1001)
+        self.assertEqual(row['evidence'],'official')
+        self.store.save_drop_pack(decode_drop_pack(pack_bytes(3)))
+        self.assertEqual(self.store.sources_for(1001),[cached])
+
+    def test_published_acquisition_binds_the_item_and_keeps_the_two_rotations(self):
+        with self.store.connect() as db:db.execute("DELETE FROM availability WHERE kind='items' AND id=5001")
+        notices=[acquisition_notice(),acquisition_notice(id='second-rotation')]
+        pack=decode_drop_pack(pack_bytes(reports=[],acquisitions=notices))
+        self.store.save_drop_pack(pack)
+        self.assertTrue(self.store.available('items',5001))
+        self.assertEqual({row['id'] for row in self.store.sources_for(5001)},{'test-cash-crate','second-rotation'})
+        self.assertEqual(self.store.drops_for('items',5001),[])
+        with self.assertRaises(ValueError):decode_drop_pack(pack_bytes(acquisitions=[notices[0]]*2))
+        with self.assertRaises(ValueError):decode_drop_pack(pack_bytes(acquisitions=[acquisition_notice(method='invalid')]))
+        for invalid in (acquisition_notice(name='Renamed'),acquisition_notice(1001,'Leaf Earrings'),
+                        acquisition_notice(method='shop')):
+            foreign=decode_drop_pack(pack_bytes(2,reports=[],acquisitions=[invalid]))
+            with self.assertRaises(ValueError):self.store.save_drop_pack(foreign)
+        self.assertEqual(len(self.store.sources_for(5001)),2)
+
+    def test_unavailable_notes_supersede_only_exact_release_index_proofs(self):
+        evidence = acquisition_notice()['checked_on']
+        correction = dict(source_name='Catalog correction', source_url='https://example.org/classic/region',
+                          checked_on=evidence, evidence='reference', context='Area is unavailable',
+                          items=[dict(id=1001, name='Leaf Earrings'), dict(id=4001, name='Different name')])
+        self.store.save_drop_pack(decode_drop_pack(pack_bytes(unavailable=[correction])))
+        self.assertFalse(self.store.available('items', 1001))
+        self.assertTrue(self.store.available('items', 4001))
+        self.assertEqual(self.store.search('items', 'Leaf')[1], 0)
+        self.assertEqual(self.store.drops_for('monsters', 13), [])
+        proof = dict(kind='items', id=1001, name='Leaf Earrings')
+        self.store.confirm([proof], 'market')
+        self.assertTrue(self.store.available('items', 1001))
+        self.assertEqual(len(self.store.drops_for('monsters', 13)), 1)
+        with self.store.connect() as db:
+            db.execute("DELETE FROM availability WHERE kind='items' AND source='market'")
+        self.store.save_drop_pack(decode_drop_pack(pack_bytes(2)))
+        self.assertTrue(self.store.available('items', 1001))
+        with self.assertRaises(ValueError):
+            decode_drop_pack(pack_bytes(3, unavailable=[{**correction, 'context': ''}]))
+
+    def test_workbook_import_joins_game_ids_and_does_not_mix_monster_variants(self):
+        from xml.sax.saxutils import escape
+        from zipfile import ZipFile
+        from price_lens.reference_workbook import import_reports
+
+        def sheet(rows):
+            table = []
+            for values, formula in rows:
+                cells = [f'<c><is><t>{escape(value)}</t></is></c>' for value in values]
+                if formula:
+                    cells.append(f'<c><f>{escape(formula)}</f><v>Open</v></c>')
+                table.append('<row>'+''.join(cells)+'</row>')
+            return ('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                    '<sheetData>'+''.join(table)+'</sheetData></worksheet>')
+
+        stamp = acquisition_notice()['checked_on']
+        overview = [(['Monsters by level'], ''), ([f'as of {stamp} · Classic World'], ''),
+                    (['Monster', 'Level', 'HP', 'EXP'], ''),
+                    (['Green Mushroom','14','233','26'], 'HYPERLINK("https://gms-hub.com/en/monsters/13/","Open")'),
+                    (['Blue Mushroom','19','999','34'], 'HYPERLINK("https://gms-hub.com/en/monsters/14/","Open")')]
+        drops = [(['Who drops what'], ''), (['Player reports'], ''),
+                 (['Item', 'Type', 'Monsters', 'Monsters (level)', 'Lowest level'], ''),
+                 (['Leaf Earrings','Equip','2','Green Mushroom Lv.14, Blue Mushroom Lv.19','14'],
+                  'HYPERLINK("https://gms-hub.com/en/items/1001-leaf-earrings/","Item")'),
+                 (['Wrong name','Etc','1','Green Mushroom Lv.14','14'],
+                  'HYPERLINK("https://gms-hub.com/en/items/4001-green-mushroom-cap/","Item")')]
+        workbook = self.store.path.with_suffix('.xlsx')
+        with ZipFile(workbook, 'w') as archive:
+            archive.writestr('xl/worksheets/sheet1.xml', sheet(overview))
+            archive.writestr('xl/worksheets/sheet3.xml', sheet(drops))
+        report, = import_reports(workbook, self.store.path)
+        self.assertEqual((report['monster_id'], report['item_id']), (13, 1001))
+        self.assertEqual(report['source_url'], 'https://gms-hub.com/en/monsters/13/')
+
     def test_media_urls_are_public_dataset_images_only(self):
         good='https://osmsdataexplorer.com/data/images/monsters/a.webp';self.assertEqual(image_url(good),good)
         for url in ('file:///tmp/test.png','https://example.com/a.png','https://osmsdataexplorer.com@evil.test/data/a.png',
@@ -172,6 +363,7 @@ class ReferenceRefreshTests(unittest.TestCase):
             return {'cargoquery':[{'title':report()}]}
         def fetch_bytes(url):
             self.calls.append(url)
+            if url==PACK_URL:return pack_bytes()
             if url.endswith('/npc-shops'):
                 return b'<div><a href="/msclassic/npcs/103">Jane</a>Launch prices<table><tr><td><img src="/msclassic/api/assets/icons/1001"></td><td><a href="/msclassic/item-db/991">Leaf Earrings</a></td><td>2,000 mesos</td></tr></table></div>'
             return self.payloads[url.rsplit('/',1)[1]]
@@ -180,12 +372,43 @@ class ReferenceRefreshTests(unittest.TestCase):
 
     def test_initial_download_then_only_manifest_until_a_file_or_report_interval_changes(self):
         s=self.service;self.assertEqual(s.refresh(RequestToken(),False),{})
+        self.assertEqual(self.calls.count(PACK_URL),1)
         self.assertEqual(sum(url.startswith(API) and not url.endswith('meta.json') for url in self.calls),len(FILES))
         self.calls.clear();self.assertEqual(s.refresh(RequestToken(),False),{});self.assertEqual(self.calls,[API+'meta.json'])
         docs=documents();docs['items.json'][0]['price']=101;self.meta,self.payloads=generation(docs)
         self.calls.clear();s.refresh(RequestToken(),False)
         self.assertEqual(self.calls,[API+'meta.json',API+'items.json'])
         self.assertEqual(s.store.entry('items',1001)[1]['price'],101)
+
+    def test_drop_pack_offline_seed_and_independent_manual_refresh(self):
+        s=self.service
+        seed=s.store.path.with_name('test-pack.json');seed.write_bytes(pack_bytes())
+        fetch=s.fetch_bytes
+        remote=None
+        def fetch_bytes(url):
+            if url!=PACK_URL:return fetch(url)
+            self.calls.append(url)
+            if remote is None:raise OSError('offline')
+            return remote
+        s.fetch_bytes=fetch_bytes
+        with patch('price_lens.reference_service.PACK_FILE',seed):
+            self.assertIn('drop_pack',s.refresh(RequestToken(),False))
+            self.assertEqual(s.store.value('drop_pack')['revision'],1)
+            self.assertIsNone(s.store.value('drop_pack_checked_at'))
+            self.assertEqual(len(s.store.drops_for('items',1001)),1)
+            self.calls.clear();remote=pack_bytes(2)
+            self.assertIn('drop_pack',s.refresh(RequestToken(),False))
+            self.assertEqual(self.calls,[API+'meta.json'])
+            self.calls.clear()
+            self.assertEqual(s.refresh(RequestToken(),False,check_drop_pack=True),{})
+            self.assertEqual(self.calls,[API+'meta.json',PACK_URL])
+            self.assertEqual(s.store.value('drop_pack')['revision'],2)
+            self.assertGreater(s.store.value('drop_pack_checked_at'),0)
+
+            remote=b'{"market":"Classic World"';self.calls.clear()
+            self.assertIn('drop_pack',s.refresh(RequestToken(),False,check_drop_pack=True))
+            self.assertEqual(self.calls,[API+'meta.json',PACK_URL])
+            self.assertEqual(s.store.value('drop_pack')['revision'],2)
 
     def test_drop_pagination_is_bounded_and_malformed_refresh_keeps_the_good_table(self):
         s=self.service;s.refresh(RequestToken(),False)

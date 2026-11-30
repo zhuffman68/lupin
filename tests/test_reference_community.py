@@ -1,5 +1,6 @@
 """Fresh identity proof, cached report updates and votes/rates separation."""
 from pathlib import Path
+import json
 import tempfile
 import threading
 import time
@@ -62,7 +63,6 @@ class CommunityReportTests(unittest.TestCase):
         self.assertEqual(len(rows),1);self.assertEqual(rows[0]['rate'],40);self.assertTrue(rows[0]['also_reported'])
         self.assertEqual(rows[0]['kills'],100)
         with self.store.connect() as db:raw=db.execute('SELECT body FROM community_reports').fetchone()[0]
-        import json
         saved=json.loads(raw);self.assertEqual(saved['upvotes'],99.5);self.assertIsNone(saved['rate'])
         with self.assertRaises(ValueError):self.store.save_community('monsters',13,[{**saved,'rate':99.5}],{})
 
@@ -94,3 +94,22 @@ class CommunityReportTests(unittest.TestCase):
         self.service.load(entry,RequestToken())
         self.assertEqual(len(self.store.drops_for('items',1001)),1);self.assertTrue(self.store.community_check('items',1001)[1]['error'])
         self.assertEqual(self.store.drops_for('items',4001)[0]['rate'],40)
+
+    def test_each_drop_lookup_replaces_only_its_own_evidence(self):
+        self.service.load(self.store.entry('items',1001)[0],RequestToken())
+        with self.store.connect() as db:
+            record=json.loads(db.execute('SELECT body FROM community_reports WHERE item_id=1001').fetchone()[0])
+            # Preserve item-side provenance in caches written by earlier releases.
+            record.pop('lookup_kind')
+            db.execute('UPDATE community_reports SET body=? WHERE item_id=1001',(json.dumps(record),))
+        self.store.save_community('monsters',13,[],{})
+        saved=next(row for row in self.store.drops_for('monsters',13) if row['item_id']==1001)
+        self.assertEqual(saved['source_url'],BASE+'item-db/77')
+
+        monster_claim={**record,'source_url':BASE+'monsters/13','upvotes':20}
+        self.store.save_community('monsters',13,[monster_claim],{})
+        self.assertEqual(self.store.drops_for('items',1001)[0]['upvotes'],20)
+        self.store.save_community('monsters',13,[],{})
+        self.assertEqual(self.store.drops_for('items',1001)[0]['upvotes'],10)
+        self.store.save_community('items',1001,[],{})
+        self.assertEqual(self.store.drops_for('items',1001),[])

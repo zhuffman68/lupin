@@ -66,6 +66,18 @@ class CaptureRequestTests(unittest.TestCase):
         reader.submit.assert_not_called()
         self.assertEqual(reader.submitted_sequence,reader.image_sequence)
 
+    def test_new_source_bound_scroll_can_retry_after_the_previous_title(self):
+        reader=SimpleNamespace(tooltip_retry_key='previous title',tooltip_retry_at=99.9,
+                               tooltip_retry_requested=False,image_sequence=0,scan=Mock())
+        with patch('price_lens.capture.time.monotonic',return_value=100),patch('price_lens.capture.QTimer.singleShot') as queued:
+            PixelReader.retry_tooltip(reader,'new title')
+            queued.assert_not_called()
+            PixelReader.retry_tooltip(reader,'new title',source_bound=True)
+            PixelReader.retry_tooltip(reader,'new title',source_bound=True)
+        self.assertTrue(reader.tooltip_retry_requested)
+        self.assertEqual(reader.image_sequence,1)
+        queued.assert_called_once_with(0,reader.scan)
+
     def test_stationary_shop_still_scans_when_new_pixels_or_an_explicit_retry_arrive(self):
         for rescan in (False,True):
             reader,area=self.scanning_reader(rescan=rescan)

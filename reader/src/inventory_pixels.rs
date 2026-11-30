@@ -16,11 +16,13 @@ fn direction(a:[i32;3],b:[i32;3]) -> bool {
 fn tab_row_matches(old: &[u8],new: &[u8],active:bool,fringe:usize,outer_row:bool) -> bool {
     if old==new {return true}
     let width=old.len()/3;let edge=fringe/3+1;
+    let mut strong_flash=false;
     for (x,(old,new)) in old.chunks_exact(3).zip(new.chunks_exact(3)).enumerate() {
         let a=distance_from_white(old);let b=distance_from_white(new);
         let ma=*a.iter().max().unwrap();let mb=*b.iter().max().unwrap();
         let (lo,hi)=(ma.min(mb),ma.max(mb));
-        if (lo==0&&hi>2)||(lo>0&&hi>(if active {6} else {4})*lo) {return false}
+        if (lo==0&&hi>2)||(lo>0&&hi>8*lo) {return false}
+        strong_flash|=lo>0&&hi>6*lo;
         if !direction(a,b) {
             let rim=outer_row||x<edge||x>=width-edge;
             let bright=old.iter().all(|value|*value>=218)||new.iter().all(|value|*value>=218);
@@ -30,8 +32,8 @@ fn tab_row_matches(old: &[u8],new: &[u8],active:bool,fringe:usize,outer_row:bool
                 direction(std::array::from_fn(|i|a[i]-t[i]),std::array::from_fn(|i|b[i]-t[i]))) {return false}
         }
     }
-    if active {return true}
-    // As in the frontend, the gray glyphs need coherent brightness across
+    if active && !strong_flash {return true}
+    // Inactive tabs and peak flashes also need coherent brightness across
     // the tab face. Leave the antialiased side pixels to the colour check.
     let a=&old[fringe..old.len()-fringe];let b=&new[fringe..new.len()-fringe];
     let sum=|pixels: &[u8]| pixels.iter().map(|p|255-i32::from(*p)).sum::<i32>();

@@ -158,3 +158,17 @@ class InventoryPixelsTests(unittest.TestCase):
         for y,x,value in ((1,15,(80,80,80,255)),(3,15,(255,153,0,255)),(1,20,(206,201,190,0))):
             changed=plain.copy();changed[y,x]=value
             self.assertFalse(check(changed,lit),(y,x,value))
+
+    def test_two_partial_rim_phases_need_the_same_bevel_and_exposed_icon(self):
+        _,lit=self.highlighted_cap()
+        plain=lit.copy();plain[0,:,:3]=(245,246,247);plain[1,:,:3]=(206,201,190)
+        lit[0,:,:3]=(255,187,0);lit[1,:,:3]=(255,204,0)
+        dim=np.rint(.7*plain+.3*lit).astype(np.uint8)
+        bright=np.rint(.4*plain+.6*lit).astype(np.uint8)
+        shown=QRegion(QRect(0,0,32,32)).subtracted(QRegion(QRect(10,13,32,37)))
+        self.assertTrue(same_cell(dim.tobytes(),bright.tobytes(),32,32,shown,1))
+        self.assertTrue(same_cell(bright.tobytes(),dim.tobytes(),32,32,shown,1))
+        for row,col,colour in ((0,17,(210,210,140,255)),(4,17,(235,203,76,255)),
+                               (1,17,(235,203,76,0))):
+            wrong=bright.copy();wrong[row,col]=colour
+            self.assertFalse(same_cell(dim.tobytes(),wrong.tobytes(),32,32,shown,1))

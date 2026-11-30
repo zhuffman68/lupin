@@ -12,6 +12,8 @@ import sqlite3
 import time
 from urllib.parse import urlencode,quote,urlsplit
 
+from .reference_drop_notes import load_local_drop_notes
+
 API='https://osmsdataexplorer.com/data/api/v1/'
 WIKI='https://mapleclassic.wiki/'
 FILES=('items.json','cash_shop.json','monsters.json','skills.json','maps.json','npcs.json','quests.json')
@@ -126,6 +128,8 @@ class Entry:
 class ReferenceStore:
     def __init__(self,path):
         self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
+        self._recipe_generation=None;self._recipes_by_output={}
+        self.local_drop_notes=load_local_drop_notes(self.path)
         with self.connect() as db:
             db.execute('PRAGMA journal_mode=WAL')
             db.executescript('''
@@ -138,8 +142,17 @@ class ReferenceStore:
                 CREATE INDEX IF NOT EXISTS drop_item ON drops(item_id);
                 CREATE TABLE IF NOT EXISTS community_reports(monster_id INTEGER,item_id INTEGER,body TEXT,PRIMARY KEY(monster_id,item_id));
                 CREATE TABLE IF NOT EXISTS community_checks(kind TEXT,id INTEGER,saved REAL,detail TEXT,PRIMARY KEY(kind,id));
+                CREATE TABLE IF NOT EXISTS reviewed_drops(monster_id INTEGER,item_id INTEGER,body TEXT,PRIMARY KEY(monster_id,item_id));
+                CREATE INDEX IF NOT EXISTS reviewed_drop_item ON reviewed_drops(item_id);
+                CREATE TABLE IF NOT EXISTS reviewed_box_sources(item_id INTEGER,box_id INTEGER,body TEXT,PRIMARY KEY(item_id,box_id));
+                CREATE TABLE IF NOT EXISTS reviewed_acquisitions(item_id INTEGER,notice_id TEXT,body TEXT,PRIMARY KEY(item_id,notice_id));
+                CREATE TABLE IF NOT EXISTS reviewed_unavailable_items(item_id INTEGER PRIMARY KEY,item_name TEXT NOT NULL,body TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS availability(kind TEXT,id INTEGER,name TEXT,source TEXT,first_seen REAL,last_seen REAL,detail TEXT,PRIMARY KEY(kind,id,source));
                 CREATE INDEX IF NOT EXISTS available_entity ON availability(kind,id,name);
+                CREATE VIEW IF NOT EXISTS release_evidence AS
+                    SELECT a.* FROM availability a
+                    WHERE NOT (a.kind='items' AND a.source='nia-release' AND EXISTS(
+                        SELECT 1 FROM reviewed_unavailable_items u WHERE u.item_id=a.id AND u.item_name=a.name));
                 CREATE TABLE IF NOT EXISTS item_sources(kind TEXT,item_id INTEGER,source_id INTEGER,body TEXT,PRIMARY KEY(kind,item_id,source_id));
                 CREATE TABLE IF NOT EXISTS source_checks(item_id INTEGER PRIMARY KEY,saved REAL,error INTEGER);
             ''')
@@ -167,12 +180,29 @@ class ReferenceStore:
             guard();db.execute('INSERT OR REPLACE INTO source_checks VALUES(?,?,1)',(item_id,time.time()));guard()
 
     def sources_for(self,item_id):
-        with self.connect() as db:rows=db.execute("SELECT body FROM item_sources WHERE item_id=? ORDER BY CASE kind WHEN 'npc' THEN 0 ELSE 1 END,source_id",(item_id,)).fetchall()
-        result=[]
-        for body, in rows:
-            row=json.loads(body);item=self.entry('items',item_id);source=self.entry('npcs' if row['kind']=='npc' else 'items',row['id'])
-            if item and source and item[0].name==row['item_name'] and source[0].name==row['name']:result.append(row)
-        return result
+        with self.connect() as db:
+            db.execute('BEGIN')
+            current=db.execute('''SELECT r.body FROM item_sources r
+                JOIN entities i ON i.kind='items' AND i.id=r.item_id AND i.name=json_extract(r.body,'$.item_name')
+                JOIN entities s ON s.kind=CASE WHEN r.kind='npc' THEN 'npcs' ELSE 'items' END
+                  AND s.id=r.source_id AND s.name=json_extract(r.body,'$.name')
+                WHERE r.item_id=? ORDER BY CASE r.kind WHEN 'npc' THEN 0 ELSE 1 END,r.source_id''',(item_id,))
+            result={}
+            for body, in current:
+                row=json.loads(body);result[(row['kind'],row['id'])]=row
+            reviewed=db.execute('SELECT r.body '+self._BOX_MATCHES+''' AND r.item_id=?
+                AND EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind='items' AND a.id=b.id AND a.name=b.name)
+                AND EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind='items' AND a.id=i.id AND a.name=i.name)
+                ORDER BY r.box_id''',(item_id,))
+            for body, in reviewed:
+                row=json.loads(body);key=('box',row['id'])
+                if key not in result or row['evidence']=='official':result[key]=row
+            notices=db.execute('SELECT r.body '+self._NOTICE_MATCHES+''' AND r.item_id=?
+                AND EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind='items' AND a.id=i.id AND a.name=i.name)
+                ORDER BY r.notice_id''',(item_id,))
+            for body, in notices:
+                row=json.loads(body);result[('notice',row['id'])]=row
+        return list(result.values())
 
     def shop_inventory(self,npc_id):
         with self.connect() as db:rows=db.execute("SELECT body FROM item_sources WHERE kind='npc' AND source_id=? ORDER BY item_id",(npc_id,)).fetchall()
@@ -199,6 +229,24 @@ class ReferenceStore:
         with self.connect() as db:
             row=db.execute('SELECT payload FROM files WHERE name=? AND hash=?',(name,digest)).fetchone()
             return bytes(row[0]) if row else None
+
+    def recipes_for(self,*identities):
+        """Index the validated payload once per loaded client generation."""
+        manifest=self.value('manifest') or {}
+        digest=manifest.get('files',{}).get('recipes.json',{}).get('sha256')
+        if not digest:return ()
+        generation=(manifest.get('client_build'),manifest.get('data_updated_at'),digest)
+        if self._recipe_generation!=generation:
+            from .reference_recipes import verified_recipes
+            raw=self.payload('recipes.json',digest)
+            if raw is None:return ()
+            try:recipes=verified_recipes(manifest,raw)
+            except (ValueError,TypeError,KeyError):return ()
+            indexed={}
+            for recipe in recipes:
+                indexed.setdefault(recipe['output_item_id'],[]).append(recipe)
+            self._recipes_by_output=indexed;self._recipe_generation=generation
+        return tuple(recipe for identity in identities for recipe in self._recipes_by_output.get(identity,()))
 
     def has_payloads(self,meta):
         with self.connect() as db:saved=dict(db.execute('SELECT name,hash FROM files'))
@@ -254,6 +302,7 @@ class ReferenceStore:
                 report=json.loads(body)
                 if names.get(('monsters',mid))!=report.get('monster_name') or names.get(('items',iid))!=report.get('item_name'):
                     db.execute('DELETE FROM community_reports WHERE monster_id=? AND item_id=?',(mid,iid))
+            self._confirm_pack_availability(db,at)
             guard()
 
     def search(self,kind,query='',category='',limit=80,*,released=True,scope=(),sort='name'):
@@ -261,7 +310,7 @@ class ReferenceStore:
         terms=re.findall(r'[^\W_]+',str(query)[:120],re.UNICODE)[:12]
         params=[kind];where=['e.kind=?']
         if released and kind in RELEASED_KINDS:
-            where.append('EXISTS(SELECT 1 FROM availability a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)')
+            where.append('EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)')
             if kind in RELEASE_RULES:where.append(RELEASE_RULES[kind])
         if released and kind=='skills':where.append("e.category!='Crafting'")
         if terms:
@@ -284,7 +333,7 @@ class ReferenceStore:
         expression=GROUP_FIELDS.get(field)
         if expression is None:raise ValueError('Unsupported browse group')
         where=['e.kind=?'];params=[kind]
-        if kind in RELEASED_KINDS:where.append('EXISTS(SELECT 1 FROM availability a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)')
+        if kind in RELEASED_KINDS:where.append('EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)')
         if kind in RELEASE_RULES:where.append(RELEASE_RULES[kind])
         if kind=='skills':where.append("e.category!='Crafting'")
         scoped(where,params,scope)
@@ -299,7 +348,7 @@ class ReferenceStore:
         with self.connect() as db:
             return dict(db.execute('SELECT id,name FROM entities WHERE kind=?',(kind,)))
 
-    def entries(self,kind,identities):
+    def entries(self,kind,identities,*,released=False):
         """Read a bounded set together; SQLite parameter limits apply per chunk."""
         identities=tuple(dict.fromkeys(identities));result={}
         if not identities:return result
@@ -309,6 +358,9 @@ class ReferenceStore:
                 query=('SELECT e.kind,e.id,e.name,e.category,e.level,'+CLASS_LABEL+
                        ',e.icon,e.body FROM entities e WHERE e.kind=? AND e.id IN ('+
                        ','.join('?' for _ in chunk)+')')
+                if released and kind in RELEASED_KINDS:
+                    query+=' AND EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)'
+                    if kind in RELEASE_RULES:query+=' AND '+RELEASE_RULES[kind]
                 for row in db.execute(query,(kind,*chunk)):
                     body=json.loads(row[7])
                     if kind=='items':
@@ -328,7 +380,7 @@ class ReferenceStore:
             record=self.entry(kind,identity);return bool(record and record[0].category!='Crafting')
         with self.connect() as db:
             condition=' AND '+RELEASE_RULES[kind] if kind in RELEASE_RULES else ''
-            return db.execute('SELECT 1 FROM entities e JOIN availability a ON a.kind=e.kind AND a.id=e.id AND a.name=e.name WHERE e.kind=? AND e.id=?'+condition+' LIMIT 1',(kind,identity)).fetchone() is not None
+            return db.execute('SELECT 1 FROM entities e JOIN release_evidence a ON a.kind=e.kind AND a.id=e.id AND a.name=e.name WHERE e.kind=? AND e.id=?'+condition+' LIMIT 1',(kind,identity)).fetchone() is not None
 
     def confirm(self,rows,source,at=None,guard=lambda:None,*,manifest=None,payload=None):
         """Retain positive, exact-ID/name evidence even after a sale/event ends."""
@@ -360,18 +412,18 @@ class ReferenceStore:
 
     def evidence(self,kind,identity):
         with self.connect() as db:
-            rows=db.execute('SELECT a.source,a.detail FROM availability a JOIN entities e ON a.kind=e.kind AND a.id=e.id AND a.name=e.name WHERE a.kind=? AND a.id=? ORDER BY a.first_seen',(kind,identity)).fetchall()
+            rows=db.execute('SELECT a.source,a.detail FROM release_evidence a JOIN entities e ON a.kind=e.kind AND a.id=e.id AND a.name=e.name WHERE a.kind=? AND a.id=? ORDER BY a.first_seen',(kind,identity)).fetchall()
         return [{'source':source,**json.loads(detail)} for source,detail in rows]
 
     def released_counts(self):
         with self.connect() as db:
-            return {kind:db.execute('SELECT COUNT(*) FROM entities e WHERE e.kind=? AND EXISTS(SELECT 1 FROM availability a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)',(kind,)).fetchone()[0] for kind in ('items','monsters')}
+            return {kind:db.execute('SELECT COUNT(*) FROM entities e WHERE e.kind=? AND EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)',(kind,)).fetchone()[0] for kind in ('items','monsters')}
 
     def catalog(self,original=None):
         from .domain import Catalog,Item,key as name_key
         known={item.game_id:item for item in original.items} if original else {}
         with self.connect() as db:
-            rows=db.execute("SELECT e.id,e.name,e.body FROM entities e WHERE e.kind='items' AND EXISTS(SELECT 1 FROM availability a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)").fetchall()
+            rows=db.execute("SELECT e.id,e.name,e.body FROM entities e WHERE e.kind='items' AND EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)").fetchall()
         items=[]
         for identity,name,body in rows:
             item=known.get(identity)
@@ -406,10 +458,15 @@ class ReferenceStore:
     def quests_for(self,item_id):
         with self.connect() as db:
             rows=db.execute("""SELECT e.id FROM entities e WHERE e.kind='quests'
-                AND EXISTS(SELECT 1 FROM availability a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)
-                AND EXISTS(SELECT 1 FROM json_each(e.body,'$.rewards') r
-                    WHERE json_extract(r.value,'$.type')='item' AND json_extract(r.value,'$.id')=?)
-                ORDER BY e.level,e.name COLLATE NOCASE""",(item_id,)).fetchall()
+                AND EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)
+                AND (EXISTS(SELECT 1 FROM json_each(e.body,'$.rewards') r
+                        WHERE json_extract(r.value,'$.type')='item' AND json_extract(r.value,'$.id')=:item_id)
+                    OR EXISTS(SELECT 1 FROM json_each(e.body,'$.start_items') r
+                        WHERE json_extract(r.value,'$.type')='item' AND json_extract(r.value,'$.id')=:item_id
+                          AND json_extract(r.value,'$.count')>0)
+                    OR EXISTS(SELECT 1 FROM json_tree(e.body,'$.reward_choices') r WHERE r.key='id' AND r.atom=:item_id)
+                    OR EXISTS(SELECT 1 FROM json_tree(e.body,'$.reward_random') r WHERE r.key='id' AND r.atom=:item_id))
+                ORDER BY e.level,e.name COLLATE NOCASE""",{'item_id':item_id}).fetchall()
         return [self.entry('quests',identity) for identity, in rows]
 
     def quest_followups(self,identity):
@@ -420,7 +477,7 @@ class ReferenceStore:
         following=following if type(following) is int else None
         with self.connect() as db:
             rows=db.execute("""SELECT e.id FROM entities e WHERE e.kind='quests' AND e.id!=?
-                AND EXISTS(SELECT 1 FROM availability a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)
+                AND EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name)
                 AND (e.id=? OR EXISTS(SELECT 1 FROM json_each(e.body,'$.requirements') r
                     WHERE json_extract(r.value,'$.type')='quest' AND json_extract(r.value,'$.id')=?
                     AND json_extract(r.value,'$.state')=2))
@@ -475,31 +532,120 @@ class ReferenceStore:
         db.executemany('INSERT INTO drops VALUES(?,?,?,?)',[(r['monster_id'],r['item_id'],r['category'],json.dumps(r)) for r in clean.values()])
         return len(clean)
 
+    _PACK_MATCHES='''FROM reviewed_drops d
+        JOIN entities m ON m.kind='monsters' AND m.id=d.monster_id AND m.name=json_extract(d.body,'$.monster_name')
+        JOIN entities i ON i.kind='items' AND i.id=d.item_id AND i.name=json_extract(d.body,'$.item_name')
+        WHERE NOT COALESCE(json_extract(i.body,'$.cash'),0)'''
+    _BOX_MATCHES='''FROM reviewed_box_sources r
+        JOIN entities i ON i.kind='items' AND i.id=r.item_id AND i.name=json_extract(r.body,'$.item_name')
+        JOIN entities b ON b.kind='items' AND b.id=r.box_id AND b.name=json_extract(r.body,'$.name')
+        WHERE NOT COALESCE(json_extract(i.body,'$.cash'),0) AND NOT COALESCE(json_extract(b.body,'$.cash'),0)'''
+    _NOTICE_MATCHES='''FROM reviewed_acquisitions r
+        JOIN entities i ON i.kind='items' AND i.id=r.item_id AND i.name=json_extract(r.body,'$.item_name')
+        WHERE CASE json_extract(r.body,'$.method')
+            WHEN 'cash-shop' THEN COALESCE(json_extract(i.body,'$.cash'),0)
+            WHEN 'cash-crate' THEN COALESCE(json_extract(i.body,'$.cash'),0)
+            WHEN 'shop' THEN NOT COALESCE(json_extract(i.body,'$.cash'),0)
+            ELSE 1 END'''
+
+    @classmethod
+    def _confirm_pack_availability(cls,db,at):
+        # An official or firsthand Classic observation establishes historical release.
+        db.execute("DELETE FROM availability WHERE source='drop-pack'")
+        proofs={}
+        matches=db.execute("SELECT 'monsters',m.id,m.name,i.id,i.name,d.body "+cls._PACK_MATCHES+
+            " AND json_extract(d.body,'$.evidence') IN ('official','firsthand') UNION ALL "+
+            "SELECT 'items',b.id,b.name,i.id,i.name,r.body "+cls._BOX_MATCHES+
+            " AND json_extract(r.body,'$.evidence') IN ('official','firsthand')")
+        for kind,source_id,source_name,item_id,item_name,body in matches:
+            evidence=json.loads(body)
+            detail=json.dumps(dict(label=evidence['source_name'],url=evidence['source_url']))
+            proofs[(kind,source_id,source_name)]=detail
+            proofs[('items',item_id,item_name)]=detail
+        for item_id,name,body in db.execute('SELECT i.id,i.name,r.body '+cls._NOTICE_MATCHES+
+                " AND json_extract(r.body,'$.evidence') IN ('official','firsthand')"):
+            evidence=json.loads(body)
+            proofs[('items',item_id,name)]=json.dumps(dict(label=evidence['source_name'],url=evidence['source_url']))
+        db.executemany('''INSERT INTO availability(kind,id,name,source,first_seen,last_seen,detail)
+            VALUES(?,?,?,'drop-pack',?,?,?)''',[(kind,identity,name,at,at,detail)
+            for (kind,identity,name),detail in proofs.items() if not excluded(name)])
+
+    def save_drop_pack(self,pack,*,verified_at=None,guard=lambda:None):
+        """Replace the reviewed relationships and their revision in one transaction."""
+        guard()
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            record=db.execute("SELECT value FROM metadata WHERE key='drop_pack'").fetchone()
+            previous=json.loads(record[0]) if record else None
+            if previous and (pack.revision<previous['revision'] or pack.published_on<previous['published_on']):
+                raise ValueError('Older drop pack')
+            changed=previous is None or pack.revision!=previous['revision']
+            if changed:
+                db.execute('DELETE FROM reviewed_drops')
+                db.executemany('INSERT INTO reviewed_drops VALUES(?,?,?)',[
+                    (row['monster_id'],row['item_id'],json.dumps(row,separators=(',',':'))) for row in pack.rows])
+                db.execute('DELETE FROM reviewed_box_sources')
+                db.executemany('INSERT INTO reviewed_box_sources VALUES(?,?,?)',[
+                    (row['item_id'],row['id'],json.dumps(row,separators=(',',':'))) for row in pack.boxes])
+                db.execute('DELETE FROM reviewed_acquisitions')
+                db.executemany('INSERT INTO reviewed_acquisitions VALUES(?,?,?)',[
+                    (row['item_id'],row['id'],json.dumps(row,separators=(',',':'))) for row in pack.notices])
+                db.execute('DELETE FROM reviewed_unavailable_items')
+                db.executemany('INSERT INTO reviewed_unavailable_items VALUES(?,?,?)',[
+                    (row['item_id'],row['item_name'],json.dumps(row,separators=(',',':'))) for row in pack.unavailable])
+                has_catalog=db.execute("SELECT 1 FROM entities WHERE kind='monsters' LIMIT 1").fetchone()
+                if has_catalog and not db.execute(' UNION ALL '.join('SELECT 1 '+q for q in
+                        (self._PACK_MATCHES,self._BOX_MATCHES,self._NOTICE_MATCHES))+' LIMIT 1').fetchone():
+                    raise ValueError('No drop pack relationships match the local Classic World catalog')
+                self.put_meta(db,'drop_pack',dict(revision=pack.revision,published_on=pack.published_on,
+                    digest=pack.digest,count=len(pack.rows)+len(pack.boxes)+len(pack.notices),
+                    unavailable_count=len(pack.unavailable)))
+                self._confirm_pack_availability(db,time.time())
+            elif pack.digest!=previous['digest']:
+                raise ValueError('Drop pack changed without a new revision')
+            if verified_at is not None:self.put_meta(db,'drop_pack_checked_at',verified_at)
+            guard()
+        return changed
+
     def drops_for(self,kind,identity):
         field='monster_id' if kind=='monsters' else 'item_id'
+        local=self.local_drop_notes.get((kind,identity),())
         with self.connect() as db:
             db.execute('BEGIN')
             rows=[{**json.loads(r[0]),'source':'wiki'} for r in db.execute(f'SELECT body FROM drops WHERE {field}=? ORDER BY category,item_id,monster_id',(identity,))]
-            community=[json.loads(record) for record, in db.execute(f'SELECT body FROM community_reports WHERE {field}=?',(identity,))]
-            keys={('monsters',r['monster_id']) for r in rows+community}
-            keys.update(('items',r['item_id']) for r in rows+community if r.get('item_id') is not None)
-            names={};available=set()
+            community=[json.loads(record) for record, in db.execute(
+                f'SELECT body FROM community_reports WHERE {field}=? ORDER BY item_id,monster_id',(identity,))]
+            reviewed=[json.loads(record) for record, in db.execute(
+                f'SELECT body FROM reviewed_drops WHERE {field}=? ORDER BY item_id,monster_id',(identity,))]
+            candidates=(*rows,*community,*reviewed,*local)
+            keys={('monsters',r['monster_id']) for r in candidates}
+            keys.update(('items',r['item_id']) for r in candidates if r.get('item_id') is not None)
+            names={};available=set();cash_items=set()
             for entity_kind in ('items','monsters'):
                 identities=[number for k,number in keys if k==entity_kind and type(number) is int]
                 for offset in range(0,len(identities),500):
                     chunk=identities[offset:offset+500]
-                    query=('SELECT e.id,e.name,EXISTS(SELECT 1 FROM availability a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name) '
+                    query=('SELECT e.id,e.name,EXISTS(SELECT 1 FROM release_evidence a WHERE a.kind=e.kind AND a.id=e.id AND a.name=e.name), '
+                           "COALESCE(json_extract(e.body,'$.cash'),0) "
                            'FROM entities e WHERE e.kind=? AND e.id IN ('+','.join('?' for _ in chunk)+')')
-                    for number,name,released in db.execute(query,(entity_kind,*chunk)):
+                    for number,name,released,cash in db.execute(query,(entity_kind,*chunk)):
                         names[entity_kind,number]=name
                         if released:available.add((entity_kind,number))
+                        if entity_kind=='items' and cash:cash_items.add(number)
             combined={(r['monster_id'],r['item_id'],r['category'] if r['item_id'] is None else ''):r for r in rows}
             for r in community:
                 if names.get(('monsters',r['monster_id']))!=r['monster_name'] or names.get(('items',r['item_id']))!=r['item_name']:continue
+                r.pop('lookup_kind',None);r.pop('alternate_report',None)
                 key=(r['monster_id'],r['item_id'],'')
                 if key in combined:combined[key]['also_reported']=True
                 else:combined[key]=r
-        return [r for r in combined.values() if ('monsters',r['monster_id']) in available and (r['item_id'] is None or ('items',r['item_id']) in available)]
+            for r in (*reviewed,*local):
+                if names.get(('monsters',r['monster_id']))!=r['monster_name'] or names.get(('items',r['item_id']))!=r['item_name']:continue
+                key=(r['monster_id'],r['item_id'],'')
+                existing=combined.get(key)
+                if existing is None or existing.get('disputed') and r['source']=='drop-pack':combined[key]=dict(r)
+        return [r for r in combined.values() if ('monsters',r['monster_id']) in available and (
+            r['item_id'] is None or r['item_id'] not in cash_items and ('items',r['item_id']) in available)]
 
     def community_check(self,kind,identity):
         with self.connect() as db:
@@ -510,21 +656,56 @@ class ReferenceStore:
         if kind not in ('items','monsters') or len(rows)>1000:raise ValueError('Invalid report collection')
         field='monster_id' if kind=='monsters' else 'item_id';guard()
         with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
             names={(kind,identity):name for kind,identity,name in db.execute('SELECT kind,id,name FROM entities')}
             for row in rows:
                 if row.get('source')!='meow' or row.get('rate') is not None:raise ValueError('Community votes are not sampled drop rates')
                 if row.get(field)!=identity or type(row.get('monster_id')) is not int or type(row.get('item_id')) is not int:raise ValueError('Wrong report identity')
                 if names.get(('monsters',row['monster_id']))!=row.get('monster_name') or names.get(('items',row['item_id']))!=row.get('item_name'):raise ValueError('Unverified report identity')
             if not detail.get('error'):
-                db.execute(f'DELETE FROM community_reports WHERE {field}=?',(identity,))
-                db.executemany('INSERT OR REPLACE INTO community_reports VALUES(?,?,?)',[(r['monster_id'],r['item_id'],json.dumps(r)) for r in rows])
+                self._replace_community_scope(db,kind,field,identity,rows)
             db.execute('INSERT OR REPLACE INTO community_checks VALUES(?,?,?,?)',(kind,identity,time.time(),json.dumps(detail)))
             db.execute('DELETE FROM community_checks WHERE rowid IN (SELECT rowid FROM community_checks ORDER BY saved DESC LIMIT -1 OFFSET 1024)')
             db.execute('DELETE FROM community_reports WHERE rowid IN (SELECT rowid FROM community_reports ORDER BY rowid DESC LIMIT -1 OFFSET 10000)')
             guard()
 
+    @staticmethod
+    def _replace_community_scope(db,kind,field,identity,rows):
+        previous={(mid,iid):json.loads(body) for mid,iid,body in db.execute(
+            f'SELECT monster_id,item_id,body FROM community_reports WHERE {field}=?',(identity,))}
+        incoming={(r['monster_id'],r['item_id']):r for r in rows}
+        for pair in previous.keys() | incoming.keys():
+            primary=previous.get(pair,{})
+            alternate=primary.pop('alternate_report',None)
+            retained=next((report for report in (primary,alternate)
+                           if report and _community_lookup(report)!=kind),None)
+            latest=incoming.get(pair)
+            if latest is None and primary and retained is primary and alternate is None:
+                continue
+            if latest is None and retained is None:
+                db.execute('DELETE FROM community_reports WHERE monster_id=? AND item_id=?',pair)
+                continue
+            if latest is not None:
+                record={**latest,'lookup_kind':kind}
+                record.pop('alternate_report',None)
+                if retained is not None:record['alternate_report']=retained
+            else:record=retained
+            db.execute('INSERT OR REPLACE INTO community_reports VALUES(?,?,?)',(*pair,json.dumps(record)))
+
     def report_count(self):
         with self.connect() as db:
             return db.execute('''SELECT COUNT(*) FROM (
                 SELECT monster_id,item_id,CASE WHEN item_id IS NULL THEN category ELSE '' END FROM drops
-                UNION SELECT monster_id,item_id,'' FROM community_reports)''').fetchone()[0]
+                UNION SELECT monster_id,item_id,'' FROM community_reports
+                UNION SELECT monster_id,item_id,'' FROM reviewed_drops)''').fetchone()[0]
+
+
+def _community_lookup(report):
+    kind=report.get('lookup_kind')
+    if kind in ('items','monsters'):return kind
+    # Older releases stored only the public page used for the lookup.
+    url=report.get('source_url') or ''
+    if not isinstance(url,str):return None
+    if url==f"https://meowdb.com/msclassic/monsters/{report.get('monster_id')}":return 'monsters'
+    if re.fullmatch(r'https://meowdb\.com/msclassic/item-db/\d{1,10}',url):return 'items'
+    return None

@@ -1,6 +1,6 @@
 """Sighting identity, bounded asynchronous caching and visible-only card demand."""
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -12,17 +12,19 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtCore import QObject, QEvent, QCoreApplication, Signal
+from PySide6.QtCore import QObject, QEvent, QCoreApplication, Qt, Signal
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 from PySide6.QtTest import QTest
 
 from price_lens.data import Cache
 from price_lens.domain import Catalog, Item
-from price_lens.listing_service import ListingFetcher, ListingService
+from price_lens.listing_service import REFRESH_COOLDOWN, ListingFetcher, ListingService
 from price_lens.listing_widgets import WhereSeenPanel
 from price_lens.market_listings import LISTING_TTL, parse_listings, provider_id, valid_provider_id
 from price_lens.motion import AnimatedTabs
 from price_lens.platform_paths import market_binary
+from price_lens.sale_history import parse_sale_history
+from price_lens.sale_history_widgets import PriceHistoryPanel
 from price_lens.search import PriceSearch
 
 
@@ -43,6 +45,11 @@ def document(item=ITEM, now=None, **row):
             'listings':[dict(seller='Seller', location='Free Market <7>', channel=3,
                              channelRoom=7, price=15000, qty=1, stock=None,
                              lastSeen=iso(now-60), up=True, **row)]}
+
+
+def sale_day(now, ago=0, *, price=3000, count=12, prices=()):
+    day = datetime.fromtimestamp(now, timezone.utc).date() - timedelta(days=ago)
+    return {'date': day.isoformat(), 'median': price, 'sold': count, 'prices': list(prices)}
 
 
 class ListingParserTests(unittest.TestCase):
@@ -95,6 +102,26 @@ class ListingParserTests(unittest.TestCase):
             self.assertFalse(valid_provider_id(identity))
         self.assertTrue(valid_provider_id('cash:05011111'))
         with self.assertRaises(ValueError):provider_id(replace(ITEM,game_id=True))
+
+    def test_history_keeps_reported_units_and_checks_sparse_prices_against_aggregates(self):
+        now = time.time()
+        rows = [sale_day(now, price=4000.5, count=2, prices=(5001, 3000)),
+                sale_day(now, 8, price=400, count=2, prices=(200, 300))]
+        result = parse_sale_history(rows, now, now)
+        self.assertEqual([day.median for day in result.days], [400, 4000.5])
+        self.assertEqual(result.days[0].prices, ())
+        self.assertEqual(result.days[1].prices, (3000, 5001))
+        self.assertEqual(result.days[1].count, 2)
+
+    def test_out_of_window_duplicate_or_invalid_daily_reports_are_unavailable(self):
+        now = time.time()
+        day = sale_day(now)
+        for rows in ([day, day], [sale_day(now, -1)], [sale_day(now, 30)],
+                     [dict(day, median=float('nan'))], [dict(day, sold=True)],
+                     [dict(day, date='2026-02-30')], {'wrong_shape': True}):
+            with self.subTest(rows=rows):
+                self.assertIsNone(parse_sale_history(rows, now, now))
+        self.assertEqual(parse_sale_history([], now, now).days, ())
 
 
 class FakeFetcher(QObject):
@@ -153,6 +180,9 @@ class ListingServiceTests(ListingTestCase):
         self.service.set_interest(self.owner,ITEM)
         self.until(lambda:self.service.state(ITEM) is not None)
         self.assertFalse(self.fetcher.requests);self.assertEqual(self.service.state(ITEM).snapshot.rows,())
+        self.now += REFRESH_COOLDOWN
+        self.assertTrue(self.service.request_refresh(self.owner))
+        self.assertEqual(self.fetcher.requests, [provider_id(ITEM)])
 
     def test_failure_retains_last_good_and_has_no_immediate_retry(self):
         self.load();self.accept();previous=self.service.state(ITEM).snapshot
@@ -162,6 +192,72 @@ class ListingServiceTests(ListingTestCase):
         self.assertNotIn('Private',self.service.state(ITEM).error)
         for _ in range(20):self.service.set_interest(self.owner,ITEM)
         self.assertEqual(len(self.fetcher.requests),2)
+
+    def test_manual_refresh_bypasses_fresh_cache_and_preserves_sighting_times(self):
+        self.load()
+        data = document(ITEM, self.now)
+        self.accept(data)
+        original = self.service.state(ITEM).snapshot
+        self.assertFalse(self.service.request_refresh(self.owner))
+
+        self.now += REFRESH_COOLDOWN
+        self.assertTrue(self.service.request_refresh(self.owner))
+        self.assertTrue(self.service.loading(ITEM))
+        self.assertFalse(self.service.request_refresh(self.owner))
+        self.assertIs(self.service.state(ITEM).snapshot, original)
+        self.assertEqual(self.fetcher.requests, [provider_id(ITEM)] * 2)
+
+        self.accept(data)
+        updated = self.service.state(ITEM).snapshot
+        self.assertEqual(updated.checked_at, self.now)
+        self.assertEqual(updated.published_at, original.published_at)
+        self.assertEqual(updated.rows, original.rows)
+        self.now += LISTING_TTL - 1
+        self.service._pump()
+        self.assertEqual(len(self.fetcher.requests), 2)
+
+    def test_manual_failure_keeps_saved_rows_and_retries_after_the_cooldown(self):
+        self.load()
+        self.accept()
+        previous = self.service.state(ITEM).snapshot
+        self.now += REFRESH_COOLDOWN
+        self.assertTrue(self.service.request_refresh(self.owner))
+        self.fetcher.failed.emit('Failed refresh')
+        self.until(lambda: not self.service.loading(ITEM))
+
+        state = self.service.state(ITEM)
+        self.assertIs(state.snapshot, previous)
+        self.assertTrue(state.error)
+        self.assertEqual(self.service.refresh_delay(ITEM), REFRESH_COOLDOWN)
+        self.assertFalse(self.service.request_refresh(self.owner))
+        self.now += REFRESH_COOLDOWN
+        self.assertTrue(self.service.request_refresh(self.owner))
+        self.assertEqual(len(self.fetcher.requests), 3)
+
+    def test_queued_manual_refresh_waits_for_market_and_drops_hidden_demand(self):
+        self.load()
+        self.accept()
+        self.now += REFRESH_COOLDOWN
+        self.busy = True
+        self.assertTrue(self.service.request_refresh(self.owner))
+        self.assertTrue(self.service.loading(ITEM))
+        self.assertFalse(self.service.request_refresh(self.owner))
+        self.assertEqual(len(self.fetcher.requests), 1)
+
+        self.service.set_interest(self.owner, None)
+        self.assertFalse(self.service.loading(ITEM))
+        self.assertFalse(self.service.request_refresh(self.owner))
+        self.busy = False
+        self.service._pump()
+        self.assertEqual(len(self.fetcher.requests), 1)
+
+        self.service.set_interest(self.owner, ITEM)
+        self.busy = True
+        self.assertTrue(self.service.request_refresh(self.owner))
+        self.busy = False
+        self.service._pump()
+        self.service._pump()
+        self.assertEqual(self.fetcher.requests, [provider_id(ITEM)] * 2)
 
     def test_memory_cache_does_not_lend_sightings_to_another_name_or_unit(self):
         self.load();self.accept()
@@ -197,6 +293,46 @@ class ListingServiceTests(ListingTestCase):
         self.load();self.service.close();self.fetcher.ready.emit(document(ITEM,self.now))
         self.app.processEvents();self.assertIsNone(self.service.state(ITEM).snapshot)
 
+    def test_history_and_sightings_share_one_cache_and_preserve_independent_ages(self):
+        self.load()
+        first = document(ITEM, self.now)
+        first['history'] = [sale_day(self.now, price=3500, count=2, prices=(3200, 3800))]
+        first['sales'] = [{'private': 'never persisted'}]
+        self.accept(first)
+        history = self.service.state(ITEM).history
+        self.assertEqual(history.days[0].prices, (3200, 3800))
+        self.assertNotIn('never persisted', json.dumps(self.cache.get('market-listings', provider_id(ITEM))))
+
+        self.now += REFRESH_COOLDOWN
+        self.assertTrue(self.service.request_refresh(self.owner))
+        newer = document(ITEM, self.now)
+        newer['listings'][0]['price'] = 30000
+        newer['history'] = [{'unexpected': True}]
+        self.accept(newer)
+        state = self.service.state(ITEM)
+        self.assertIs(state.history, history)
+        self.assertEqual(state.snapshot.rows[0].price, 30000)
+        self.assertGreater(state.snapshot.checked_at, history.checked_at)
+
+        self.service.close();self.service.wait_closed()
+        self.fetcher = FakeFetcher()
+        self.service = ListingService(self.cache, fetcher=self.fetcher, clock=lambda: self.now)
+        self.service.set_interest(self.owner, ITEM)
+        self.until(lambda: self.service.state(ITEM) is not None)
+        self.assertEqual(self.service.state(ITEM).history, history)
+        self.assertEqual(self.fetcher.requests, [])
+
+    def test_legacy_sightings_stay_visible_during_one_shared_history_fill(self):
+        self.cache.put('market-listings', provider_id(ITEM),
+                       {'checked_at': self.now, 'attempt_at': self.now, 'document': document(ITEM, self.now)})
+        self.load()
+        self.assertEqual(self.service.state(ITEM).snapshot.rows[0].price, 15000)
+        self.assertIsNone(self.service.state(ITEM).history)
+        self.accept(dict(document(ITEM, self.now), history=[]))
+        self.assertEqual(self.service.state(ITEM).history.days, ())
+        self.service._pump()
+        self.assertEqual(self.fetcher.requests, [provider_id(ITEM)])
+
 
 class ListingWidgetTests(ListingTestCase):
     def test_cached_sightings_do_not_build_hidden_rows_while_other_cards_animate(self):
@@ -219,7 +355,11 @@ class ListingWidgetTests(ListingTestCase):
         self.tabs=AnimatedTabs();layout.addWidget(self.tabs)
         self.tabs.addTab(QWidget(),'Overview')
         self.panel=WhereSeenPanel(ITEM,self.service,selected=lambda:self.tabs.currentWidget() is self.panel)
-        self.tabs.addTab(self.panel,'Where seen');self.tabs.currentChanged.connect(lambda *_:self.panel.sync())
+        self.history=PriceHistoryPanel(ITEM,self.service,selected=lambda:self.tabs.currentWidget() is self.history)
+        self.tabs.addTab(self.panel,'Where seen')
+        self.tabs.addTab(self.history,'History')
+        self.tabs.currentChanged.connect(self.panel.sync)
+        self.tabs.currentChanged.connect(self.history.sync)
         self.host.show();self.app.processEvents()
 
     def tearDown(self):
@@ -236,6 +376,47 @@ class ListingWidgetTests(ListingTestCase):
         self.tabs.setCurrentIndex(0);self.app.processEvents()
         self.assertFalse(self.panel.timer.isActive());self.assertFalse(self.service.interests)
 
+    def test_history_range_and_shared_refresh_only_load_the_selected_detail(self):
+        self.assertIsNone(self.history.widget())
+        self.tabs.setCurrentWidget(self.panel)
+        self.until(lambda: bool(self.fetcher.requests))
+        data = dict(document(ITEM, self.now), history=[sale_day(self.now), sale_day(self.now, 9, count=1)])
+        self.accept(data)
+        self.assertIsNone(self.history.widget())
+        self.tabs.setCurrentWidget(self.history)
+        self.until(lambda: self.history.built)
+        self.assertEqual(self.history.period, 7)
+        self.assertEqual(len(self.history.chart.days), 1)
+        self.assertIn('12 sales', self.history.detail.text())
+        QTest.mouseClick(self.history.periods.button(30), Qt.MouseButton.LeftButton)
+        self.assertEqual(len(self.history.chart.days), 2)
+        QTest.keyClick(self.history.chart, Qt.Key.Key_Home)
+        self.assertIn('1 sale', self.history.detail.text())
+        self.assertEqual(self.fetcher.requests, [provider_id(ITEM)])
+        self.assertEqual(self.history.verticalScrollBar().maximum(), 0)
+
+        self.now += REFRESH_COOLDOWN
+        self.history.refresh_timer.timeout.emit()
+        series = self.history.chart.series
+        QTest.mouseClick(self.history.refresh_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(self.fetcher.requests, [provider_id(ITEM)] * 2)
+        self.assertIs(self.history.chart.series, series)
+        self.fetcher.failed.emit('Network error')
+        self.until(lambda: not self.service.loading(ITEM))
+        self.assertIs(self.history.chart.series, series)
+        self.assertIn('couldn’t refresh', self.history.status.text())
+        self.tabs.setCurrentIndex(0)
+        self.app.processEvents()
+        self.assertFalse(self.history.timer.isActive())
+        self.assertFalse(self.service.interests)
+
+    def test_history_with_only_older_data_starts_in_the_30_day_view(self):
+        self.tabs.setCurrentWidget(self.history)
+        self.until(lambda: bool(self.fetcher.requests))
+        self.accept(dict(document(ITEM, self.now), history=[sale_day(self.now, 8, count=1)]))
+        self.assertTrue(self.history.periods.button(30).isChecked())
+        self.assertEqual(len(self.history.chart.days), 1)
+
     def test_loaded_results_reveal_once_and_unchanged_refresh_does_not_restart_motion(self):
         self.tabs.setCurrentWidget(self.panel);self.until(lambda:bool(self.fetcher.requests))
         self.app.setProperty('reduceMotion',False);self.accept()
@@ -249,6 +430,41 @@ class ListingWidgetTests(ListingTestCase):
         self.assertEqual(len(self.fetcher.requests),1)
         self.tabs.setCurrentIndex(0);self.tabs.finish_slide();self.app.processEvents()
         self.assertEqual(view.animation.state(),view.animation.State.Stopped)
+
+    def test_refresh_click_keeps_the_rows_and_scroll_position(self):
+        self.tabs.setCurrentWidget(self.panel)
+        self.until(lambda: bool(self.fetcher.requests))
+        data = document(ITEM, self.now)
+        base = data['listings'][0]
+        data['listings'] = [dict(base, seller=f'Seller {index}') for index in range(15)]
+        self.accept(data)
+        rows = tuple(self.panel.rows)
+        button = self.panel.refresh_button
+        bar = self.panel.verticalScrollBar()
+        self.until(lambda: bar.maximum() > 100)
+        self.assertFalse(button.isEnabled())
+        self.assertTrue(self.panel.refresh_timer.isActive())
+
+        self.now += REFRESH_COOLDOWN
+        self.panel.refresh_timer.timeout.emit()
+        self.assertTrue(button.isEnabled())
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        self.app.processEvents()
+        self.assertEqual(bar.value(), 0)
+        self.assertFalse(button.isEnabled())
+        self.assertIn('refreshing', self.panel.status.text())
+        self.assertEqual(len(self.fetcher.requests), 2)
+
+        self.app.setProperty('reduceMotion', False)
+        bar.setValue(100)
+        self.accept(data)
+        self.assertEqual(bar.value(), 100)
+        for before, after in zip(rows, self.panel.rows, strict=True):
+            self.assertIs(after, before)
+        animation = self.panel.listing_view.animation
+        self.assertEqual(animation.state(), animation.State.Stopped)
+        self.assertFalse(button.isEnabled())
+        self.assertTrue(self.panel.refresh_timer.isActive())
 
     def test_minimized_window_releases_demand_and_preserves_rows(self):
         self.tabs.setCurrentWidget(self.panel);self.until(lambda:bool(self.fetcher.requests));self.accept()
@@ -296,19 +512,22 @@ class ListingWidgetTests(ListingTestCase):
             prices.resize(460,680);prices.show()
             prices.query.setText('Work');prices.timer.stop();prices.find_items();prices.results.setCurrentRow(0)
             self.app.processEvents();card=prices.price_view
-            self.assertEqual([card.tabs.tabText(i) for i in range(card.tabs.count())],['Overview','Sources','Where seen'])
+            self.assertEqual([card.tabs.tabText(i) for i in range(card.tabs.count())],['Overview','Sources','Where seen','History'])
             self.assertLessEqual(card.tabs.tabBar().sizeHint().width(),card.tabs.width())
             self.assertFalse(self.fetcher.requests)
-            card.tabs.setCurrentIndex(2);self.until(lambda:bool(self.fetcher.requests))
+            card.tabs.setCurrentWidget(card.price_history);self.until(lambda:bool(self.fetcher.requests))
+            self.accept(dict(document(ITEM, self.now), history=[sale_day(self.now)]))
+            self.assertEqual(card.price_history.verticalScrollBar().maximum(), 0)
             prices.results.setCurrentRow(1);self.app.processEvents()
             self.assertIsNot(prices.price_view,card)
             self.assertEqual(prices.price_view.where_seen.item,prices.selected)
+            self.assertEqual(prices.price_view.price_history.item,prices.selected)
         finally:
             prices.close();prices.deleteLater();self.app.processEvents()
 
 
 class NativeListingTests(unittest.TestCase):
-    def test_native_local_fixture_uses_the_real_async_parser_and_omits_sale_history(self):
+    def test_native_local_fixture_projects_history_without_raw_sales_or_private_fields(self):
         binary=market_binary(Path(__file__).resolve().parents[1])
         if not binary.is_file() or not os.environ.get('DISPLAY'):
             self.skipTest('Native helper check runs in isolated Xvfb')
@@ -321,7 +540,11 @@ class NativeListingTests(unittest.TestCase):
                                   capture_output=True,timeout=25)
         self.assertEqual(result.returncode,0,result.stderr.decode(errors='replace'))
         value=json.loads(result.stdout)
-        self.assertEqual(parse_listings(value,ITEM).rows[0].place,'CH 3 · FM 7')
+        snapshot = parse_listings(value,ITEM)
+        self.assertEqual(snapshot.rows[0].place,'CH 3 · FM 7')
+        history = parse_sale_history(value['history'], snapshot.published_at, snapshot.checked_at)
+        self.assertEqual(history.days[0].prices, (3000, 5001))
+        self.assertEqual(history.days[0].median, 4000.5)
         self.assertNotIn('sales',value);self.assertNotIn(b'private',result.stdout)
 
     def test_fetcher_keeps_its_item_mode_explicit_and_validates_arguments(self):

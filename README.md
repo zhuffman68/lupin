@@ -22,6 +22,8 @@ Star items to watch for them while browsing shops. Recently seen items stay in t
 
 **Find a shop:** open an item's **Where seen** tab in Prices or Database to see recent sellers, channels and FM rooms or other map locations. Each sighting includes the asking price, quantity and when it was last seen. Results load when you open the tab and stay cached for 15 minutes; an item may have sold since it was spotted.
 
+Open **History** on an item card to see reported sale prices and daily sales counts. Start with seven days, or switch to 30 days when older reports are available.
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/zhuffman68/lupin/main/docs/media/prices.gif" width="640" alt="Lupin showing market prices beside items in two player shops">
 </p>

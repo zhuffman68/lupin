@@ -39,6 +39,13 @@ class SourceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 npc_shops(current.replace(b'https://cdn.meowdb.com/icons/1001.png?v=2',invalid),self.store)
 
+    def test_shop_gender_suffix_requires_the_canonical_equipment_gender(self):
+        docs=documents();docs['items.json'][0]['gender']='male'
+        self.store.replace(*generation(docs))
+        same=PAGE.replace(b'Leaf Earrings</a>',b'Leaf Earrings (M)</a>')
+        self.assertEqual([r['item_id'] for r in npc_shops(same,self.store)],[1001])
+        with self.assertRaises(ValueError):npc_shops(same.replace(b'(M)',b'(F)'),self.store)
+
     def test_reward_boxes_use_verified_source_and_box_id_and_are_cached(self):
         calls=[]
         def fetch(url):calls.append(url);return BOX

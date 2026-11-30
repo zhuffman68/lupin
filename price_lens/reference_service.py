@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject,QTimer,Qt,Signal,Slot
 from .http_json import get_bytes,get_json,RequestToken,request_scope
 from .reference_data import ReferenceStore,API,FILES,DAY,drop_url,validate_meta
 from .reference_community import CommunityDrops
+from .reference_drop_pack import PACK_FILE,PACK_URL,MAX_PACK_BYTES,decode_drop_pack
 from .reference_availability import AvailabilityLoader,market_proofs,screen_proof,user_confirmed_proofs
 from .reference_recipes import RecipeAvailability
 from .reference_geometry import MapGeometry
@@ -26,6 +27,10 @@ class ReferenceService(QObject):
         self.sources=ItemSources(self.store,self.extra.item_identity,self,fetch_bytes=fetch_bytes)
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='lupin-reference')
         self.busy=False;self.closed=False;self.error='';self.drop_error='';self.availability_error='';self.token=None
+        self.drop_pack_error=''
+        self._pack_seed_checked=False
+        self._pack_attempt=None
+        self._pack_error=''
         self.core_changed=False;self.manifest_before=None
         self.market_signature=None
         self.market_work=LatestJob('lupin-availability',self)
@@ -36,18 +41,44 @@ class ReferenceService(QObject):
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.timeout.connect(self.start)
         self._finished.connect(self.finish,Qt.ConnectionType.QueuedConnection)
 
-    def start(self,force=False):
+    def check_now(self):
+        self.start(check_drop_pack=True)
+
+    def start(self,force=False,*,check_drop_pack=False):
         if self.closed or self.busy:return
         self.timer.stop();self.busy=True;self.error=self.drop_error=self.availability_error='';self.token=RequestToken()
         self.manifest_before=self.store.metadata().get('manifest')
         self.extra.enabled=True
         self.sources.enabled=True
         token=self.token
-        future=self.pool.submit(self.refresh,token,force)
+        future=self.pool.submit(self.refresh,token,force,check_drop_pack=check_drop_pack)
         future.add_done_callback(lambda result:self._finished.emit(result) if not self.closed else None)
         self.changed.emit()
 
-    def refresh(self,token,force):
+    def refresh_drop_pack(self,token,force):
+        if not self._pack_seed_checked or force:
+            self._pack_seed_checked=True
+            try:
+                with PACK_FILE.open('rb') as stream:seed=decode_drop_pack(stream.read(MAX_PACK_BYTES+1))
+                installed=self.store.value('drop_pack')
+                if installed is None or seed.revision>installed['revision']:
+                    self.store.save_drop_pack(seed,guard=token.check)
+            except (OSError,ValueError,RecursionError):
+                pass
+
+        if not force and self._pack_attempt is not None and time.monotonic()-self._pack_attempt<DAY:
+            return self._pack_error
+        self._pack_attempt=time.monotonic()
+        try:
+            raw=self.fetch_bytes(PACK_URL);token.check()
+            pack=decode_drop_pack(raw)
+            self.store.save_drop_pack(pack,verified_at=time.time(),guard=token.check)
+        except CancelledError:raise
+        except Exception:self._pack_error='Drop pack check unavailable'
+        else:self._pack_error=''
+        return self._pack_error
+
+    def refresh(self,token,force,*,check_drop_pack=False):
         errors={}
         with request_scope(token):
             try:
@@ -63,6 +94,9 @@ class ReferenceService(QObject):
                     self.store.replace(meta,payloads,guard=token.check)
             except CancelledError:raise
             except Exception:errors['core']='Reference update unavailable'
+            token.check()
+            pack_error=self.refresh_drop_pack(token,force or check_drop_pack)
+            if pack_error:errors['drop_pack']=pack_error
             token.check();state=self.store.metadata()
             if state.get('counts'):
                 proofs=user_confirmed_proofs(self.store)
@@ -99,6 +133,7 @@ class ReferenceService(QObject):
         self.busy=False
         try:
             errors=future.result();self.error=errors.get('core','');self.drop_error=errors.get('drops','');self.availability_error=errors.get('availability','')
+            self.drop_pack_error=errors.get('drop_pack','')
         except CancelledError:return
         except Exception:self.error='Reference update unavailable'
         self.core_changed=not self.error and self.manifest_before!=self.store.metadata().get('manifest')

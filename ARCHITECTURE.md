@@ -386,7 +386,7 @@ cannot access deleted Qt children.
 
 ## One full-market cache
 
-`PriceService` loads the Classic World regular/cash catalog and manages a single `SnapshotStore`/`SnapshotUpdater`. There is no individual-price provider, individual-price HTTP queue or provider-ID discovery index. The separately cached, explicit Where seen subtab reads shop sightings as described below; it cannot supply market-reference prices.
+`PriceService` loads the Classic World regular/cash catalog and manages a single `SnapshotStore`/`SnapshotUpdater` for all market-reference prices. The separately cached Where seen and History subtabs provide context for the selected item.
 
 Catalog expiry requests refresh without deleting the offline fallback. Snapshot
 preparation and SQLite replacement run off the GUI thread; only the accepted
@@ -442,19 +442,19 @@ A new valid publication clears the warning through normal market signals.
 
 Overlay annotations show the source's latest observed-sale age rather than repeating the snapshot check age. Stale/refresh warnings remain explicit. The larger item panel shows the source's latest observed-sale time. The full list does not supply a verified individual transaction amount; the market median is never presented as the latest sale price.
 
-### Selected-item shop sightings
+### Selected-item market detail
 
 `market_listings.py` validates exact Classic World listing identities, units,
-publication times and whole-number asking amounts independently of quotes.
-`ListingService` owns a shared 15-minute positive/empty/failure cache, one native
-helper and one bounded disk worker. Only the selected visible Where seen subtab
-requests data. Its native helper mode shares a single same-origin fetch script
-between WebKitGTK and WebView2, strips historical transactions, and retains the
-normal bounded output/deadline/shutdown contract. `listing_widgets.py` supplies
-the compact seller/location/amount/quantity/age rows to Prices and Database,
-including selections without a downloaded database. Hidden/minimized pages
-release demand; changing ages retain row widgets. Full-market references and
-screen-reading schedules are unchanged. See [the complete lifecycle and limits](docs/MARKET_LISTINGS.md).
+publication times and whole-number asking amounts. `sale_history.py` validates
+the corresponding bounded daily sale series. `ListingService` owns a shared
+15-minute positive/empty/failure cache, one native helper and one bounded disk
+worker. A visible Where seen or History subtab requests the same exact-item
+response. The helper shares one same-origin fetch script across WebKitGTK and
+WebView2 and projects normalized sighting rows, daily aggregates and anonymous
+sparse-day prices within the existing output and deadline limits. Both Prices
+and Database use the same lazily built subtab widgets, including exact catalog
+selections without a downloaded database. Hidden/minimized pages release demand.
+See [the complete lifecycle and limits](docs/MARKET_LISTINGS.md).
 
 ## Prices and watched items
 
@@ -850,13 +850,30 @@ Database is the fourth tab, with Items / Monsters / Skills / Maps / Quests and l
 
 Wiki Cargo observations refresh daily. Their own monster/drop/item joins must match canonical IDs and names; sampled percentages/counts/version/date/interval remain attached. `reference_community.py` supplements a selected ordinary item/monster, cached for 24 hours with a 30-minute error cache. Cash entries have neither generic drop controls nor generic drop requests. Votes never become rates. Related item/monster rows must also have release evidence. Two single-thread reference workers use cancellable requests and GUI-thread result delivery; idle browsing does not poll.
 
+`reference_drop_pack.py` decodes the bundled, size-bounded Classic World feed.
+The existing reference worker checks the fixed Lupin GitHub path on launch and
+daily or from Settings. SQLite replaces the revision, direct drops, reward-box
+rows, acquisition notices and release corrections in one transaction. Lookups check canonical
+identities and release evidence. Cash notices also check the item's Cash flag
+and retain the date and source of each rotation. Official and firsthand reports
+can establish a historical release, and bad or older generations preserve the
+saved pack. Cached provider reports with measured rates retain those
+observations. Acquisition rows stay separate from direct monster drops. An
+exact unavailable-item correction masks only the release-index proof in a
+SQLite view. Other positive release evidence continues to qualify the item.
+`reference_relations.py` exposes quest-start grants and completion reward pools
+from the canonical quest record. A separately downloaded workbook can populate
+a bounded per-user supplement. The offline importer validates against the local
+catalog and never executes workbook formulas.
+[Database sources](docs/DATABASE_SOURCES.md#lupin-drop-pack)
+
 `reference_details.py` owns one complete entry widget. Navigating away disposes that widget and all nested controls, fixing the orphaned skill slider. Background drop results update retained list rows without reconstructing the header, rank control, sprite or subpage. Identical core data does not rebuild the view. Actual changed core records preserve rank/subpage/scroll state. Initial stats start populated; subsequent numeric changes roll. Monster Overview / Locations / Drops have separate scroll areas; ordinary item Sources are separate from Overview. Cash cards omit irrelevant drop/NPC-price scaffolding and repeated name-only descriptions.
 
 `reference_skills.py` preserves raw records while presenting the documented Arrow Bomb explosion and reconciling identified stale rank descriptions with cross-checked numeric data. Exact ID/name/rank/value guards prevent interpolated progressions. [Database sources](docs/DATABASE_SOURCES.md) records the evidence and limitations.
 
 `reference_media.py` retains original decoded pixels in an eight-MiB/128-image LRU. `reference_widgets.py` renders directly at the requested size/device scale: integer enlargement for pixel art, quality downsampling when needed. At most four image requests run; visible rows precede nearby prefetch and obsolete requests yield without creating false negative-cache entries. Up to twelve static landing-page icons can warm while the main window is visible. Disk caching remains 64 MiB/1,024 files, with 30-day freshness and six-hour misses. PNG/WebP byte/dimension/frame limits bound decoding; disk cleanup avoids rescanning on every thumbnail. One selected monster movie uses source timing without a frame cache and pauses when hidden/minimized or under Reduce motion. Downloads remain outside installers/source.
 
-`ReferenceStore.catalog` builds the same released-item identity collection for both manual searches, preserving exact matching domain objects where available. The raw OCR catalog remains separate for recognition. `item_cards.py` supplies the common detailed view to search/selections and automatic inventory/equipment/linked-item descriptions. `EntryDetails` embeds a full-width `PriceCard` summary above sliding Overview/Sources/Where seen tabs. Overview uses natural-height, two-column facts and inline requirements; bounded source/listing views own their scrolling. Compact player-shop cards open the detailed view when clicked, retaining current or explicitly last-seen asking-price context. Quote updates retain the header, watch control, tabs and stat widgets; changed core records preserve same-item subpage/scroll state. External source/listing requests follow the selected visible subtab, while Database coordinates shared image demand for the visible manual or automatic card. [ITEM_CARDS.md](docs/ITEM_CARDS.md) defines layout, ownership, demand and offer-context rules.
+`ReferenceStore.catalog` builds the same released-item identity collection for both manual searches, preserving exact matching domain objects where available. The raw OCR catalog remains separate for recognition. `item_cards.py` supplies the common detailed view to search/selections and automatic inventory/equipment/linked-item descriptions. `EntryDetails` embeds a full-width `PriceCard` summary above sliding Overview, Sources, Where seen and History tabs. Overview uses natural-height, two-column facts and inline requirements. Bounded source and listing views own their scrolling, and History paints a compact interactive chart. Compact player-shop cards open the detailed view when clicked, retaining current or explicitly last-seen asking-price context. Quote updates retain the header, watch control, tabs and stat widgets; changed core records preserve same-item subpage/scroll state. External source and market detail requests follow the selected visible subtab, while Database coordinates shared image demand for the visible manual or automatic card. [ITEM_CARDS.md](docs/ITEM_CARDS.md) defines layout, ownership, demand and offer-context rules.
 
 Database keeps bounded browsing state independently for Items, Monsters, Skills,
 Maps and Quests: query, category, sort, selection, subpage/rank, scroll and a
@@ -1103,6 +1120,20 @@ delay or guessed item identity is used to hide cursor animation.
 
 `reference_sources.py` imports one bounded public NPC-shop page daily. An exact canonical icon ID and name must match the local item, and the NPC ID/name must match its local entry. Published shop prices remain NPC purchase costs, never market references or historical shop asking prices. Selected-item reward-box relationships use separately verified public item-index bindings for both the item and box. Successes/empty results cache for a day, failures for 30 minutes, and failed updates preserve last-good rows. These calls retrieve database relationships, not individual market prices. Sources sort named shops and boxes first, use compact image rows, and navigate to proven NPC/item entries. Raw versioned reference payloads remain hash-verified and unchanged; conservative scroll-family corrections apply only to the local presentation records.
 
+Sources uses a per-generation index of the verified local recipe payload. Visible
+crafting rows batch exact, released ingredient and output lookups and share the
+Arcforge outcome check with the release ledger. Reverse drop rows use released
+map and monster records for location context. The community report cache retains
+one observation per lookup direction within each item–monster pair. Refreshing
+one direction replaces only its own observation. Claims keep their source URLs
+and the UI combines the pair into one row.
+
+`reference_drop_notes.py` loads a bounded optional note file from the reference
+database's directory at startup. The two in-memory indexes feed the same
+released-ID and exact-name checks as saved report lookups. Local notes fill
+missing pairs and retain source links plus the review date. The file stays in
+per-user data and requires no network request.
+
 ## Application updates
 
 `settings_ui.py` owns the reusable, modeless preferences dialog. General, Prices,
@@ -1152,9 +1183,9 @@ automatic card canvases follow that same clock. Card replacement interpolates a
 native styled border around unscaled, crossfading foreground pixels. Interrupted
 motion starts from its current rendered state. Database count/date summaries refresh
 when its updated signal invalidates them; pending/error text stays live. Hidden
-Where seen panels neither build their body nor render saved rows until selected.
-Their bounded sighting records use one virtual painted viewport, with shared
-age-roll/fade clocks and visible-row painting rather than per-row widget trees.
+Where seen and History build their bodies when selected. Bounded sighting
+records use one virtual painted viewport with shared age-roll/fade clocks and
+visible-row painting. History paints the loaded date range in one widget.
 `card_summary_motion.py` reuses the existing owned-surface observers for two
 small live summary images during detail-tab movement. The name/price sections
 stay at the top while the body retains its slide and height clocks; unchanged

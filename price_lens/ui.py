@@ -601,6 +601,10 @@ class LensWindow(QMainWindow):
             message=('Database updated' if reference.core_changed else 'Reference data is up to date')+' · checked '+datetime.fromtimestamp(stamp).strftime('%b %d, %H:%M')
         else:message='Not checked yet'
         if reference.availability_error or reference.drop_error:message+=' · some source indexes unavailable'
+        if pack:=state.get('drop_pack'):
+            message+=f"\nDrop pack r{pack['revision']} · {pack['published_on']}"
+            if reference.drop_pack_error and not reference.busy:message+=' · saved copy kept'
+        elif reference.drop_pack_error and not reference.busy:message+='\nDrop pack unavailable'
         self.database_update_status.setText(message)
 
     def configure_shortcuts(self,focus='prices'):
@@ -1063,6 +1067,8 @@ class LensWindow(QMainWindow):
             self.reference_catalog_signature=signature;catalog=self.reference.store.catalog(self.catalog)
             self.search_panel.set_catalog(catalog,preserve=True);self.database_panel.set_catalog(catalog)
         self.search_panel.refresh_reference();self.update_reference_context()
+        for card in self.card_views.values():
+            if isinstance(card,EntryDetails) and not card.isHidden():card.refresh_drops()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -1873,7 +1879,9 @@ class LensWindow(QMainWindow):
                     title_proof=capture_title(image,box,panel=popup,pointer=read_point,exclude=title_exclude)
                     title_current=bool(title_proof and title_proof.matches(latest,panel=popup,pointer=pointer,exclude=title_exclude))
                 if not known and near and not moved and not result.get('tooltipRetried') and hasattr(self.reader,'retry_tooltip'):
-                    self.reader.retry_tooltip(name_key(found,image))
+                    source_bound=state=='inventory-primary'
+                    if not source_bound or title_current:
+                        self.reader.retry_tooltip(name_key(found,image),source_bound=source_bound)
                 if not (known and title_current and box.width() >= 40 and box.height() >= 8
                         and (pinned or near and not found.get('pinned')) and (pinned or not moved)):
                     found = None

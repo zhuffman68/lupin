@@ -590,9 +590,11 @@ class PixelReader(QObject):
         self.image_sequence += 1
         QTimer.singleShot(0,self.scan)
 
-    def retry_tooltip(self, key):
+    def retry_tooltip(self, key, *, source_bound=False):
         now=time.monotonic()
-        if key is None or key==self.tooltip_retry_key or now-self.tooltip_retry_at<.5:return
+        # A new verified inventory title owns its retry even when the
+        # previous hovered item just used one. The same ink still retries once.
+        if key is None or key==self.tooltip_retry_key or (not source_bound and now-self.tooltip_retry_at<.5):return
         self.tooltip_retry_key=key;self.tooltip_retry_at=now
         self.tooltip_retry_requested=True;self.image_sequence+=1
         QTimer.singleShot(0,self.scan)

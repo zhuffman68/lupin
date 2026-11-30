@@ -155,6 +155,8 @@ Typing produces a local preview after a 180 ms debounce. Only **Enter** or **Tra
 
 Common shorthand includes WTB/WTS, B>/S>, LF/LFM/LF1M/LFG, KPQ/PQ, WG, GFA/GMA, ea, c/o, s/b, a/w, pmo, firm/nego/obo, whisper requests, cc/ch, levels and common social abbreviations. Exact supported trade/party/social fragments use a deterministic glossary; longer unknown sentences use the local model. Exact catalog item names are protected before shorthand expansion and remain English, including names that contain a game or town name. Explicit `@handles` stay intact. Ambiguous shorthand such as PC/PT/MA stays visible with a note rather than receiving a guessed interpretation.
 
+A standalone `congrats`, `congratz`, `grats`, `gratz` or `gz` becomes `축하해요!`.
+
 Common game terms use verified Korean wording: MapleStory becomes 메이플스토리,
 party quest becomes 파티퀘스트, and supported town/Free Market references use their
 Korean names. These language mappings do not import modern game mechanics or

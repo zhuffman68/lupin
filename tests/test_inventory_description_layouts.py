@@ -25,12 +25,12 @@ class InventoryDescriptionLayoutTests(unittest.TestCase):
     def setUpClass(cls):
         native_fixtures.InventoryTooltipReaderTests.setUpClass();ui.ContextUiTests.setUpClass()
         native=native_fixtures.InventoryTooltipReaderTests();cls.pointer=(1378,152)
-        cls.names=('Emerald Staff','Emerald Staff','Emerald Staff','Overall DEX Greater')
+        cls.names=('Emerald Staff','Emerald Staff','Emerald Staff','One-Handed Axe Attack Scroll: Intermediate')
         cls.frames=(native.frame(shop=True),
             native.frame(primary_rect=(863,180,400,300),comparison_rect=(1266,180,232,240),shop=True),
             native.frame(primary_rect=(1024,280,236,200),comparison_rect=(1263,180,236,300),shop=True),
             native.frame(primary=False,comparison_rect=(899,180,600,250),tab=1,
-                         single_name=cls.names[-1],shop=True))
+                         single_name='One-Handed Axe Attack Scroll:    Intermediate',shop=True))
         cls.results=native.read(cls.frames,inventory_only=True,retry=False)
 
     def test_compared_and_wide_inventory_items_reach_the_canvas_without_covering_their_proofs(self):
@@ -45,13 +45,13 @@ class InventoryDescriptionLayoutTests(unittest.TestCase):
                     window.reader.image=frame;window.reader.submitted_image=QImage(source)
                     window.reader.pointer=self.pointer;window.reader.game_area=frame.rect()
                     window.on_catalog(Catalog({'items':[dict(id=1,name='Emerald Staff'),
-                        dict(id=2,name='Mithril Pole Arm'),dict(id=3,name='Overall DEX Greater')],'scrolls':[]}))
+                        dict(id=2,name='Mithril Pole Arm'),dict(id=3,name=self.names[-1])],'scrolls':[]}))
                     reply=deepcopy(result);reply.update(pointerAtRead=list(self.pointer),_shop_deferred=True)
                     window.on_reading(reply)
                     self.assertEqual(window.tooltip_result['name'],name)
                     rows=[row for row in window.overlay.rows if row.get('kind')=='item']
                     self.assertEqual([row['name'] for row in rows],[name])
-                    self.assertEqual(rows[0]['item_id'],3 if name=='Overall DEX Greater' else 1)
+                    self.assertEqual(rows[0]['item_id'],3 if name==self.names[-1] else 1)
                     canvas=AnnotationWindow(start_listener=False)
                     with patch('price_lens.annotations.QCursor.pos',return_value=QPoint(*self.pointer)):
                         canvas.read_command(json.dumps(dict(geometry=[0,0,frame.width(),frame.height()],

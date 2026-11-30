@@ -197,7 +197,7 @@ class ContextUiTests(unittest.TestCase):
         w.on_reading(self.reading(shop_hover=False));self.app.processEvents()
         automatic=next(card for key,card in w.card_views.items() if key[0] is True)
         self.assertIsInstance(automatic,EntryDetails)
-        self.assertEqual([automatic.tabs.tabText(i) for i in range(automatic.tabs.count())],['Overview','Sources','Where seen'])
+        self.assertEqual([automatic.tabs.tabText(i) for i in range(automatic.tabs.count())],['Overview','Sources','Where seen','History'])
         w.search_panel.query.setText('Example Hat');w.search_panel.choose_first();self.app.processEvents()
         searched=w.search_panel.price_view
         self.assertIsInstance(searched,EntryDetails);self.assertEqual(automatic.row,searched.row)
@@ -352,7 +352,7 @@ class ContextUiTests(unittest.TestCase):
         self.assertTrue(w.settings_dialog.isAncestorOf(w.database_update_button))
         self.assertFalse(w.database_panel.isAncestorOf(w.database_update_button))
         with patch.object(w.reference,'start') as start:
-            w.database_update_button.click();start.assert_called_once_with()
+            w.database_update_button.click();start.assert_called_once_with(check_drop_pack=True)
 
     def test_source_navigation_from_prices_returns_to_the_same_selected_card(self):
         w=self.window;w.show();w.search_panel.query.setText('Example');w.search_panel.choose_first()
@@ -372,7 +372,7 @@ class ContextUiTests(unittest.TestCase):
         w.on_catalog(raw);w.search_panel.query.setText('leaf');w.search_panel.choose_first();self.app.processEvents()
         card=w.search_panel.price_view;self.assertIsInstance(card,EntryDetails);self.assertIsInstance(card.summary_card,PriceCard)
         self.assertIn('Requirements Level 25',' '.join(label.text() for label in card.findChildren(QLabel)))
-        self.assertEqual([card.tabs.tabText(i) for i in range(card.tabs.count())],['Overview','Sources','Where seen'])
+        self.assertEqual([card.tabs.tabText(i) for i in range(card.tabs.count())],['Overview','Sources','Where seen','History'])
         self.assertNotIn(999,[i.game_id for i in w.search_panel.catalog.items])
         self.assertEqual(set(i.game_id for i in w.search_panel.catalog.items),set(w.database_panel.catalog))
         header=card.item_name;watch=card.watch_button

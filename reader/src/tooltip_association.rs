@@ -8,6 +8,8 @@ use minerva_core::ItemCapture;
 use serde_json::{Value, json};
 pub(crate) use crate::tooltip_frame::{BoxRect, Panel, edge, panel_from_header};
 
+const INVENTORY_SCALES: [f32; 5] = [1.0, 1.25, 1.5, 2.0, 0.75];
+
 #[derive(Clone)]
 struct Inventory {
     rect: BoxRect,
@@ -160,7 +162,7 @@ fn source_candidates(frame:&Frame,search:BoxRect,px:i32,py:i32,mut mask:Vec<u8>)
         // must not shrink every later inventory column. Nearby common scales
         // absorb antialiased tab endpoints, with all controls checked below.
         let measured=(bw as f32/29.0+bh as f32/17.0)/2.0;
-        let s=[1.0_f32,1.25,1.5,2.0].into_iter()
+        let s=INVENTORY_SCALES.into_iter()
             .min_by(|a,b|(a-measured).abs().total_cmp(&(b-measured).abs()))
             .filter(|s|(s-measured).abs()<=s*0.045).unwrap_or(measured);
         if ((bw as f32) / (29.0 * s) - 1.0).abs() > 0.18 {
@@ -472,7 +474,7 @@ impl Selector {
             // an ordinary single-item observation.
             if !rejected && px>=0 && py>=0 && px<frame.width as i32 && py<frame.height as i32 {
                 let scales=scale_hint.filter(|s|(0.65..=2.1).contains(s))
-                    .map(|s|vec![s]).unwrap_or_else(||vec![1.0,1.25,1.5,2.0]);
+                    .map(|s|vec![s]).unwrap_or_else(||INVENTORY_SCALES.to_vec());
                 for s in scales {
                     let Some(panels)=current_panels(frame,markers,px,py,s,exclude) else {rejected=true;break};
                     if panels.windows(2).any(|p|adjoining(p[0],p[1],s)&&near_pair(p[0],p[1],px,py,s)) {

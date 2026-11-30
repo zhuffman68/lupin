@@ -127,18 +127,16 @@ class InventoryTooltipReaderTests(unittest.TestCase):
         self.assertEqual(result['tooltipAssociation']['state'],'rejected')
         self.assertEqual(result['tooltip'],'none')
 
-    def test_wide_scroll_retry_recovers_the_complete_current_header_after_a_short_fragment(self):
-        # A large word gap ends the marker reader's first fragment. Retrying
-        # just that fragment cannot see the remaining words even though the
-        # entire current native title is exposed inside the verified frame.
+    def test_wide_scroll_reads_the_complete_current_header_before_caching(self):
+        # The first marker read stops at this gap. Price the complete current
+        # title in the same request, including when a shop is open.
         image=self.frame(primary=False,comparison_rect=(899,180,600,250),tab=1,
-                         single_name='Overall    DEX Greater')
-        first,retried,cached=self.read([image,image,image],retry=(False,True,False),inventory_only=True)
-        self.assertNotEqual(first['tooltip']['found']['name'],'Overall DEX Greater')
-        for result in (retried,cached):
+                         single_name='One-Handed Axe Attack Scroll:    Intermediate')
+        first,cached=self.read([image,image],retry=False,inventory_only=True)
+        for result in (first,cached):
             self.assertEqual(result['tooltipAssociation']['layout'],'single')
-            self.assertEqual(result['tooltip']['found']['name'],'Overall DEX Greater')
-            self.assertGreater(result['tooltip']['found']['area']['width'],first['tooltip']['found']['area']['width'])
+            self.assertEqual(result['tooltip']['found']['name'],'One-Handed Axe Attack Scroll: Intermediate')
+        self.assertFalse(first['tooltipCacheHit'])
         self.assertTrue(cached['tooltipCacheHit'])
 
     def test_wide_scrolls_bind_without_retry_on_use_tab_at_multiple_scales(self):
@@ -268,16 +266,24 @@ class InventoryTooltipReaderTests(unittest.TestCase):
 
     def test_bright_tab_and_blinking_rim_bind_cold_and_across_capture_phases(self):
         from price_lens.tooltip_association import TooltipAssociation
-        image=self.frame(primary=False,tab=1,shop=True,single_name='Red Potion')
-        painter=QPainter(image);painter.fillRect(1372,137,32,1,QColor(245,246,247))
-        painter.fillRect(1372,138,32,1,QColor(206,201,190));painter.end()
-        bright=image.copy();painter=QPainter(bright)
-        painter.setOpacity(.8);painter.fillRect(1332,113,29,17,QColor('white'))
-        painter.setOpacity(.55);painter.fillRect(1431,113,29,17,QColor('white'))
-        painter.setOpacity(1);painter.fillRect(1372,137,32,1,QColor(253,172,49))
-        painter.fillRect(1372,138,32,1,QColor(255,204,0));painter.end()
-        for scale in (1,1.25,1.5,2):
+        self.font=QFont(self.font)
+        for scale in (.75,1,1.25,1.5,2):
             with self.subTest(scale=scale):
+                compact=scale<1
+                self.font.setPixelSize(15 if compact else 14)
+                image=self.frame(primary=False,tab=1,shop=True,single_name='Red Potion',
+                                 comparison_rect=(1248 if compact else 1263,180,236,240))
+                painter=QPainter(image);painter.fillRect(1372,137,32,1,QColor(245,246,247))
+                painter.fillRect(1372,138,32,1,QColor(206,201,190))
+                if compact:
+                    # Keep both rails exposed after the fractional pixel blend.
+                    painter.fillRect(1484,180,3,240,QColor(30,30,70))
+                painter.end()
+                bright=image.copy();painter=QPainter(bright)
+                painter.setOpacity(.85);painter.fillRect(1332,113,29,17,QColor('white'))
+                painter.setOpacity(.82);painter.fillRect(1431,113,29,17,QColor('white'))
+                painter.setOpacity(1);painter.fillRect(1372,137,32,1,QColor(253,172,49))
+                painter.fillRect(1372,138,32,1,QColor(255,204,0));painter.end()
                 size=(round(image.width()*scale),round(image.height()*scale))
                 plain,flash=(frame.scaled(*size,Qt.AspectRatioMode.IgnoreAspectRatio,
                     Qt.TransformationMode.SmoothTransformation) for frame in (image,bright))

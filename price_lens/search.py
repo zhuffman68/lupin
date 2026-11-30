@@ -18,6 +18,7 @@ from .widget_lifetime import retire_widget
 from .market_status_ui import MarketStatus
 from .catalog_search import CatalogSearch
 from .item_cards import item_caption,item_record,make_item_card,matches_item_card
+from .listing_widgets import sync_market_panels
 from .smooth_scroll import SmoothListWidget
 
 
@@ -204,8 +205,7 @@ class PriceSearch(QWidget):
 
     def set_listing_active(self,active):
         self.listing_active=bool(active)
-        card=getattr(self,'price_view',None)
-        if card and getattr(card,'where_seen',None):card.where_seen.sync()
+        sync_market_panels(getattr(self,'price_view',None))
 
     def catalog_item(self,entry):
         item=self.catalog.by_id.get(entry.id) if self.catalog else None

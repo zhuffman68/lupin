@@ -1,6 +1,8 @@
 """Small typed relationships shared by quest, item and map cards."""
 import math
 
+from .reference_recipes import crafting_routes
+
 
 def relationship(store,kind,identity,subtitle='',*,key=None):
     record=store.entry(kind,identity)
@@ -31,11 +33,44 @@ def quest_rewards(row):
     return result
 
 
+def quest_start_items(row):
+    return [dict(item, key=('start-item', index), caption='Given at start')
+            for index, item in enumerate(row.get('start_items', []))
+            if item.get('type') == 'item' and type(item.get('id')) is int
+            and type(item.get('count')) is int and item['count'] > 0]
+
+
 def item_quest_sources(store,item_id):
+    records = []
+    for entry, row in store.quests_for(item_id):
+        grants = (*quest_start_items(row), *quest_rewards(row))
+        variants = {grant['caption'] for grant in grants if grant.get('type') == 'item' and grant.get('id') == item_id}
+        if not variants:
+            continue
+        labels = ['Quest']
+        if entry.level:
+            labels.append(f'Lv. {entry.level}')
+        if 'Given at start' in variants:
+            labels.append('Given at start')
+        elif len(variants) == 1 and 'Reward' not in variants:
+            labels.append(next(iter(variants)).replace('Random reward · ', '').replace('Choose one', 'Choice reward'))
+        caption = ' · '.join(labels)
+        records.append(dict(key=('quest', entry.id), target=entry.key, name=entry.name,
+                            subtitle=caption, icon=entry.icon, tip=entry.name+'\n'+caption))
+    return records
+
+
+def item_crafting_sources(store,entry,row):
     records=[]
-    for entry,row in store.quests_for(item_id):
-        variants=[reward['caption'] for reward in quest_rewards(row) if reward.get('type')=='item' and reward.get('id')==item_id]
-        caption='Quest'+(f' · Lv. {entry.level}' if entry.level else '')
-        if len(set(variants))==1 and variants[0]!='Reward':caption+=' · '+variants[0].replace('Random reward · ','').replace('Choose one','Choice reward')
-        records.append(dict(key=('quest',entry.id),target=entry.key,name=entry.name,subtitle=caption,icon=entry.icon,tip=entry.name+'\n'+caption))
+    for recipe,base,ingredients,catalyst in crafting_routes(store,entry,row):
+        title=f"Crafting · {recipe['discipline']} rank {recipe['req_skill_level']}"
+        summary='Catalyst chance' if catalyst else f"Makes {recipe['output_count']:,}"
+        if recipe['meso_cost']:summary+=f" · Fee {recipe['meso_cost']:,} mesos"
+        materials=[f'{count:,} × {part.name}' for part,count in ingredients]
+        if catalyst:materials.append(catalyst.name)
+        notes=[title,summary]
+        if catalyst:notes.append(f'Use the catalyst with the recipe for {base.name}.')
+        records.append(dict(key=('recipe',recipe['id'],bool(catalyst)),target=base.key if catalyst else None,
+                            name=title,subtitle=summary,detail=' · '.join(materials),icon=ingredients[0][0].icon,
+                            tip='\n'.join([*notes,*materials,'Source: OSMS Data Explorer'])))
     return records

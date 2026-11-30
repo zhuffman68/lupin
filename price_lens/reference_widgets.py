@@ -96,13 +96,16 @@ class SourceDelegate(QStyledItemDelegate):
         elif record.get('target'):
             painter.setPen(QColor('#899fb9'));painter.drawText(QRectF(right-10,rect.top(),10,rect.height()),Qt.AlignmentFlag.AlignVCenter,'›');right-=14
         left=rect.left()+48;width=max(10,right-left);font=QFont(option.font);font.setPixelSize(12);painter.setFont(font)
-        top=rect.top()+(9 if record.get('subtitle') else (rect.height()-16)//2)
+        captions=tuple(filter(None,(record.get('subtitle'),record.get('detail'))))
+        top=rect.top()+(9 if captions else (rect.height()-16)//2)
         painter.setPen(QColor('#e4dfd4' if selected else '#d9e2ef'))
         painter.drawText(QRectF(left,top,width,15),Qt.AlignmentFlag.AlignVCenter,painter.fontMetrics().elidedText(record.get('name',''),Qt.TextElideMode.ElideRight,width))
-        if record.get('subtitle'):
+        if captions:
             font.setPixelSize(10);painter.setFont(font);painter.setPen(QColor('#adbed3'))
-            caption=gui_currency.visual_text(record['subtitle']);roll=NumberRoll(caption)
-            roll.paint(painter,QRectF(left,top+15,width,14),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,gui_currency.paint_icon)
+            for line,caption in enumerate(captions):
+                if line:caption=painter.fontMetrics().elidedText(caption,Qt.TextElideMode.ElideRight,width)
+                roll=NumberRoll(gui_currency.visual_text(caption))
+                roll.paint(painter,QRectF(left,top+15+13*line,width,14),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,gui_currency.paint_icon)
         painter.restore()
 
 
@@ -153,7 +156,7 @@ class ReferenceList(QListWidget):
             key=repr(record['key']);item=old.get(key)
             if item is None:item=QListWidgetItem();self.insertItem(index,item)
             elif self.row(item)!=index:self.takeItem(self.row(item));self.insertItem(index,item)
-            caption=record['name']+('\n'+record['subtitle'] if record.get('subtitle') else '')
+            caption='\n'.join(filter(None,(record['name'],record.get('subtitle'),record.get('detail'))))
             if item.text()!=caption:item.setText(caption)
             prior=item.data(Qt.ItemDataRole.UserRole+1)
             if prior!=record.get('icon',''):item.setIcon(thumbnail(self.media,record.get('icon',''),self.icon_size,self.devicePixelRatioF()))
@@ -162,7 +165,7 @@ class ReferenceList(QListWidget):
             item.setData(Qt.ItemDataRole.UserRole+3,record)
             if self.tiles:
                 item.setTextAlignment(Qt.AlignmentFlag.AlignLeft);item.setSizeHint(QSize(max(110,self.gridSize().width()-10),86 if self.drop_tiles else 76))
-            else:item.setSizeHint(QSize(0,54 if record.get('subtitle') else 42))
+            else:item.setSizeHint(QSize(0,64 if record.get('detail') else 54 if record.get('subtitle') else 42))
         self.records=records;self.current_structure=structure;self.blockSignals(False);self.viewport_changed.emit()
 
     def nearby_urls(self):

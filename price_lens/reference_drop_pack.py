@@ -1,0 +1,176 @@
+"""Decode the reviewed Classic World drop index shared by Prices and Database."""
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import re
+
+from .domain import WORLD
+from .reference_drop_notes import _https_url, _label
+
+
+PACK_FILE = Path(__file__).with_name('resources') / 'classic-drop-pack-v1.json'
+PACK_URL = 'https://raw.githubusercontent.com/zhuffman68/lupin/main/price_lens/resources/' + PACK_FILE.name
+MAX_PACK_BYTES = 4 * 1024 * 1024
+MAX_PACK_REPORTS = 20_000
+NOTICE_METHODS = {
+    'activity': 'Activity reward', 'cash-crate': 'Cash Shop crate', 'cash-shop': 'Cash Shop',
+    'event': 'Seasonal event', 'exchange': 'Exchange', 'package': 'Package reward',
+    'quest': 'Quest objective', 'shop': 'NPC shop',
+}
+
+
+@dataclass(frozen=True)
+class DropPack:
+    revision: int
+    published_on: str
+    digest: str
+    rows: tuple[dict, ...]
+    boxes: tuple[dict, ...]
+    notices: tuple[dict, ...]
+    unavailable: tuple[dict, ...]
+
+
+def _date(value):
+    if not isinstance(value, str) or len(value) != 10:
+        raise ValueError('Expected a drop pack date in YYYY-MM-DD format')
+    result = date.fromisoformat(value)
+    if result.isoformat() != value:
+        raise ValueError('Expected a drop pack date in YYYY-MM-DD format')
+    return result
+
+
+def _entry(raw):
+    if not isinstance(raw, dict) or set(raw) != {'id', 'name'}:
+        raise ValueError('Invalid drop pack identity')
+    identity, name = raw['id'], raw['name']
+    if type(identity) is not int or not 0 < identity <= 2_147_483_647 or not _label(name, 160):
+        raise ValueError('Invalid drop pack ID or name')
+    return identity, name
+
+
+def _provenance(group, published_on):
+    source_name, source_url = group.get('source_name'), group.get('source_url')
+    evidence = group.get('evidence')
+    if (evidence not in ('official', 'firsthand', 'reference') or not _label(source_name, 160)
+            or not _https_url(source_url) or _date(group.get('checked_on')) > published_on):
+        raise ValueError('Invalid drop pack evidence')
+    context = group.get('context', '')
+    if context != '' and not _label(context, 220):
+        raise ValueError('Invalid drop pack context')
+    basis = dict(source='drop-pack', source_name=source_name, source_url=source_url,
+                 evidence=evidence, checked_on=group['checked_on'])
+    if context:
+        basis['context'] = context
+    if 'event_ends_on' in group:
+        basis['event_ends_on'] = _date(group['event_ends_on']).isoformat()
+    return basis
+
+
+def _group_items(group, capacity):
+    items = group.get('items')
+    if not isinstance(items, list) or not 0 < len(items) <= capacity:
+        raise ValueError('Invalid drop pack item count')
+    return items
+
+
+def _decode_groups(groups, subject, published_on, limit):
+    if not isinstance(groups, list) or len(groups) > limit:
+        raise ValueError('Invalid drop pack report count')
+
+    rows = {}
+    for group in groups:
+        if not isinstance(group, dict):
+            raise ValueError('Invalid drop pack report group')
+        subject_id, subject_name = _entry(group.get(subject))
+        basis = _provenance(group, published_on)
+        if subject == 'box':
+            basis.update(kind='box', id=subject_id, name=subject_name,
+                         basis=basis.get('context', basis['source_name']))
+        else:
+            basis.update(monster_id=subject_id, monster_name=subject_name, category='item', rate=None)
+            if 'quest_only' in group:
+                if type(group['quest_only']) is not bool:
+                    raise ValueError('Invalid quest drop flag')
+                basis['quest'] = group['quest_only']
+        for raw_item in _group_items(group, limit - len(rows)):
+            item_id, item_name = _entry(raw_item)
+            pair = subject_id, item_id
+            if subject == 'box' and subject_id == item_id:
+                raise ValueError('A box cannot be its own reward')
+            if pair in rows:
+                raise ValueError('Duplicate drop pack relationship')
+            rows[pair] = dict(basis, item_id=item_id, item_name=item_name)
+    return tuple(rows.values())
+
+
+def _decode_notices(groups, published_on, limit):
+    if not isinstance(groups, list) or len(groups) > limit:
+        raise ValueError('Invalid acquisition notice count')
+    rows = []
+    used = set()
+    for group in groups:
+        if not isinstance(group, dict):
+            raise ValueError('Invalid acquisition notice')
+        slug, name, method = group.get('id'), group.get('name'), group.get('method')
+        if not isinstance(slug, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,79}', slug) or slug in used:
+            raise ValueError('Invalid acquisition notice ID')
+        if not _label(name, 160) or not isinstance(method, str) or method not in NOTICE_METHODS:
+            raise ValueError('Invalid acquisition method')
+        used.add(slug)
+        basis = _provenance(group, published_on)
+        basis.update(kind='notice', id=slug, name=name, method=method)
+        if 'target' in group:
+            target = group['target']
+            if not isinstance(target, dict) or target.get('kind') not in ('items', 'monsters', 'quests', 'maps'):
+                raise ValueError('Invalid acquisition target')
+            target_id, target_name = _entry(dict(id=target.get('id'), name=target.get('name')))
+            basis['target'] = dict(kind=target['kind'], id=target_id, name=target_name)
+        seen = set()
+        for raw_item in _group_items(group, limit - len(rows)):
+            item_id, item_name = _entry(raw_item)
+            if item_id in seen:
+                raise ValueError('Duplicate acquisition notice item')
+            seen.add(item_id)
+            rows.append(dict(basis, item_id=item_id, item_name=item_name))
+    return tuple(rows)
+
+
+def _decode_unavailable(groups, published_on, limit):
+    if not isinstance(groups, list) or len(groups) > limit:
+        raise ValueError('Invalid unavailable item count')
+    rows = {}
+    for group in groups:
+        if not isinstance(group, dict):
+            raise ValueError('Invalid unavailable item evidence')
+        basis = _provenance(group, published_on)
+        if not basis.get('context') or 'event_ends_on' in basis:
+            raise ValueError('Unavailable items require a reason')
+        for raw_item in _group_items(group, limit - len(rows)):
+            item_id, name = _entry(raw_item)
+            if item_id in rows:
+                raise ValueError('Duplicate unavailable item')
+            rows[item_id] = dict(basis, item_id=item_id, item_name=name)
+    return tuple(rows.values())
+
+
+def decode_drop_pack(raw):
+    if not isinstance(raw, bytes) or not 0 < len(raw) <= MAX_PACK_BYTES:
+        raise ValueError('Invalid drop pack size')
+    document = json.loads(raw)
+    if (not isinstance(document, dict) or type(document.get('schema_version')) is not int
+            or document['schema_version'] != 1 or document.get('market') != WORLD):
+        raise ValueError('Wrong drop pack schema or world')
+    revision = document.get('revision')
+    published_on = _date(document.get('published_on'))
+    if type(revision) is not int or not 0 < revision <= 2_147_483_647 or published_on > datetime.now(timezone.utc).date():
+        raise ValueError('Invalid drop pack revision or publication date')
+    drops = _decode_groups(document.get('reports'), 'monster', published_on, MAX_PACK_REPORTS)
+    boxes = _decode_groups(document.get('boxes', []), 'box', published_on, MAX_PACK_REPORTS - len(drops))
+    notices = _decode_notices(document.get('acquisitions', []), published_on, MAX_PACK_REPORTS - len(drops) - len(boxes))
+    unavailable = _decode_unavailable(document.get('unavailable', []), published_on,
+                                      MAX_PACK_REPORTS - len(drops) - len(boxes) - len(notices))
+    if not drops and not boxes and not notices:
+        raise ValueError('Empty drop pack')
+    return DropPack(revision, published_on.isoformat(), hashlib.sha256(raw).hexdigest(), drops, boxes, notices, unavailable)

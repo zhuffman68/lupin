@@ -1,0 +1,3393 @@
+{
+  "schema_version": 1,
+  "market": "Classic World",
+  "revision": 3,
+  "published_on": "2026-11-30",
+  "data_license": "CC BY-NC-SA 4.0 for the curated data, see docs/DATABASE_SOURCES.md",
+  "reports": [
+    {
+      "monster": {"id": 1, "name": "Tutorial Jr. Sentinel"},
+      "items": [
+        {"id": 4000000, "name": "Jr. Sentinel Shellpiece"}
+      ],
+      "source_name": "MapleClassic Wiki · Todd’s How-to-Hunt",
+      "source_url": "https://mapleclassic.wiki/wiki/Todd%27s_How-to-Hunt/Quick_guide",
+      "checked_on": "2026-11-30",
+      "evidence": "reference",
+      "context": "Tutorial quest objective on East Entrance to Mushroom Town. Uses the Maple Island shellpiece."
+    },
+    {
+      "monster": {"id": 2, "name": "Snail"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Snail",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000001, "name": "Snail Shell"},
+        {"id": 4010000, "name": "Bronze Ore"},
+        {"id": 4020000, "name": "Garnet Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 3, "name": "Blue Snail"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Blue_Snail",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000002, "name": "Blue Snail Shell"},
+        {"id": 4010001, "name": "Iron Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 4, "name": "Shroom"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Shroom",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 1332003, "name": "Field Dagger"},
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 4000003, "name": "Mushroom Spore"}
+      ]
+    },
+    {
+      "monster": {"id": 5, "name": "Red Snail"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Red_Snail",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 1402000, "name": "Wooden Sword"},
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000004, "name": "Red Snail Shell"},
+        {"id": 4010004, "name": "Silver Ore"},
+        {"id": 4020004, "name": "Opal Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 6, "name": "Stump"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Stump",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 1372000, "name": "Wooden Wand"},
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000005, "name": "Tree Branch"},
+        {"id": 4010000, "name": "Bronze Ore"},
+        {"id": 4020003, "name": "Emerald Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 7, "name": "Slime"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Slime",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 1082003, "name": "Lemona"},
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000006, "name": "Squishy Liquid"},
+        {"id": 4000007, "name": "Slime Bubble"},
+        {"id": 4010005, "name": "Orihalcon Ore"},
+        {"id": 4020005, "name": "Sapphire Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 8, "name": "Pig"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Pig",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000008, "name": "Pig's Head"},
+        {"id": 4000049, "name": "Leather"},
+        {"id": 4000062, "name": "Animal Fur Bundle"},
+        {"id": 4003002, "name": "Stiff Feather"},
+        {"id": 4010006, "name": "Gold Ore"},
+        {"id": 4020006, "name": "Topaz Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 9, "name": "Orange Mushroom"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Orange_Mushroom",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000009, "name": "Orange Mushroom Cap"},
+        {"id": 4010000, "name": "Bronze Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 10, "name": "Ribbon Pig"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Ribbon_Pig",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000010, "name": "Pig's Ribbon"},
+        {"id": 4000049, "name": "Leather"},
+        {"id": 4000062, "name": "Animal Fur Bundle"},
+        {"id": 4003002, "name": "Stiff Feather"},
+        {"id": 4010002, "name": "Mithril Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 11, "name": "Dark Stump"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Dark_Stump",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 4000005, "name": "Tree Branch"},
+        {"id": 4000011, "name": "Leaf"},
+        {"id": 4010001, "name": "Iron Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 12, "name": "Octopus"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Octopus",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000012, "name": "Octopus Leg"},
+        {"id": 4000063, "name": "Fragment of Magic"},
+        {"id": 4020002, "name": "Aquamarine Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 13, "name": "Green Mushroom"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Green_Mushroom",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 1002043, "name": "Green Feather Hat"},
+        {"id": 1061030, "name": "Blue Qi Pao Pants"},
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2000003, "name": "Blue Potion"},
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000013, "name": "Green Mushroom Cap"},
+        {"id": 4000063, "name": "Fragment of Magic"},
+        {"id": 4010004, "name": "Silver Ore"},
+        {"id": 4020003, "name": "Emerald Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 14, "name": "Bubbling"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Bubbling",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 4000014, "name": "Bubbling's Huge Bubble"}
+      ]
+    },
+    {
+      "monster": {"id": 15, "name": "Axe Stump"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Axe_Stump",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 4000015, "name": "Firewood"},
+        {"id": 4010005, "name": "Orihalcon Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 16, "name": "Blue Mushroom"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Blue_Mushroom",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000016, "name": "Blue Mushroom Cap"},
+        {"id": 4010006, "name": "Gold Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 17, "name": "Stirge"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Stirge",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2000001, "name": "Orange Potion"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000017, "name": "Stirge Wing"}
+      ]
+    },
+    {
+      "monster": {"id": 19, "name": "Horny Mushroom"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Horny_Mushroom",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 1060028, "name": "Black Sneak Pants"},
+        {"id": 1061039, "name": "Sky Sneak Pants"},
+        {"id": 2000001, "name": "Orange Potion"},
+        {"id": 2000003, "name": "Blue Potion"},
+        {"id": 2002001, "name": "Magic Potion"},
+        {"id": 2060000, "name": "Arrows for Bows"},
+        {"id": 2061000, "name": "Arrows for Crossbows"},
+        {"id": 4000019, "name": "Horny Mushroom Cap"},
+        {"id": 4010000, "name": "Bronze Ore"},
+        {"id": 4020006, "name": "Topaz Ore"}
+      ]
+    },
+    {
+      "monster": {"id": 20, "name": "Dark Axe Stump"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Dark_Axe_Stump",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 4000015, "name": "Firewood"}
+      ]
+    },
+    {
+      "monster": {"id": 22, "name": "Wild Boar"},
+      "items": [
+        {"id": 4000021, "name": "Wild Boar Tooth"}
+      ],
+      "source_url": "https://mesos.guide/item/4000021-wild-boar-tooth",
+      "source_name": "mesos.guide · Classic World material reference",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Wild Boar in Perion. One of the Henesys citizenship donation materials."
+    },
+    {
+      "monster": {"id": 23, "name": "Evil Eye"},
+      "source_name": "MS-Classic · Henesys Citizenship guide",
+      "source_url": "https://ms-classic.com/guides/henesys-citizenship-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Quest drop for Chief Stan's citizenship storyline.",
+      "items": [
+        {"id": 4031116, "name": "Old Chief Stan's Hammer"}
+      ]
+    },
+    {
+      "monster": {"id": 23, "name": "Evil Eye"},
+      "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Evil_Eye",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
+      "items": [
+        {"id": 2000001, "name": "Orange Potion"},
+        {"id": 4000022, "name": "Evil Eye Tail"}
+      ]
+    },
+    {
+      "monster": {"id": 24, "name": "Iron Hog"},
+      "items": [
+        {"id": 4000023, "name": "Iron Hog's Metal Hoof"}
+      ],
+      "source_url": "https://mesos.guide/item/4000023-iron-hog-s-metal-hoof",
+      "source_name": "mesos.guide · Classic World material reference",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Iron Hog field drop. Used in crafting and quest objectives."
+    },
+    {
+      "monster": {"id": 29, "name": "Ligator"},
+      "items": [
+        {"id": 4000025, "name": "Ligator Skin"}
+      ],
+      "source_url": "https://maplestory-classic.com/items/ligator-skin",
+      "source_name": "MapleStory Classic · community drop reference",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Reported from the level 31 field Ligator."
+    },
+    {
+      "monster": {"id": 29, "name": "Ligator"},
+      "items": [
+        {"id": 4031078, "name": "Alligator Skin Pouch"}
+      ],
+      "source_url": "https://mesos.guide/quests/10318-icarus-and-the-balloon",
+      "source_name": "mesos.guide · Icarus and the Balloon",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Quest objective from the level 31 field Ligator."
+    },
+    {
+      "monster": {"id": 31, "name": "Curse Eye"},
+      "items": [
+        {"id": 4000027, "name": "Curse Eye Tail"}
+      ],
+      "source_url": "https://maplestory.quest/keep-list?q=Curse+Eye+Tail",
+      "source_name": "MapleStory Quest · Classic World player report",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Reported from the level 33 field Curse Eye."
+    },
+    {
+      "monster": {"id": 32, "name": "Jr. Wraith"},
+      "items": [
+        {"id": 4000028, "name": "Tablecloth"}
+      ],
+      "source_url": "https://mesos.guide/quests/10318-icarus-and-the-balloon",
+      "source_name": "mesos.guide · Icarus and the Balloon",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Tablecloth from the field Jr. Wraith, as required for the quest."
+    },
+    {
+      "monster": {"id": 33, "name": "Jr. Boogie 1"},
+      "source_name": "MS-Classic · Henesys Citizenship guide",
+      "source_url": "https://ms-classic.com/guides/henesys-citizenship-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The level 35 Boogie 1 variant is named in the grade 6 citizenship storyline.",
+      "items": [
+        {"id": 4000029, "name": "Jr. Boogie Horn"}
+      ]
+    },
+    {
+      "monster": {"id": 34, "name": "Jr. Boogie 2"},
+      "source_name": "MS-Classic · Henesys Citizenship guide",
+      "source_url": "https://ms-classic.com/guides/henesys-citizenship-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The level 35 Boogie 2 variant is named in the grade 6 citizenship storyline.",
+      "items": [
+        {"id": 4000029, "name": "Jr. Boogie Horn"}
+      ]
+    },
+    {
+      "monster": {"id": 35, "name": "Lupin"},
+      "source_name": "NiaMeowDB · Forgotten Hollow quest guide",
+      "source_url": "https://meowdb.com/msclassic/guides/forgotten-hollow-the-new-endgame-area#the-questline-quest-by-quest",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Quest objective for The Roots of Regret.",
+      "items": [
+        {"id": 4031093, "name": "Luminous Magical Resonance"}
+      ]
+    },
+    {
+      "monster": {"id": 37, "name": "Cold Eye"},
+      "source_name": "MetaCW · Tracing the Resonance quest text",
+      "source_url": "https://metacw.com/db/quest/10609",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Quest objective in Tree Dungeon, Forest Up North VII.",
+      "items": [
+        {"id": 4031088, "name": "Rotten Root Fragment"}
+      ]
+    },
+    {
+      "monster": {"id": 40, "name": "Copper Drake"},
+      "source_name": "MS-Classic · Henesys Citizenship guide",
+      "source_url": "https://ms-classic.com/guides/henesys-citizenship-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Identified in the citizenship material source guide.",
+      "items": [
+        {"id": 4000050, "name": "Dragon Skin"}
+      ]
+    },
+    {
+      "monster": {"id": 45, "name": "Drake"},
+      "source_name": "MS-Classic · Henesys Citizenship guide",
+      "source_url": "https://ms-classic.com/guides/henesys-citizenship-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Identified in the citizenship material source guide.",
+      "items": [
+        {"id": 4000050, "name": "Dragon Skin"}
+      ]
+    },
+    {
+      "monster": {"id": 47, "name": "Malady"},
+      "source_name": "MS-Classic · Henesys Citizenship guide",
+      "source_url": "https://ms-classic.com/guides/henesys-citizenship-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Identified in the citizenship material source guide.",
+      "items": [
+        {"id": 4000063, "name": "Fragment of Magic"}
+      ]
+    },
+    {
+      "monster": {"id": 48, "name": "Stone Golem"},
+      "source_name": "MS-Classic · Henesys Citizenship guide",
+      "source_url": "https://ms-classic.com/guides/henesys-citizenship-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Identified in the citizenship material source guide.",
+      "items": [
+        {"id": 4000063, "name": "Fragment of Magic"}
+      ]
+    },
+    {
+      "monster": {"id": 49, "name": "Dark Stone Golem"},
+      "source_name": "MS-Classic · Henesys Citizenship guide",
+      "source_url": "https://ms-classic.com/guides/henesys-citizenship-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Identified in the citizenship material source guide.",
+      "items": [
+        {"id": 4000063, "name": "Fragment of Magic"}
+      ]
+    },
+    {
+      "monster": {"id": 50, "name": "Red Drake"},
+      "source_name": "MS-Classic · Henesys Citizenship guide",
+      "source_url": "https://ms-classic.com/guides/henesys-citizenship-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Identified in the citizenship material source guide.",
+      "items": [
+        {"id": 4000050, "name": "Dragon Skin"}
+      ]
+    },
+    {
+      "monster": {"id": 54, "name": "Glowshroom"},
+      "source_name": "NiaMeowDB · published quest text",
+      "source_url": "https://meowdb.com/msclassic/quest-tracker/10600",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Quest objective for Zelya's Map in Forgotten Hollow.",
+      "items": [
+        {"id": 4031028, "name": "Zelya's Map Fragment"}
+      ]
+    },
+    {
+      "monster": {"id": 56, "name": "Golden Stirge"},
+      "source_name": "MS-Classic · Forgotten Hollow quest changes",
+      "source_url": "https://ms-classic.com/changelog/v2-0-0-nov-17",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Needed for A Night of Lights.",
+      "items": [
+        {"id": 4000053, "name": "Golden Stirge Wing"}
+      ]
+    },
+    {
+      "monster": {"id": 58, "name": "Echopus"},
+      "source_name": "MS-Classic · Forgotten Hollow quest changes",
+      "source_url": "https://ms-classic.com/changelog/v2-0-0-nov-17",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Needed for A Night of Lights.",
+      "items": [
+        {"id": 4000055, "name": "Echopus Leg"}
+      ]
+    },
+    {
+      "monster": {"id": 61, "name": "Myewood"},
+      "source_name": "MS-Classic · Forgotten Hollow quest changes",
+      "source_url": "https://ms-classic.com/changelog/v2-0-0-nov-17",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Needed for Boughs for the Lanterns.",
+      "items": [
+        {"id": 4000058, "name": "Giant Tree's Bough"}
+      ]
+    },
+    {
+      "monster": {"id": 62, "name": "Rotten Mushroom"},
+      "source_name": "MS-Classic · Forgotten Hollow quest changes",
+      "source_url": "https://ms-classic.com/changelog/v2-0-0-nov-17",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Needed for Charms Gone Gray in the deep tunnels.",
+      "items": [
+        {"id": 4000059, "name": "Decayed Charm"}
+      ]
+    },
+    {
+      "monster": {"id": 700000, "name": "Mushmom"},
+      "source_name": "MS-Classic · Henesys Citizenship guide",
+      "source_url": "https://ms-classic.com/guides/henesys-citizenship-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Quest drop for Maya’s Delivering the Weird Medicine storyline.",
+      "items": [
+        {"id": 4031122, "name": "Torn Note"}
+      ]
+    },
+    {
+      "monster": {"id": 700004, "name": "Mano"},
+      "source_name": "Classic World player hunt",
+      "source_url": "https://www.reddit.com/r/MSClassicWorld/comments/1y7a5af/",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Reported from the field boss in Thicket Around the Beach III.",
+      "items": [
+        {"id": 2210000, "name": "Rainbow-colored Snail Shell"}
+      ]
+    },
+    {
+      "monster": {"id": 700004, "name": "Mano"},
+      "source_name": "MapleStory Classic · Mano field guide",
+      "source_url": "https://maplestory-classic.com/guides/mano-boss-guide",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The guide calls this the Scroll Crafting Stimulator. The current catalog calls it Scroll Crafting Catalyst.",
+      "items": [
+        {"id": 4130003, "name": "Scroll Crafting Catalyst"}
+      ]
+    },
+    {
+      "monster": {"id": 800000, "name": "Ligator"},
+      "source_name": "Classic World party quest player reports",
+      "source_url": "https://www.reddit.com/r/MSClassicWorld/comments/1xjn1ck/kpq_etiquette_for_a_first_timer/",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Stage 1 quest item. From the party-quest Ligator (778 HP).",
+      "items": [
+        {"id": 4001001, "name": "Coupon"}
+      ]
+    },
+    {
+      "monster": {"id": 800003, "name": "King Slime"},
+      "source_name": "Classic World KPQ player reports",
+      "source_url": "https://www.reddit.com/r/MSClassicWorld/comments/1x5flud/squishy_shoes_edique/",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Reported from King Slime in the final stage of the Kerning City Party Quest.",
+      "items": [
+        {"id": 1072128, "name": "Squishy Shoes"}
+      ]
+    },
+    {
+      "monster": {"id": 800003, "name": "King Slime"},
+      "source_name": "Hidden Street · Kerning City Party Quest",
+      "source_url": "https://www.hidden-street.net/classic/party-quest/kerning-city",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Stage-clear Pass from the final boss. The party leader turns it in.",
+      "items": [
+        {"id": 4001002, "name": "Pass"}
+      ]
+    },
+    {
+      "monster": {"id": 800003, "name": "King Slime"},
+      "source_name": "Hidden Street · Kerning City Party Quest",
+      "source_url": "https://www.hidden-street.net/classic/party-quest/kerning-city#rewards",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Reported from the final boss of the Kerning City Party Quest.",
+      "items": [
+        {"id": 3000055, "name": "King Slime Balloon"}
+      ]
+    },
+    {
+      "monster": {"id": 900000, "name": "Orange Slime"},
+      "source_name": "Nexon · Grand Launch release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Halloween event, Oct 28 to Nov 18, 2026 UTC. These drops are seasonal.",
+      "event_ends_on": "2026-11-18",
+      "items": [
+        {"id": 2020020, "name": "Red Malady's Candy"},
+        {"id": 2020021, "name": "Blue Malady's Candy"},
+        {"id": 2020022, "name": "Green Malady's Candy"},
+        {"id": 4031129, "name": "Halloween Candies"}
+      ]
+    },
+    {
+      "monster": {"id": 900001, "name": "Turkey"},
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Escaped Thanksgiving Turkey event, Nov 18 to Dec 8, 2026 UTC.",
+      "event_ends_on": "2026-12-08",
+      "items": [
+        {"id": 3000087, "name": "Autumn Leaf Wreath"},
+        {"id": 4031147, "name": "Pumpkin Piece"},
+        {"id": 4031148, "name": "Pie Flour"},
+        {"id": 4031149, "name": "Milk Jug"}
+      ]
+    },
+    {
+      "monster": {"id": 900001, "name": "Turkey"},
+      "source_name": "Nexon · November 24 maintenance",
+      "source_url": "https://www.nexon.com/maplestory/news/maintenance/49052",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Escaped Thanksgiving Turkey event, Nov 18 to Dec 8, 2026 UTC. Drop rates changed in v2.1.",
+      "event_ends_on": "2026-12-08",
+      "items": [
+        {"id": 2020027, "name": "Pumpkin Pie"},
+        {"id": 2020028, "name": "Roasted Turkey"},
+        {"id": 2020029, "name": "Gravy"},
+        {"id": 2020030, "name": "Turkey Leg"},
+        {"id": 2020031, "name": "Cranberry Sauce"}
+      ]
+    },
+    {
+      "monster": {"id": 44, "name": "Clang"},
+      "source_name": "MSCW Megaphone · Classic World player report",
+      "source_url": "https://mscwmegaphone.com/items/aqua-golden-circlet",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "A current player report puts the hat on the level-49 Clang in Florina Beach.",
+      "items": [
+        {"id": 1002169, "name": "Aqua Golden Circlet"}
+      ]
+    },
+    {
+      "monster": {"id": 57, "name": "Aqumander"},
+      "source_name": "NiaDB · Aqumander Tail",
+      "source_url": "https://meowdb.com/msclassic/item-db/401",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Classic World community report from the level-43 wild Aqumander.",
+      "items": [
+        {"id": 4000054, "name": "Aqumander Tail"}
+      ]
+    },
+    {
+      "monster": {"id": 30, "name": "Fire Boar"},
+      "source_name": "GMS Hub · Classic World Fire Boar’s Tooth",
+      "source_url": "https://planet-helper.com/gmsclassic/items/4000026-fire-boar-s-tooth/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The released level-32 Fire Boar. The separate quest copy does not establish this route.",
+      "items": [
+        {"id": 4000026, "name": "Fire Boar's Tooth"}
+      ]
+    },
+    {
+      "monster": {"id": 26, "name": "Fairy 2"},
+      "source_name": "GMS Hub · Kerning City Citizenship quest guide",
+      "source_url": "https://gms-hub.com/en/quests/506100/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Exact released monster and material named in the live Classic World quest guide.",
+      "items": [
+        {"id": 4000024, "name": "Fairy's Tentacle"}
+      ]
+    },
+    {
+      "monster": {"id": 27, "name": "Fairy 3"},
+      "source_name": "GMS Hub · Kerning City Citizenship quest guide",
+      "source_url": "https://gms-hub.com/en/quests/506100/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Exact released monster and material named in the live Classic World quest guide.",
+      "items": [
+        {"id": 4000024, "name": "Fairy's Tentacle"}
+      ]
+    },
+    {
+      "monster": {"id": 28, "name": "Fairy 4"},
+      "source_name": "GMS Hub · Kerning City Citizenship quest guide",
+      "source_url": "https://gms-hub.com/en/quests/506100/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Exact released monster and material named in the live Classic World quest guide.",
+      "items": [
+        {"id": 4000024, "name": "Fairy's Tentacle"}
+      ]
+    },
+    {
+      "monster": {"id": 29, "name": "Ligator"},
+      "source_name": "GMS Hub · Kerning City Citizenship quest guide",
+      "source_url": "https://gms-hub.com/en/quests/506100/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Exact released monster and material named in the live Classic World quest guide.",
+      "quest_only": true,
+      "items": [
+        {"id": 4031126, "name": "Alex's Gift Sack"}
+      ]
+    },
+    {
+      "monster": {"id": 37, "name": "Cold Eye"},
+      "source_name": "GMS Hub · Kerning City Citizenship quest guide",
+      "source_url": "https://gms-hub.com/en/quests/506100/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Exact released monster and material named in the live Classic World quest guide.",
+      "items": [
+        {"id": 4000034, "name": "Cold Eye Tail"}
+      ]
+    },
+    {
+      "monster": {"id": 46, "name": "Croco"},
+      "source_name": "GMS Hub · Kerning City Citizenship quest guide",
+      "source_url": "https://gms-hub.com/en/quests/506100/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Exact released monster and material named in the live Classic World quest guide.",
+      "quest_only": true,
+      "items": [
+        {"id": 4031131, "name": "Encrypted Document"}
+      ]
+    },
+    {
+      "monster": {"id": 47, "name": "Malady"},
+      "source_name": "GMS Hub · Kerning City Citizenship quest guide",
+      "source_url": "https://gms-hub.com/en/quests/506100/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Exact released monster and material named in the live Classic World quest guide.",
+      "quest_only": true,
+      "items": [
+        {"id": 4031133, "name": "Ink of Truth"}
+      ]
+    },
+    {
+      "monster": {"id": 54, "name": "Glowshroom"},
+      "source_name": "Classic World quest text · Forgotten Hollow",
+      "source_url": "https://ms-classic.com/changelog/v2-0-0-nov-17",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Stores Before the Frost names Glowshrooms and the required spores.",
+      "items": [
+        {"id": 4000051, "name": "Glowing Mushroom Spore"}
+      ]
+    },
+    {
+      "monster": {"id": 55, "name": "Raffle"},
+      "source_name": "Classic World quest text · Forgotten Hollow",
+      "source_url": "https://ms-classic.com/changelog/v2-0-0-nov-17",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Something to Trade explicitly says to collect Raffle Petals from Raffles.",
+      "items": [
+        {"id": 4000052, "name": "Raffle Petal"}
+      ]
+    },
+    {
+      "monster": {"id": 56, "name": "Golden Stirge"},
+      "source_name": "Classic World quest text · Forgotten Hollow",
+      "source_url": "https://ms-classic.com/changelog/v2-0-0-nov-17",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "No Questions Asked describes the pages taken by Golden Stirges.",
+      "items": [
+        {"id": 4031143, "name": "Alston's Ledger Page"}
+      ]
+    },
+    {
+      "monster": {"id": 700003, "name": "Rotten Mushmom"},
+      "source_name": "Classic World quest text · Forgotten Hollow",
+      "source_url": "https://ms-classic.com/changelog/v2-0-0-nov-17",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The What Rots Below objective asks for a cap from the boss.",
+      "items": [
+        {"id": 4000065, "name": "Rotten Mushmom Cap"}
+      ]
+    }
+  ],
+  "boxes": [
+    {
+      "box": {"id": 2430000, "name": "Companion's Magic Box"},
+      "source_name": "Classic World community box-opening sample",
+      "source_url": "https://www.reddit.com/r/MSClassicWorld/comments/1xqqr1m/1000_kpq_box_results_thread/",
+      "evidence": "firsthand",
+      "checked_on": "2026-11-30",
+      "context": "Sample of 1,000 boxes published Nov 8, 2026, before the Nov 18 reward update. Current pool and odds are unknown.",
+      "items": [
+        {"id": 1002081, "name": "Brown Bamboo Hat"},
+        {"id": 1002082, "name": "Green Bamboo Hat"},
+        {"id": 1002083, "name": "Blue Bamboo Hat"},
+        {"id": 1032003, "name": "Yellow Square"},
+        {"id": 1032004, "name": "Gold Earrings"},
+        {"id": 1032005, "name": "Red Cross Earrings"},
+        {"id": 1032007, "name": "Emerald Earrings"},
+        {"id": 1032008, "name": "Star Earrings"},
+        {"id": 1032009, "name": "Sapphire Earrings"},
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2000001, "name": "Orange Potion"},
+        {"id": 2000002, "name": "White Potion"},
+        {"id": 2000003, "name": "Blue Potion"},
+        {"id": 2002004, "name": "Speed Potion"},
+        {"id": 2022000, "name": "Pure Water"},
+        {"id": 2022003, "name": "Unagi"},
+        {"id": 2040002, "name": "Hat Accuracy Scroll: Greater"},
+        {"id": 2040402, "name": "Topwear DEF Scroll: Greater"},
+        {"id": 2040502, "name": "Overall Armor DEF Scroll: Greater"},
+        {"id": 2040506, "name": "Overall Armor STR Scroll: Greater"},
+        {"id": 2040510, "name": "Overall Armor DEX Scroll: Greater"},
+        {"id": 2040514, "name": "Overall Armor INT Scroll: Greater"},
+        {"id": 2040518, "name": "Overall Armor LUK Scroll: Greater"},
+        {"id": 2040602, "name": "Bottomwear DEF Scroll: Greater"},
+        {"id": 2040706, "name": "Shoes Speed Scroll: Greater"},
+        {"id": 3000054, "name": "Lakelis Statue"},
+        {"id": 4003000, "name": "Screw"},
+        {"id": 4010000, "name": "Bronze Ore"},
+        {"id": 4010001, "name": "Iron Ore"},
+        {"id": 4010002, "name": "Mithril Ore"},
+        {"id": 4010003, "name": "Adamantium Ore"},
+        {"id": 4010004, "name": "Silver Ore"},
+        {"id": 4010005, "name": "Orihalcon Ore"},
+        {"id": 4010006, "name": "Gold Ore"},
+        {"id": 4020000, "name": "Garnet Ore"},
+        {"id": 4020001, "name": "Amethyst Ore"},
+        {"id": 4020002, "name": "Aquamarine Ore"},
+        {"id": 4020003, "name": "Emerald Ore"},
+        {"id": 4020004, "name": "Opal Ore"},
+        {"id": 4020005, "name": "Sapphire Ore"},
+        {"id": 4020006, "name": "Topaz Ore"},
+        {"id": 4020007, "name": "Diamond Ore"},
+        {"id": 4020008, "name": "Black Crystal Ore"}
+      ]
+    },
+    {
+      "box": {"id": 2430000, "name": "Companion's Magic Box"},
+      "items": [
+        {"id": 2100010, "name": "Black Sack: Mano"},
+        {"id": 2100011, "name": "Black Sack: Stumpy"}
+      ],
+      "source_name": "Nexon · November 24 maintenance",
+      "source_url": "https://www.nexon.com/maplestory/news/maintenance/49052",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Restored to the party quest reward box in v2.1.0 at a reduced chance."
+    },
+    {
+      "box": {"id": 2430001, "name": "Nyroth’s Mystery Deco Box"},
+      "source_name": "Classic World item description · Nyroth’s Mystery Deco Box",
+      "source_url": "https://ms-classic.com/changelog/v2-0-0-nov-17",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Random furniture from the November 2026 box. Nyroth sells the box in the Cave Fairy Sanctuary.",
+      "items": [
+        {"id": 3000072, "name": "Glowspore Tree"},
+        {"id": 3000073, "name": "Wild Glowshroom"},
+        {"id": 3000074, "name": "Wild Plate Mushrooms"},
+        {"id": 3000075, "name": "Short Wild Vine"},
+        {"id": 3000076, "name": "Long Wild Vine"},
+        {"id": 3000077, "name": "Leaf Garland"},
+        {"id": 3000078, "name": "Fairy Kitchen Rack"},
+        {"id": 3000079, "name": "Mossy Display Shelf"}
+      ]
+    },
+    {
+      "box": {"id": 4031067, "name": "Magic Box"},
+      "source_name": "Nexon · Grand Launch release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Bring the GM-event Magic Box to Mr. Pickall in Kerning City for one random item.",
+      "items": [
+        {"id": 4003000, "name": "Screw"},
+        {"id": 2100000, "name": "Black Sack"},
+        {"id": 4010006, "name": "Gold Ore"},
+        {"id": 4020007, "name": "Diamond Ore"},
+        {"id": 4020008, "name": "Black Crystal Ore"},
+        {"id": 4010000, "name": "Bronze Ore"},
+        {"id": 4010001, "name": "Iron Ore"},
+        {"id": 4010002, "name": "Mithril Ore"},
+        {"id": 4010003, "name": "Adamantium Ore"},
+        {"id": 4010004, "name": "Silver Ore"},
+        {"id": 4010005, "name": "Orihalcon Ore"},
+        {"id": 4020000, "name": "Garnet Ore"},
+        {"id": 4020001, "name": "Amethyst Ore"},
+        {"id": 4020002, "name": "Aquamarine Ore"},
+        {"id": 4020003, "name": "Emerald Ore"},
+        {"id": 4020004, "name": "Opal Ore"},
+        {"id": 4020005, "name": "Sapphire Ore"},
+        {"id": 4020006, "name": "Topaz Ore"},
+        {"id": 2022000, "name": "Pure Water"},
+        {"id": 2010006, "name": "Watermelon"},
+        {"id": 2020013, "name": "Red Bean Sundae"},
+        {"id": 2020012, "name": "Ice Cream Pop"},
+        {"id": 2040501, "name": "Overall Armor DEF Scroll: Intermediate"},
+        {"id": 2040502, "name": "Overall Armor DEF Scroll: Greater"},
+        {"id": 2040401, "name": "Topwear DEF Scroll: Intermediate"},
+        {"id": 2040402, "name": "Topwear DEF Scroll: Greater"},
+        {"id": 2040601, "name": "Bottomwear DEF Scroll: Intermediate"},
+        {"id": 2040602, "name": "Bottomwear DEF Scroll: Greater"},
+        {"id": 2040701, "name": "Shoes Jump Scroll: Intermediate"},
+        {"id": 2040702, "name": "Shoes Jump Scroll: Greater"},
+        {"id": 2040705, "name": "Shoes Speed Scroll: Intermediate"},
+        {"id": 2040706, "name": "Shoes Speed Scroll: Greater"},
+        {"id": 2040301, "name": "Earring STR Scroll: Intermediate"},
+        {"id": 2040302, "name": "Earring STR Scroll: Greater"},
+        {"id": 2040305, "name": "Earring DEX Scroll: Intermediate"},
+        {"id": 2040306, "name": "Earring DEX Scroll: Greater"},
+        {"id": 2040309, "name": "Earring INT Scroll: Intermediate"},
+        {"id": 2040310, "name": "Earring INT Scroll: Greater"},
+        {"id": 2040313, "name": "Earring LUK Scroll: Intermediate"},
+        {"id": 2040314, "name": "Earring LUK Scroll: Greater"},
+        {"id": 2040801, "name": "Gloves Attack Scroll: Intermediate"},
+        {"id": 2040802, "name": "Gloves Attack Scroll: Greater"},
+        {"id": 2040805, "name": "Gloves Magic Attack Scroll: Intermediate"},
+        {"id": 2040806, "name": "Gloves Magic Attack Scroll: Greater"},
+        {"id": 2040901, "name": "Shield DEF Scroll: Intermediate"},
+        {"id": 2040902, "name": "Shield DEF Scroll: Greater"},
+        {"id": 2041009, "name": "Cape STR Scroll: Intermediate"},
+        {"id": 2041010, "name": "Cape STR Scroll: Greater"},
+        {"id": 2041013, "name": "Cape DEX Scroll: Intermediate"},
+        {"id": 2041014, "name": "Cape DEX Scroll: Greater"},
+        {"id": 2041017, "name": "Cape INT Scroll: Intermediate"},
+        {"id": 2041018, "name": "Cape INT Scroll: Greater"},
+        {"id": 2041021, "name": "Cape LUK Scroll: Intermediate"},
+        {"id": 2041022, "name": "Cape LUK Scroll: Greater"}
+      ]
+    }
+  ],
+  "acquisitions": [
+    {
+      "id": "founder-crate",
+      "name": "Founder's Mystery Fashion Crate",
+      "method": "cash-crate",
+      "items": [
+        {"id": 1007046, "name": "Blue Cap"},
+        {"id": 1007061, "name": "Blue Bucket Hat"},
+        {"id": 1007077, "name": "Angel Halo"},
+        {"id": 1007091, "name": "Meshcap"},
+        {"id": 1007096, "name": "Patissier Hat"},
+        {"id": 1007116, "name": "Beret"},
+        {"id": 1007134, "name": "Reggae Hat"},
+        {"id": 1007136, "name": "Bunny Earmuffs"},
+        {"id": 1007139, "name": "Sailor Hat"},
+        {"id": 1007142, "name": "Bunny Ears"},
+        {"id": 1017022, "name": "Dollish Pink"},
+        {"id": 1027004, "name": "Black Sunglasses"},
+        {"id": 1037003, "name": "Slime Earrings"},
+        {"id": 1047025, "name": "Slime T-Shirt"},
+        {"id": 1047027, "name": "Beetle Long Sleeve"},
+        {"id": 1047035, "name": "Pink Allstar"},
+        {"id": 1047037, "name": "White Hooded Vest"},
+        {"id": 1047043, "name": "Orange Baseball Jacket"},
+        {"id": 1047072, "name": "Red Sailor Shirt"},
+        {"id": 1047076, "name": "Red Trainer Jacket"},
+        {"id": 1047082, "name": "Rainbow Knit"},
+        {"id": 1047090, "name": "Orange Hooded Shirt"},
+        {"id": 1047093, "name": "Tourist T"},
+        {"id": 1057020, "name": "Toga"},
+        {"id": 1057022, "name": "Patissier Uniform"},
+        {"id": 1057049, "name": "Cat Suit"},
+        {"id": 1057093, "name": "White Ribboned Sailor Dress"},
+        {"id": 1057097, "name": "Purple Dorothy Dress"},
+        {"id": 1067001, "name": "Lined Hip-Hop Pants"},
+        {"id": 1067009, "name": "Ripped Jeans"},
+        {"id": 1067015, "name": "Jean Shorts"},
+        {"id": 1067056, "name": "Red Sailor Skirt"},
+        {"id": 1067060, "name": "Red Trainer Pants"},
+        {"id": 1067076, "name": "Butterfly Skirt"},
+        {"id": 1077017, "name": "Gold Kitty Slippers"},
+        {"id": 1077029, "name": "Slime Slippers"},
+        {"id": 1077056, "name": "Black Enamel Shoes"},
+        {"id": 1077057, "name": "Yellow Rainbow Sneaks"},
+        {"id": 1087020, "name": "Blue Watch"},
+        {"id": 1107011, "name": "Baby Angel Wings"},
+        {"id": 1107015, "name": "Orange Mushroom Balloon"},
+        {"id": 1112215, "name": "Kitty Chat Ring"},
+        {"id": 1702004, "name": "Angel Wand"},
+        {"id": 1702010, "name": "Orange Toy Hammer"},
+        {"id": 1702012, "name": "Yellow Spatula"},
+        {"id": 1702022, "name": "Cherub's Bow"},
+        {"id": 1007003, "name": "Cat Hat"},
+        {"id": 1057091, "name": "Sailor Outfit"},
+        {"id": 1067027, "name": "White Jeans"},
+        {"id": 1112222, "name": "White Label Ring"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founder-s-access-cash-shop",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Oct 6 to Oct 28, 2026 UTC.",
+      "event_ends_on": "2026-10-28",
+      "target": {
+        "kind": "items",
+        "id": 5222001,
+        "name": "Founder's Mystery Fashion Crate"
+      }
+    },
+    {
+      "id": "founder-sale",
+      "name": "Founder's Mystery Fashion Crate",
+      "method": "cash-shop",
+      "items": [
+        {"id": 5222001, "name": "Founder's Mystery Fashion Crate"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founder-s-access-cash-shop",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Oct 6 to Oct 28, 2026 UTC.",
+      "event_ends_on": "2026-10-28"
+    },
+    {
+      "id": "grand-launch-crate",
+      "name": "Grand Launch Mystery Fashion Crate",
+      "method": "cash-crate",
+      "items": [
+        {"id": 1007002, "name": "Green Camping Hat"},
+        {"id": 1007004, "name": "Puffy Brown Hat"},
+        {"id": 1007056, "name": "Starred Hunting Hat"},
+        {"id": 1007073, "name": "White Beanie"},
+        {"id": 1007090, "name": "Beige Checkered Hat"},
+        {"id": 1007105, "name": "Detective Hat"},
+        {"id": 1007111, "name": "Race Ace Cap"},
+        {"id": 1007138, "name": "Stylish Pink Cotton Cap"},
+        {"id": 1007140, "name": "Cute Mouse Ears"},
+        {"id": 1007141, "name": "Kitty Camping Hat"},
+        {"id": 1017013, "name": "Gentleman's Mustache"},
+        {"id": 1027008, "name": "Orange Hard-Rimmed Glasses"},
+        {"id": 1027029, "name": "Frameless Glasses"},
+        {"id": 1037002, "name": "Silver Earrings"},
+        {"id": 1047000, "name": "Orange Hooded Vest"},
+        {"id": 1047005, "name": "Green Camping Shirt"},
+        {"id": 1047041, "name": "White Casual Suit"},
+        {"id": 1047042, "name": "Black Blazer"},
+        {"id": 1047060, "name": "Ragged Top"},
+        {"id": 1047061, "name": "Crusader T-Shirt"},
+        {"id": 1047069, "name": "Blue Frill Blouse"},
+        {"id": 1047091, "name": "Cherry Layered T"},
+        {"id": 1047092, "name": "Black Cardigan Set"},
+        {"id": 1047096, "name": "Superstar Hoodie"},
+        {"id": 1047097, "name": "Black \"Hit Me\" Shirt"},
+        {"id": 1057012, "name": "Green Overall"},
+        {"id": 1057019, "name": "Premium Trenchcoat"},
+        {"id": 1057048, "name": "Race Ace Suit"},
+        {"id": 1057069, "name": "Race Queen Uniform"},
+        {"id": 1057088, "name": "Brown Casual Look"},
+        {"id": 1057090, "name": "Buddy Overall Jeans (Blue)"},
+        {"id": 1057096, "name": "Buddy Overall Jeans (Red)"},
+        {"id": 1067003, "name": "Green Camping Shorts"},
+        {"id": 1067012, "name": "Faded Bell-Bottom Jeans"},
+        {"id": 1067030, "name": "Black Suit Pants"},
+        {"id": 1067041, "name": "Wild Pants"},
+        {"id": 1067047, "name": "Torn-Up Jeans"},
+        {"id": 1067049, "name": "Washed Jeans"},
+        {"id": 1067052, "name": "Blue Bell Dress"},
+        {"id": 1067092, "name": "Denim Wrinkled Skirt"},
+        {"id": 1077000, "name": "Black Dress Shoes"},
+        {"id": 1077004, "name": "Camping Boots"},
+        {"id": 1077040, "name": "Race Queen Boots"},
+        {"id": 1077054, "name": "Black Classic Sneakers"},
+        {"id": 1077055, "name": "Velcro High Tops"},
+        {"id": 1077100, "name": "Brown Dress Shoes"},
+        {"id": 1107007, "name": "Michael Wings"},
+        {"id": 1107014, "name": "Heart Balloon"},
+        {"id": 1702003, "name": "Plastic Slingshot"},
+        {"id": 1702014, "name": "Toy Rifle"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/46362/grand-launch-cash-shop-update",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Oct 21 to Nov 4, 2026 UTC.",
+      "event_ends_on": "2026-11-04",
+      "target": {
+        "kind": "items",
+        "id": 5222000,
+        "name": "Mystery Fashion Crate"
+      }
+    },
+    {
+      "id": "grand-launch-sale",
+      "name": "Grand Launch Mystery Fashion Crate",
+      "method": "cash-shop",
+      "items": [
+        {"id": 5222000, "name": "Mystery Fashion Crate"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/46362/grand-launch-cash-shop-update",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Oct 21 to Nov 4, 2026 UTC.",
+      "event_ends_on": "2026-11-04"
+    },
+    {
+      "id": "halloween-crate",
+      "name": "Halloween Mystery Fashion Crate",
+      "method": "cash-crate",
+      "items": [
+        {"id": 1007013, "name": "Blue Chinese Undead Hat"},
+        {"id": 1007033, "name": "Tiger Mask"},
+        {"id": 1007102, "name": "Scream Mask"},
+        {"id": 1007104, "name": "Hat of Death"},
+        {"id": 1007115, "name": "Witch Hat"},
+        {"id": 1007135, "name": "Mummy Hat"},
+        {"id": 1007287, "name": "Devilish Horns"},
+        {"id": 1007362, "name": "Pumpkin Headgear"},
+        {"id": 1007367, "name": "Demon Goblin"},
+        {"id": 1007368, "name": "Maple-Stein Head"},
+        {"id": 1007374, "name": "Skull Beanie"},
+        {"id": 1007465, "name": "Pumpkin Hat"},
+        {"id": 1007489, "name": "Iljimae Mask"},
+        {"id": 1007525, "name": "Devil Horns"},
+        {"id": 1007706, "name": "Dark Devil Hat"},
+        {"id": 1017000, "name": "Battle Scar"},
+        {"id": 1017021, "name": "Mummy Mask"},
+        {"id": 1017074, "name": "Maple-Stein Face"},
+        {"id": 1027019, "name": "Skull Patch"},
+        {"id": 1047023, "name": "Prisoner Top"},
+        {"id": 1047058, "name": "Skull T-Shirt"},
+        {"id": 1057003, "name": "Blue Chinese Undead Costume"},
+        {"id": 1057024, "name": "Grey Skull Overall"},
+        {"id": 1057025, "name": "Red Skull Overall"},
+        {"id": 1057036, "name": "Dark Suit"},
+        {"id": 1057037, "name": "Ghost Costume"},
+        {"id": 1057040, "name": "Black Coat of Death"},
+        {"id": 1057052, "name": "Dark Enamel Suit"},
+        {"id": 1057053, "name": "Witch Clothes"},
+        {"id": 1057058, "name": "Ghost Suit"},
+        {"id": 1057100, "name": "Mummy Suit"},
+        {"id": 1057346, "name": "Pumpkin Suit"},
+        {"id": 1057354, "name": "Stealth Suit"},
+        {"id": 1067020, "name": "Prisoner Pants"},
+        {"id": 1067166, "name": "Bone Buckled Slacks"},
+        {"id": 1077014, "name": "Black Leather Boots"},
+        {"id": 1077034, "name": "Black Shoes of Death"},
+        {"id": 1077099, "name": "Ragged Gomushin"},
+        {"id": 1087005, "name": "Brown Bandage"},
+        {"id": 1087006, "name": "Black Bandage"},
+        {"id": 1087018, "name": "White Bandage"},
+        {"id": 1087036, "name": "Skull Gloves"},
+        {"id": 1107006, "name": "Gargoyle Wings"},
+        {"id": 1107012, "name": "Devil Wings"},
+        {"id": 1107052, "name": "Coffin of Gloom"},
+        {"id": 1107065, "name": "Count Dracula Cape"},
+        {"id": 1702036, "name": "Witch's Broomstick"},
+        {"id": 1702096, "name": "Glowing Pumpkin Basket"},
+        {"id": 1702325, "name": "Evil Skull"},
+        {"id": 1702326, "name": "Cat Soul"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/46602",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Oct 28 to Nov 4, 2026 UTC.",
+      "event_ends_on": "2026-11-04",
+      "target": {
+        "kind": "items",
+        "id": 5222002,
+        "name": "Halloween Mystery Fashion Crate"
+      }
+    },
+    {
+      "id": "halloween-sale",
+      "name": "Halloween Mystery Fashion Crate",
+      "method": "cash-shop",
+      "items": [
+        {"id": 5222002, "name": "Halloween Mystery Fashion Crate"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/46602",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Oct 28 to Nov 4, 2026 UTC.",
+      "event_ends_on": "2026-11-04"
+    },
+    {
+      "id": "teddy-bear-crate",
+      "name": "Teddy Bear Mystery Fashion Crate",
+      "method": "cash-crate",
+      "items": [
+        {"id": 1007043, "name": "Starry Sky Blue Beanie"},
+        {"id": 1007053, "name": "Bunny Hat"},
+        {"id": 1007058, "name": "Blue Pajama Hat"},
+        {"id": 1007072, "name": "Olive Beanie"},
+        {"id": 1007074, "name": "Woodsman Hat"},
+        {"id": 1007103, "name": "Old School Uniform Hat"},
+        {"id": 1007132, "name": "Grey Visor Beanie"},
+        {"id": 1007133, "name": "Teddy Bear Headgear"},
+        {"id": 1007137, "name": "Superstar Headphones"},
+        {"id": 1007274, "name": "Pink Knitted Gumball"},
+        {"id": 1017015, "name": "Bandage Strip"},
+        {"id": 1017088, "name": "Ice Cold Red"},
+        {"id": 1027022, "name": "Medical Eye Patch"},
+        {"id": 1027028, "name": "Green Sports Goggles"},
+        {"id": 1047015, "name": "Pink Snowboard Top"},
+        {"id": 1047021, "name": "Blue Polka-Dot Pajama Top"},
+        {"id": 1047044, "name": "Old School Blazer"},
+        {"id": 1047075, "name": "Old School Uniform Top"},
+        {"id": 1047089, "name": "Pink Down Parka"},
+        {"id": 1047094, "name": "Pelvis Hoodie"},
+        {"id": 1047095, "name": "Red Hooded Coat"},
+        {"id": 1047135, "name": "Bomber Jacket"},
+        {"id": 1057057, "name": "Bunny Costume"},
+        {"id": 1057089, "name": "Blue Kitty Hood"},
+        {"id": 1057094, "name": "Black Fur Wrap Coat"},
+        {"id": 1057095, "name": "Kitty Hoodie"},
+        {"id": 1057099, "name": "Teddy Bear Costume"},
+        {"id": 1057128, "name": "Blue Snow Flower Wear"},
+        {"id": 1067013, "name": "Pink Snowboard Pants"},
+        {"id": 1067018, "name": "Blue Polka-Dot Pajama Pants"},
+        {"id": 1067045, "name": "Old School Uniform Pants"},
+        {"id": 1067065, "name": "Old School Uniform Skirt"},
+        {"id": 1067078, "name": "Amorian Pink Skirt"},
+        {"id": 1067079, "name": "Bunny-Padded Snowboard Pants"},
+        {"id": 1067174, "name": "Patched Denim Jeans"},
+        {"id": 1077018, "name": "Blue Marble Slippers"},
+        {"id": 1077020, "name": "Bunny Slippers"},
+        {"id": 1077023, "name": "Pink Galoshes"},
+        {"id": 1077030, "name": "Big Rabbit Feet"},
+        {"id": 1077053, "name": "Teddy Bear Shoes"},
+        {"id": 1077058, "name": "Mix-n-Match Sneakers"},
+        {"id": 1077087, "name": "White High Top"},
+        {"id": 1087019, "name": "Teddy Bear Gloves"},
+        {"id": 1107013, "name": "Cuddle Bear"},
+        {"id": 1107016, "name": "My Buddy Rex"},
+        {"id": 1112217, "name": "Teddy Bear Chat Ring"},
+        {"id": 1702013, "name": "Teddy Bear"},
+        {"id": 1702017, "name": "Pink Rabbit Puppet"},
+        {"id": 1702019, "name": "Pillow"},
+        {"id": 1702026, "name": "White Rabbit's Foot"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/47031",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Nov 4 to Nov 18, 2026 UTC.",
+      "event_ends_on": "2026-11-18",
+      "target": {
+        "kind": "items",
+        "id": 5222000,
+        "name": "Mystery Fashion Crate"
+      }
+    },
+    {
+      "id": "teddy-bear-sale",
+      "name": "Teddy Bear Mystery Fashion Crate",
+      "method": "cash-shop",
+      "items": [
+        {"id": 5222000, "name": "Mystery Fashion Crate"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/47031",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Nov 4 to Nov 18, 2026 UTC.",
+      "event_ends_on": "2026-11-18"
+    },
+    {
+      "id": "tania-crate",
+      "name": "Tania Mystery Fashion Crate",
+      "method": "cash-crate",
+      "items": [
+        {"id": 1007196, "name": "Leopard Print Hat"},
+        {"id": 1007219, "name": "Angelic Ribbon"},
+        {"id": 1007304, "name": "Winged Cap"},
+        {"id": 1007341, "name": "White Tiger Hat"},
+        {"id": 1007366, "name": "Moon Bunny Headgear"},
+        {"id": 1007376, "name": "Tweed Headband"},
+        {"id": 1007522, "name": "Red Loose-Fit Beanie"},
+        {"id": 1017019, "name": "5 O'Clock Shadow"},
+        {"id": 1027016, "name": "Blue Aviator Shades"},
+        {"id": 1027025, "name": "White Toy Shades"},
+        {"id": 1037007, "name": "Beaded Cross Earrings"},
+        {"id": 1047104, "name": "Prep School Uniform"},
+        {"id": 1047107, "name": "Muscle Man T"},
+        {"id": 1047108, "name": "Tania Tailored Jacket"},
+        {"id": 1047122, "name": "Tania Bolero"},
+        {"id": 1047148, "name": "Orange Hooded Zip-Up"},
+        {"id": 1047164, "name": "Skull Shirt"},
+        {"id": 1047218, "name": "Sky Rider Jacket"},
+        {"id": 1047221, "name": "Monotone Jacket"},
+        {"id": 1047244, "name": "Pink Sweater"},
+        {"id": 1057168, "name": "Prep Uniform"},
+        {"id": 1057182, "name": "Leopard Print Coat"},
+        {"id": 1057203, "name": "Strawberry Milk Dress"},
+        {"id": 1057298, "name": "Red Hip Hop"},
+        {"id": 1057317, "name": "Moon Bunny Costume"},
+        {"id": 1057400, "name": "Rising Star Baggy Digs"},
+        {"id": 1057437, "name": "Man's Shirts"},
+        {"id": 1067029, "name": "Denim Cargos"},
+        {"id": 1067044, "name": "Pre-School Pants"},
+        {"id": 1067083, "name": "Prep School Uniform Pants"},
+        {"id": 1067085, "name": "Tania Tartan Pants"},
+        {"id": 1067096, "name": "Pink Layered Skirt"},
+        {"id": 1067101, "name": "Tania Tartan Skirt"},
+        {"id": 1067142, "name": "Light Blue Ripped Jeans"},
+        {"id": 1067146, "name": "Jewel Chain Jeans"},
+        {"id": 1077084, "name": "Leopard Print Shoes"},
+        {"id": 1077120, "name": "Penguin Slippers"},
+        {"id": 1077124, "name": "Moon Bunny Paws"},
+        {"id": 1077125, "name": "Booster Shoes"},
+        {"id": 1077139, "name": "Tania En Fuego"},
+        {"id": 1077179, "name": "Strawberry Shoes"},
+        {"id": 1087040, "name": "Moon Bunny Gloves"},
+        {"id": 1087045, "name": "Tania Gloves"},
+        {"id": 1107026, "name": "Moon and Sun Cape"},
+        {"id": 1107038, "name": "Blue Book Bag"},
+        {"id": 1107041, "name": "Dragonfly Wings"},
+        {"id": 1107063, "name": "Tania Cloak"},
+        {"id": 1702146, "name": "Tania Sword"},
+        {"id": 1702239, "name": "Yo Yo"},
+        {"id": 1007207, "name": "Strawberry Milk Frill Bonnet"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/47857",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Nov 18 to Dec 2, 2026 UTC.",
+      "event_ends_on": "2026-12-02",
+      "target": {
+        "kind": "items",
+        "id": 5222000,
+        "name": "Mystery Fashion Crate"
+      }
+    },
+    {
+      "id": "tania-sale",
+      "name": "Tania Mystery Fashion Crate",
+      "method": "cash-shop",
+      "items": [
+        {"id": 5222000, "name": "Mystery Fashion Crate"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/47857",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Nov 18 to Dec 2, 2026 UTC.",
+      "event_ends_on": "2026-12-02"
+    },
+    {
+      "id": "black-friday-crate",
+      "name": "Black Friday Mystery Fashion Crate",
+      "method": "cash-crate",
+      "items": [
+        {"id": 1007157, "name": "Dark Musician Headphones"},
+        {"id": 1007190, "name": "Chained Princess Ribbon"},
+        {"id": 1007208, "name": "Elizabeth Hat"},
+        {"id": 1007212, "name": "Red Hood Bandana"},
+        {"id": 1007223, "name": "Fluffy Cat Hood"},
+        {"id": 1007324, "name": "Slime Hair Pin"},
+        {"id": 1007325, "name": "Mushroom Hair Pin"},
+        {"id": 1007431, "name": "Pierced Apple"},
+        {"id": 1007514, "name": "Maid Headband"},
+        {"id": 1007641, "name": "Lucia Hat"},
+        {"id": 1017054, "name": "Blush"},
+        {"id": 1027002, "name": "Yellow Shades"},
+        {"id": 1027050, "name": "Butterfly Ball Mask"},
+        {"id": 1027081, "name": "Chained Princess Face Accessory"},
+        {"id": 1027095, "name": "Aviator Shades"},
+        {"id": 1047165, "name": "Black Skull Hooded Vest"},
+        {"id": 1047213, "name": "80's Knit Pullover"},
+        {"id": 1047272, "name": "Rabbit Top"},
+        {"id": 1057101, "name": "Pink Pop Suit"},
+        {"id": 1057105, "name": "Dark Musician Coat"},
+        {"id": 1057124, "name": "Chained Princess Coat"},
+        {"id": 1057209, "name": "Maid Dress"},
+        {"id": 1057218, "name": "Elizabeth Dress"},
+        {"id": 1057229, "name": "Little Red Riding Dress"},
+        {"id": 1057253, "name": "Fluffy Cat Outfit"},
+        {"id": 1057291, "name": "Hip Hop Sweats"},
+        {"id": 1057431, "name": "Lucia Outfit"},
+        {"id": 1067137, "name": "Low-Rise Ripped Jeans"},
+        {"id": 1067195, "name": "Funky Xylophone Leggings"},
+        {"id": 1067197, "name": "Rabbit Bottom"},
+        {"id": 1077082, "name": "Maid Shoes"},
+        {"id": 1077090, "name": "Red Ribbon Shoes"},
+        {"id": 1077092, "name": "Lucia Shoes"},
+        {"id": 1077152, "name": "Dark Musician Shoes"},
+        {"id": 1077153, "name": "Chained Princess Shoes"},
+        {"id": 1077223, "name": "Cat Lolita Shoes"},
+        {"id": 1087028, "name": "Elizabeth Gloves"},
+        {"id": 1087038, "name": "Love Gloves"},
+        {"id": 1087069, "name": "Cat Lolita Gloves"},
+        {"id": 1107022, "name": "Lucia Cape"},
+        {"id": 1107023, "name": "Cat Lolita Cape"},
+        {"id": 1107024, "name": "Dark Musician Scarf"},
+        {"id": 1107025, "name": "Chained Princess Chain"},
+        {"id": 1112144, "name": "Frog Label Ring"},
+        {"id": 1112259, "name": "Frog Word Bubble Ring"},
+        {"id": 1702024, "name": "Blazing Sword"},
+        {"id": 1702052, "name": "Elizabeth Fan"},
+        {"id": 1702130, "name": "Slime Stick"},
+        {"id": 1702225, "name": "Strawberry Basket"},
+        {"id": 1702242, "name": "Alien Mug"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/48409/classic-world-cash-shop-update-black-friday-and-nov-25",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Nov 25 to Dec 2, 2026 UTC.",
+      "event_ends_on": "2026-12-02",
+      "target": {
+        "kind": "items",
+        "id": 5222003,
+        "name": "Black Friday Mystery Fashion Crate"
+      }
+    },
+    {
+      "id": "black-friday-sale",
+      "name": "Black Friday Mystery Fashion Crate",
+      "method": "cash-shop",
+      "items": [
+        {"id": 5222003, "name": "Black Friday Mystery Fashion Crate"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/48409/classic-world-cash-shop-update-black-friday-and-nov-25",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Nov 25 to Dec 2, 2026 UTC.",
+      "event_ends_on": "2026-12-02"
+    },
+    {
+      "id": "aurora-crate",
+      "name": "Aurora Mystery Fashion Crate",
+      "method": "cash-crate",
+      "items": [
+        {"id": 1007143, "name": "Heart Sunglasses"},
+        {"id": 1007144, "name": "White Choco Bunny"},
+        {"id": 1007145, "name": "Black Cat Beanie"},
+        {"id": 1007146, "name": "Sky Blue Cat Beanie"},
+        {"id": 1007147, "name": "Orange Cat Beanie"},
+        {"id": 1017023, "name": "Heartbreaker Lips"},
+        {"id": 1017024, "name": "Choco Candy Cookie"},
+        {"id": 1027037, "name": "Blank Eye Patch"},
+        {"id": 1047098, "name": "Loose Fit Sweater"},
+        {"id": 1047099, "name": "Pink Bunny Sweater"},
+        {"id": 1047100, "name": "Red Check Rider"},
+        {"id": 1057092, "name": "Splash Choco Boy"},
+        {"id": 1057098, "name": "Splash Choco Girl"},
+        {"id": 1067080, "name": "Stocking Shorts"},
+        {"id": 1067081, "name": "Hearts Tights"},
+        {"id": 1067082, "name": "Violet Dot Jeans"},
+        {"id": 1077059, "name": "Pink Elephant Slippers"},
+        {"id": 1077060, "name": "Cacao Bear Shoes"},
+        {"id": 1087021, "name": "Chocolate Ribbon"},
+        {"id": 1112113, "name": "Chocolate Label Ring"},
+        {"id": 1112223, "name": "Ink-and-Wash Painting Name Tag Ring"},
+        {"id": 1112227, "name": "Ink-and-Wash Thought Bubble Ring"},
+        {"id": 1112231, "name": "Chocolate Chat Ring"},
+        {"id": 1702046, "name": "Starlight Heart Scepter"},
+        {"id": 1702047, "name": "Detective Glass"},
+        {"id": 1702048, "name": "Soft Chocolate Fondue Scepter"}
+      ],
+      "source_name": "Nexon · Classic World Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founder-s-access-cash-shop",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Season 1 Aurora Stamp Shop. The crate costs 20 Aurora Stamps.",
+      "event_ends_on": "2027-01-13",
+      "target": {
+        "kind": "items",
+        "id": 5222100,
+        "name": "Aurora Mystery Fashion Crate"
+      }
+    },
+    {
+      "id": "aurora-stamps",
+      "name": "Trade unused fashion items",
+      "method": "exchange",
+      "items": [
+        {"id": 2430044, "name": "Aurora Stamp"}
+      ],
+      "source_name": "Nexon · Founder’s Access Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founder-s-access-cash-shop",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Exchange an unopened Signature Style set or unused Mystery Fashion Crate item for Aurora Stamps.",
+      "event_ends_on": "2027-01-13"
+    },
+    {
+      "id": "aurora-crate-exchange",
+      "name": "Aurora Stamp Shop",
+      "method": "exchange",
+      "items": [
+        {"id": 5222100, "name": "Aurora Mystery Fashion Crate"}
+      ],
+      "source_name": "Nexon · Founder’s Access Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founder-s-access-cash-shop",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Trade 20 Aurora Stamps for one crate.",
+      "event_ends_on": "2027-01-13"
+    },
+    {
+      "id": "tory-hat",
+      "name": "Tory · Primrose Seed exchange",
+      "method": "exchange",
+      "items": [
+        {"id": 1003001, "name": "Moon Bunny Hat"}
+      ],
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "10 Primrose Seeds through the Moon Bunny Rice Cake Party Quest.",
+      "event_ends_on": "2026-12-09",
+      "target": {
+        "kind": "quests",
+        "id": 500015,
+        "name": "[Event] Moon Bunny's Rice Cake"
+      }
+    },
+    {
+      "id": "tory-statue",
+      "name": "Tory · Primrose Seed exchange",
+      "method": "exchange",
+      "items": [
+        {"id": 3000053, "name": "Moon Bunny Statue"}
+      ],
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "30 Primrose Seeds through the Moon Bunny Rice Cake Party Quest.",
+      "event_ends_on": "2026-12-09",
+      "target": {
+        "kind": "quests",
+        "id": 500015,
+        "name": "[Event] Moon Bunny's Rice Cake"
+      }
+    },
+    {
+      "id": "tory-rice-cake",
+      "name": "Tory · Primrose Seed exchange",
+      "method": "exchange",
+      "items": [
+        {"id": 2020024, "name": "Moon Bunny's Rice Cake"}
+      ],
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "1 Primrose Seed for five cakes through the Moon Bunny Rice Cake Party Quest.",
+      "event_ends_on": "2026-12-09",
+      "target": {
+        "kind": "quests",
+        "id": 500015,
+        "name": "[Event] Moon Bunny's Rice Cake"
+      }
+    },
+    {
+      "id": "tory-flower-cakes",
+      "name": "Tory · Primrose Seed exchange",
+      "method": "exchange",
+      "items": [
+        {"id": 2020025, "name": "Moon Bunny's Flower Rice Cake"}
+      ],
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "2 Primrose Seeds for three cakes through the Moon Bunny Rice Cake Party Quest.",
+      "event_ends_on": "2026-12-09",
+      "target": {
+        "kind": "quests",
+        "id": 500015,
+        "name": "[Event] Moon Bunny's Rice Cake"
+      }
+    },
+    {
+      "id": "tory-fullmoon-cakes",
+      "name": "Tory · Primrose Seed exchange",
+      "method": "exchange",
+      "items": [
+        {"id": 2020026, "name": "Moon Bunny's Fullmoon Rice Cake"}
+      ],
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "2 Primrose Seeds for three cakes through the Moon Bunny Rice Cake Party Quest.",
+      "event_ends_on": "2026-12-09",
+      "target": {
+        "kind": "quests",
+        "id": 500015,
+        "name": "[Event] Moon Bunny's Rice Cake"
+      }
+    },
+    {
+      "id": "moon-bunny-clear",
+      "name": "Moon Bunny Rice Cake Party Quest",
+      "method": "activity",
+      "items": [
+        {"id": 4000159, "name": "Primrose Seed"}
+      ],
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Awarded on completing the party quest. Trade seeds to Tory in Henesys Park.",
+      "event_ends_on": "2026-12-09",
+      "target": {
+        "kind": "quests",
+        "id": 500015,
+        "name": "[Event] Moon Bunny's Rice Cake"
+      }
+    },
+    {
+      "id": "moon-bunny-makes-rice-cakes",
+      "name": "Moon Bunny on Primrose Hill",
+      "method": "quest",
+      "items": [
+        {"id": 4001023, "name": "Moon Bunny's Rice Cake"}
+      ],
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Collect the cakes Moon Bunny makes while the party protects it.",
+      "event_ends_on": "2026-12-09",
+      "target": {
+        "kind": "quests",
+        "id": 500015,
+        "name": "[Event] Moon Bunny's Rice Cake"
+      }
+    },
+    {
+      "id": "thanksgiving-ingredients",
+      "name": "Thanksgiving Pumpkin Pie",
+      "method": "event",
+      "items": [
+        {"id": 4031147, "name": "Pumpkin Piece"},
+        {"id": 4031148, "name": "Pie Flour"},
+        {"id": 4031149, "name": "Milk Jug"}
+      ],
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "After accepting the event quest from Grandma Benson, hunt monsters level 10 or higher.",
+      "event_ends_on": "2026-12-08",
+      "target": {
+        "kind": "quests",
+        "id": 500013,
+        "name": "[Event] Thanksgiving Pumpkin Pie"
+      }
+    },
+    {
+      "id": "thanksgiving-exchange",
+      "name": "Grandma Benson · Thanksgiving exchange",
+      "method": "exchange",
+      "items": [
+        {"id": 2020027, "name": "Pumpkin Pie"},
+        {"id": 3000086, "name": "Roast Turkey Platter"},
+        {"id": 3000088, "name": "Harvest Feast Table"},
+        {"id": 3000089, "name": "Harvest Hay Bale"},
+        {"id": 3000090, "name": "Pumpkin Harvest Wagon"}
+      ],
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Exchange the Thanksgiving ingredients for rewards. Some rewards require extra materials.",
+      "event_ends_on": "2026-12-08",
+      "target": {
+        "kind": "quests",
+        "id": 500013,
+        "name": "[Event] Thanksgiving Pumpkin Pie"
+      }
+    },
+    {
+      "id": "thanksgiving-egg",
+      "name": "Escaped Thanksgiving Turkey",
+      "method": "event",
+      "items": [
+        {"id": 2100009, "name": "Turkey Egg"}
+      ],
+      "source_name": "Nexon · November 24 maintenance",
+      "source_url": "https://www.nexon.com/maplestory/news/maintenance/49052",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Level 10 or higher monsters dropped eggs through Nov 24. Town spawns replaced those drops in v2.1.0.",
+      "event_ends_on": "2026-11-24",
+      "target": {
+        "kind": "quests",
+        "id": 500014,
+        "name": "[Event] Escaped Thanksgiving Turkey"
+      }
+    },
+    {
+      "id": "halloween-candy",
+      "name": "Malady’s Halloween Candies",
+      "method": "event",
+      "items": [
+        {"id": 4031129, "name": "Halloween Candies"}
+      ],
+      "source_name": "Nexon · Grand Launch release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "After accepting the event quest, hunt monsters level 10 or higher.",
+      "event_ends_on": "2026-11-18",
+      "target": {
+        "kind": "quests",
+        "id": 500010,
+        "name": "[Event] Halloween Candies"
+      }
+    },
+    {
+      "id": "halloween-pumpkin-basket",
+      "name": "Malady’s hidden Trick or Treat mission",
+      "method": "quest",
+      "items": [
+        {"id": 1302019, "name": "Pumpkin Basket"}
+      ],
+      "source_name": "Nexon · Grand Launch release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Complete the Halloween Candies quest, then deliver treats to three children.",
+      "event_ends_on": "2026-11-18"
+    },
+    {
+      "id": "new-journey-maple-leaf",
+      "name": "The New Journey Begins",
+      "method": "event",
+      "items": [
+        {"id": 4031151, "name": "Maple Leaf"}
+      ],
+      "source_name": "Nexon · Forgotten Hollow patch notes",
+      "source_url": "https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes",
+      "checked_on": "2026-11-30",
+      "evidence": "official",
+      "context": "Maple Leaves are collected from monsters level 10 or higher for the daily New Journey quest.",
+      "event_ends_on": "2026-12-16",
+      "target": {
+        "kind": "quests",
+        "id": 500016,
+        "name": "[Event] The New Journey Begins"
+      }
+    },
+    {
+      "id": "harry-shop-1600",
+      "name": "Harry · Perion Weapon Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · published NPC inventory",
+      "source_url": "https://mapleclassic.wiki/wiki/Harry",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "1,600 mesos in the archived Classic World inventory.",
+      "items": [
+        {"id": 1060004, "name": "Brown Lolico Pants"},
+        {"id": 1060005, "name": "Blue Lolico Pants"},
+        {"id": 1061003, "name": "Rookie Pants"},
+        {"id": 1061004, "name": "Sophia Pants"}
+      ]
+    },
+    {
+      "id": "harry-shop-2000",
+      "name": "Harry · Perion Weapon Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · published NPC inventory",
+      "source_url": "https://mapleclassic.wiki/wiki/Harry",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "2,000 mesos in the archived Classic World inventory.",
+      "items": [
+        {"id": 1040004, "name": "Brown Lolico Armor"},
+        {"id": 1040005, "name": "Blue Lolico Armor"},
+        {"id": 1041005, "name": "Orange Lolica Armor"},
+        {"id": 1041006, "name": "Blueberry Lolica Armor"}
+      ]
+    },
+    {
+      "id": "harry-shop-2400",
+      "name": "Harry · Perion Weapon Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · published NPC inventory",
+      "source_url": "https://mapleclassic.wiki/wiki/Harry",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "2,400 mesos in the archived Classic World inventory.",
+      "items": [
+        {"id": 1060012, "name": "Brown Corporal Pants"},
+        {"id": 1060013, "name": "Steel Corporal Pants"}
+      ]
+    },
+    {
+      "id": "harry-shop-3000",
+      "name": "Harry · Perion Weapon Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · published NPC inventory",
+      "source_url": "https://mapleclassic.wiki/wiki/Harry",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "3,000 mesos in the archived Classic World inventory.",
+      "items": [
+        {"id": 1040015, "name": "Brown Corporal"},
+        {"id": 1040016, "name": "Steel Corporal"}
+      ]
+    },
+    {
+      "id": "harry-shop-4800",
+      "name": "Harry · Perion Weapon Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · published NPC inventory",
+      "source_url": "https://mapleclassic.wiki/wiki/Harry",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "4,800 mesos in the archived Classic World inventory.",
+      "items": [
+        {"id": 1060016, "name": "Steel Sergeant Kilt"},
+        {"id": 1060017, "name": "Red Sergeant Kilt"},
+        {"id": 1061021, "name": "Red Ramel Skirt"},
+        {"id": 1061022, "name": "Green Ramel Skirt"},
+        {"id": 1061023, "name": "Brown Ramel Skirt"}
+      ]
+    },
+    {
+      "id": "harry-shop-5400",
+      "name": "Harry · Perion Weapon Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · published NPC inventory",
+      "source_url": "https://mapleclassic.wiki/wiki/Harry",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "5,400 mesos in the archived Classic World inventory.",
+      "items": [
+        {"id": 1051000, "name": "Steel Fitted Mail"}
+      ]
+    },
+    {
+      "id": "harry-shop-6000",
+      "name": "Harry · Perion Weapon Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · published NPC inventory",
+      "source_url": "https://mapleclassic.wiki/wiki/Harry",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "6,000 mesos in the archived Classic World inventory.",
+      "items": [
+        {"id": 1040021, "name": "Blue Sergeant"},
+        {"id": 1040022, "name": "Red Sergeant"},
+        {"id": 1041025, "name": "Red Lamelle"},
+        {"id": 1041026, "name": "Green Lamelle"},
+        {"id": 1041027, "name": "Brown Lamelle"},
+        {"id": 1060023, "name": "Silver Master Sergeant Kilt"},
+        {"id": 1060024, "name": "Orihalcon Master Sergeant Kilt"},
+        {"id": 1060025, "name": "Dark Master Sergeant Kilt"},
+        {"id": 1061035, "name": "Blue Shark Skirt"},
+        {"id": 1061036, "name": "Sky Shark Skirt"},
+        {"id": 1061037, "name": "Red Shark Skirt"}
+      ]
+    },
+    {
+      "id": "harry-shop-7500",
+      "name": "Harry · Perion Weapon Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · published NPC inventory",
+      "source_url": "https://mapleclassic.wiki/wiki/Harry",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "7,500 mesos in the archived Classic World inventory.",
+      "items": [
+        {"id": 1040030, "name": "Silver Master Sergeant"},
+        {"id": 1040031, "name": "Orihalcon Master Sergeant"},
+        {"id": 1040032, "name": "Dark Master Sergeant"},
+        {"id": 1041037, "name": "Blue Shark"},
+        {"id": 1041038, "name": "Sky Shark"},
+        {"id": 1041039, "name": "Red Shark"}
+      ]
+    },
+    {
+      "id": "harry-shop-10800",
+      "name": "Harry · Perion Weapon Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · published NPC inventory",
+      "source_url": "https://mapleclassic.wiki/wiki/Harry",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "10,800 mesos in the archived Classic World inventory.",
+      "items": [
+        {"id": 1050003, "name": "Blue Kendo Robe"},
+        {"id": 1050004, "name": "Red Kendo Robe"},
+        {"id": 1050005, "name": "White Kendo Robe"}
+      ]
+    },
+    {
+      "id": "founder-packages",
+      "name": "Nexon Founder’s Packages",
+      "method": "event",
+      "source_name": "Nexon · Founder’s Packages FAQ",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Purchased before October 15 UTC. Claimed from the Classic World mailbox through November 30, with 30 days to open a claimed package.",
+      "event_ends_on": "2026-11-30",
+      "items": [
+        {"id": 2430017, "name": "Snail Package"},
+        {"id": 2430018, "name": "Orange Mushroom Package"},
+        {"id": 2430019, "name": "Zakum Package"},
+        {"id": 2430020, "name": "Snail to Orange Mushroom Upgrade Package"},
+        {"id": 2430021, "name": "Orange Mushroom to Zakum Upgrade Package"},
+        {"id": 2430022, "name": "Snail to Zakum Upgrade Package"}
+      ]
+    },
+    {
+      "id": "package-2430017",
+      "name": "Snail Package",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1007126, "name": "Mark of the Founder (Tan)"},
+        {"id": 5010006, "name": "Glimmer of the Founder"},
+        {"id": 2210007, "name": "Jr. Balrog Invasion"},
+        {"id": 2430023, "name": "Well-Loved Avatar Set"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430017,
+        "name": "Snail Package"
+      }
+    },
+    {
+      "id": "package-2430018",
+      "name": "Orange Mushroom Package",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1007126, "name": "Mark of the Founder (Tan)"},
+        {"id": 1007127, "name": "Mark of the Founder (Brown)"},
+        {"id": 5010006, "name": "Glimmer of the Founder"},
+        {"id": 5010007, "name": "Glow of the Founder"},
+        {"id": 2210007, "name": "Jr. Balrog Invasion"},
+        {"id": 2430023, "name": "Well-Loved Avatar Set"},
+        {"id": 2430024, "name": "Founder's Thief Avatar Set"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430018,
+        "name": "Orange Mushroom Package"
+      }
+    },
+    {
+      "id": "package-2430019",
+      "name": "Zakum Package",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1007126, "name": "Mark of the Founder (Tan)"},
+        {"id": 1007127, "name": "Mark of the Founder (Brown)"},
+        {"id": 1007128, "name": "Mark of the Founder (Black)"},
+        {"id": 5010006, "name": "Glimmer of the Founder"},
+        {"id": 5010007, "name": "Glow of the Founder"},
+        {"id": 5010008, "name": "Radiance of the Founder"},
+        {"id": 2210007, "name": "Jr. Balrog Invasion"},
+        {"id": 2430023, "name": "Well-Loved Avatar Set"},
+        {"id": 2430024, "name": "Founder's Thief Avatar Set"},
+        {"id": 2430025, "name": "Manji Avatar Set"},
+        {"id": 2430026, "name": "Founder's Label Ring Exchange Coupon"},
+        {"id": 2430027, "name": "Founder's Chat Ring Exchange Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430019,
+        "name": "Zakum Package"
+      }
+    },
+    {
+      "id": "package-2430020",
+      "name": "Snail to Orange Mushroom Upgrade Package",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1007127, "name": "Mark of the Founder (Brown)"},
+        {"id": 5010007, "name": "Glow of the Founder"},
+        {"id": 2430024, "name": "Founder's Thief Avatar Set"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430020,
+        "name": "Snail to Orange Mushroom Upgrade Package"
+      }
+    },
+    {
+      "id": "package-2430021",
+      "name": "Orange Mushroom to Zakum Upgrade Package",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1007128, "name": "Mark of the Founder (Black)"},
+        {"id": 5010008, "name": "Radiance of the Founder"},
+        {"id": 2430025, "name": "Manji Avatar Set"},
+        {"id": 2430026, "name": "Founder's Label Ring Exchange Coupon"},
+        {"id": 2430027, "name": "Founder's Chat Ring Exchange Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430021,
+        "name": "Orange Mushroom to Zakum Upgrade Package"
+      }
+    },
+    {
+      "id": "package-2430022",
+      "name": "Snail to Zakum Upgrade Package",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1007127, "name": "Mark of the Founder (Brown)"},
+        {"id": 1007128, "name": "Mark of the Founder (Black)"},
+        {"id": 5010007, "name": "Glow of the Founder"},
+        {"id": 5010008, "name": "Radiance of the Founder"},
+        {"id": 2430024, "name": "Founder's Thief Avatar Set"},
+        {"id": 2430025, "name": "Manji Avatar Set"},
+        {"id": 2430026, "name": "Founder's Label Ring Exchange Coupon"},
+        {"id": 2430027, "name": "Founder's Chat Ring Exchange Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430022,
+        "name": "Snail to Zakum Upgrade Package"
+      }
+    },
+    {
+      "id": "package-2430023",
+      "name": "Well-Loved Avatar Set",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1007129, "name": "Well-Loved Brown Bamboo Hat"},
+        {"id": 1057073, "name": "Well-Loved Blue Sauna Robe"},
+        {"id": 1107009, "name": "Well-Loved Pan Lid"},
+        {"id": 1077041, "name": "Well-Loved White & Blue Sandals"},
+        {"id": 1087012, "name": "Well-Loved Work Gloves"},
+        {"id": 1702027, "name": "Well-Loved Frozen Tuna"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430023,
+        "name": "Well-Loved Avatar Set"
+      }
+    },
+    {
+      "id": "package-2430024",
+      "name": "Founder's Thief Avatar Set",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1007130, "name": "Founder's Thief Hat"},
+        {"id": 1057074, "name": "Founder's Thief Outfit"},
+        {"id": 1077042, "name": "Founder's Thief Boots"},
+        {"id": 1087013, "name": "Founder's Thief Gloves"},
+        {"id": 1702028, "name": "Founder's Thief Dagger"},
+        {"id": 1017020, "name": "Founder's Thief Face"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430024,
+        "name": "Founder's Thief Avatar Set"
+      }
+    },
+    {
+      "id": "package-2430025",
+      "name": "Manji Avatar Set",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1007131, "name": "Manji's Bamboo Hat"},
+        {"id": 1057075, "name": "Manji's Clothes"},
+        {"id": 1107010, "name": "Silent Sea of Clouds"},
+        {"id": 1077043, "name": "Reticent Steps"},
+        {"id": 1702029, "name": "Manji's Blade"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430025,
+        "name": "Manji Avatar Set"
+      }
+    },
+    {
+      "id": "package-2430026",
+      "name": "Founder's Label Ring Exchange Coupon",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1112110, "name": "Founder's Label Ring"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430026,
+        "name": "Founder's Label Ring Exchange Coupon"
+      }
+    },
+    {
+      "id": "package-2430027",
+      "name": "Founder's Chat Ring Exchange Coupon",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Packages FAQ and Classic World item description",
+      "source_url": "https://support-maplestory.nexon.com/hc/en-us/articles/53268989017620-Founder-s-Packages-Frequently-Asked-Questions",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Open the original package, set or coupon. The sales window ended in October 2026.",
+      "items": [
+        {"id": 1112221, "name": "Founder's Chat Ring"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430027,
+        "name": "Founder's Chat Ring Exchange Coupon"
+      }
+    },
+    {
+      "id": "early-access-checkin",
+      "name": "Founder’s First Step",
+      "method": "event",
+      "source_name": "Nexon · Founder’s Access release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/45621/founders-access-release-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Cumulative Maple Administrator check-in rewards from October 6 through October 20.",
+      "event_ends_on": "2026-10-20",
+      "items": [
+        {"id": 2430005, "name": "Leaf Points (5,000) Exchange Coupon"},
+        {"id": 2430004, "name": "Leaf Points (1,000) Exchange Coupon"},
+        {"id": 5070010, "name": "Megaphone"},
+        {"id": 5070001, "name": "Super Megaphone"},
+        {"id": 2430043, "name": "Atmospheric Effect Box"},
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2000003, "name": "Blue Potion"}
+      ]
+    },
+    {
+      "id": "launch-checkin-rewards",
+      "name": "The Journey Begins",
+      "method": "event",
+      "source_name": "Nexon · Grand Launch release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Cumulative Maple Administrator check-in rewards. The required Maple Leaves came from level 10 and higher monsters.",
+      "event_ends_on": "2026-11-18",
+      "items": [
+        {"id": 2000000, "name": "Red Potion"},
+        {"id": 2000003, "name": "Blue Potion"},
+        {"id": 2120000, "name": "Pet Food"},
+        {"id": 5130000, "name": "Safety Charm"},
+        {"id": 5140000, "name": "Regular Store Permit"},
+        {"id": 2030000, "name": "Return Scroll - Nearest Town"},
+        {"id": 5070010, "name": "Megaphone"},
+        {"id": 5070006, "name": "Item Megaphone"},
+        {"id": 2430043, "name": "Atmospheric Effect Box"}
+      ]
+    },
+    {
+      "id": "classic-beginnings-rings",
+      "name": "Closed Online Test completion rewards",
+      "method": "event",
+      "source_name": "Nexon · Grand Launch release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Distributed at Grand Launch to eligible accounts that completed the designated Closed Online Test event quests.",
+      "items": [
+        {"id": 1112108, "name": "Classic Beginnings Label Ring"},
+        {"id": 1112219, "name": "Classic Beginnings Chat Ring"}
+      ]
+    },
+    {
+      "id": "founder-equip-covers",
+      "name": "Founder’s Access Cash Shop equip covers",
+      "method": "cash-shop",
+      "source_name": "Nexon · Founder’s Access Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founders-access-cash-shop",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Sold during the Founder’s Access sale. Equip covers lasted 10 days.",
+      "event_ends_on": "2026-11-18",
+      "items": [
+        {"id": 1047047, "name": "Dark Rider"},
+        {"id": 1067005, "name": "Basic Wildcats Baseball Pants"},
+        {"id": 1077013, "name": "Black Baseball Cleats"},
+        {"id": 1007066, "name": "Blue Picnic Hat"},
+        {"id": 1047028, "name": "Beige Double Coat"},
+        {"id": 1067031, "name": "Military Shorts"},
+        {"id": 1007098, "name": "Kuniragi Hat"},
+        {"id": 1047049, "name": "Green Striped Trainer"},
+        {"id": 1067066, "name": "Red Training Shorts"},
+        {"id": 1057007, "name": "Red Raincoat"},
+        {"id": 1077009, "name": "Red Rain Boots"},
+        {"id": 1007039, "name": "Goggled Black Cap"},
+        {"id": 1057029, "name": "Yellow Tights"},
+        {"id": 1057045, "name": "Green Picnicwear"},
+        {"id": 1077036, "name": "Red Loose Sox"},
+        {"id": 5140003, "name": "Fall Store Permit"}
+      ]
+    },
+    {
+      "id": "founder-regular-utility",
+      "name": "Standard Classic World Cash Shop",
+      "method": "cash-shop",
+      "source_name": "Nexon · Founder’s Access Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founders-access-cash-shop",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Listed for direct NX purchase in the published Classic World Cash Shop.",
+      "items": [
+        {"id": 5050100, "name": "AP Reset Scroll"},
+        {"id": 5051001, "name": "SP Reset Scroll"},
+        {"id": 5130000, "name": "Safety Charm"},
+        {"id": 5140000, "name": "Regular Store Permit"},
+        {"id": 5140002, "name": "Pink Store Permit"},
+        {"id": 5070010, "name": "Megaphone"},
+        {"id": 5070001, "name": "Super Megaphone"},
+        {"id": 5070006, "name": "Item Megaphone"},
+        {"id": 5170000, "name": "Pet Name Tag"},
+        {"id": 5180000, "name": "Water of Life"},
+        {"id": 5190000, "name": "Auto HP Potion Skill"},
+        {"id": 5190001, "name": "Auto MP Potion Skill"},
+        {"id": 5190002, "name": "Auto Move Skill"},
+        {"id": 5190003, "name": "Expanded Auto Move Skill"},
+        {"id": 5680000, "name": "Storage Room 5-slot Coupon"},
+        {"id": 5680001, "name": "Selective 5-slot Coupon"},
+        {"id": 5150000, "name": "Mystery Hair Coupon"},
+        {"id": 5152000, "name": "Mystery Face Coupon"},
+        {"id": 5150100, "name": "Signature Hair Coupon"},
+        {"id": 5152200, "name": "Signature Face Coupon"},
+        {"id": 5151000, "name": "Mystery Hair Color Coupon"},
+        {"id": 5151100, "name": "Signature Hair Color Coupon"},
+        {"id": 5152100, "name": "Signature Eye Color Coupon"},
+        {"id": 5153000, "name": "Signature Skin Color Coupon"},
+        {"id": 5000000, "name": "Brown Kitty"},
+        {"id": 5000001, "name": "Brown Puppy"},
+        {"id": 5000002, "name": "Pink Bunny"},
+        {"id": 5000004, "name": "Black Kitty"},
+        {"id": 5000005, "name": "White Bunny"},
+        {"id": 5000007, "name": "Black Pig"},
+        {"id": 1802000, "name": "Red Ribbon"},
+        {"id": 1802001, "name": "Yellow Hat"},
+        {"id": 1802002, "name": "Red Hat"},
+        {"id": 1802003, "name": "Black Hat"},
+        {"id": 1802004, "name": "Pink Laced Cap"},
+        {"id": 1802005, "name": "Sky Blue Laced Cap"},
+        {"id": 1802006, "name": "Blue Top Hat"},
+        {"id": 1802007, "name": "Red Top Hat"},
+        {"id": 5120001, "name": "Sprinkled Flowers"},
+        {"id": 5120002, "name": "Soap Bubbles"},
+        {"id": 5120004, "name": "Sprinkled Presents"},
+        {"id": 5120005, "name": "Sprinkled Chocolate"},
+        {"id": 5120006, "name": "Sprinkled Flower Petals"},
+        {"id": 5120007, "name": "Sprinkled Candy"},
+        {"id": 5120008, "name": "Sprinkled Maple Leaves"},
+        {"id": 5120009, "name": "Fireworks"}
+      ]
+    },
+    {
+      "id": "monthly-essentials",
+      "name": "Monthly Essentials",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Access Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founders-access-cash-shop",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Included in the NX-only Monthly Essentials pack.",
+      "items": [
+        {"id": 1107008, "name": "Transparent Cape"},
+        {"id": 1007097, "name": "Transparent Hat"},
+        {"id": 1077031, "name": "Transparent Shoes"}
+      ]
+    },
+    {
+      "id": "convenience-essentials",
+      "name": "Convenience Essentials Pack",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Access Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founders-access-cash-shop",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Included in the NX-only Convenience Essentials pack.",
+      "items": [
+        {"id": 5050100, "name": "AP Reset Scroll"},
+        {"id": 5051001, "name": "SP Reset Scroll"},
+        {"id": 5680001, "name": "Selective 5-slot Coupon"},
+        {"id": 5130000, "name": "Safety Charm"},
+        {"id": 5070001, "name": "Super Megaphone"}
+      ]
+    },
+    {
+      "id": "pet-booster-essentials",
+      "name": "Pet Booster Essentials Pack",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Access Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founders-access-cash-shop",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Included in the NX-only Pet Booster Essentials pack.",
+      "items": [
+        {"id": 5190000, "name": "Auto HP Potion Skill"},
+        {"id": 5190001, "name": "Auto MP Potion Skill"},
+        {"id": 5190002, "name": "Auto Move Skill"},
+        {"id": 5190003, "name": "Expanded Auto Move Skill"}
+      ]
+    },
+    {
+      "id": "atmospheric-effect-box",
+      "name": "Atmospheric Effect Box",
+      "method": "package",
+      "source_name": "Nexon · Founder’s Access release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/45621/founders-access-release-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Documented random rewards of the box during early access.",
+      "items": [
+        {"id": 5120000, "name": "Snowy Snow"},
+        {"id": 5120001, "name": "Sprinkled Flowers"},
+        {"id": 5120002, "name": "Soap Bubbles"},
+        {"id": 5120003, "name": "Snowflakes"},
+        {"id": 5120004, "name": "Sprinkled Presents"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430043,
+        "name": "Atmospheric Effect Box"
+      }
+    },
+    {
+      "id": "black-friday-slot-film",
+      "name": "Black Friday Cash Shop daily deals",
+      "method": "cash-shop",
+      "source_name": "Nexon · Black Friday and November 25 Cash Shop update",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/48409/classic-world-cash-shop-update-black-friday-and-nov-25",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Limited Black Friday Cash Shop deals for the Beauty Album films.",
+      "event_ends_on": "2026-11-29",
+      "items": [
+        {"id": 5552000, "name": "Beauty Album Face Slot Film"},
+        {"id": 5553000, "name": "Beauty Album Hair Slot Film"}
+      ]
+    },
+    {
+      "id": "aurora-palette-coupons",
+      "name": "Aurora Stamp Shop · Season 1",
+      "method": "exchange",
+      "source_name": "Nexon · Founder’s Access Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founders-access-cash-shop",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Purchase the Mystery Palette or Palette Cleanser exchange coupon with Aurora Stamps.",
+      "event_ends_on": "2027-01-13",
+      "items": [
+        {"id": 2430045, "name": "Mystery Palette Exchange Coupon"},
+        {"id": 2430046, "name": "Palette Cleanser Exchange Coupon"}
+      ]
+    },
+    {
+      "id": "package-2430045",
+      "name": "Mystery Palette Exchange Coupon",
+      "method": "package",
+      "source_name": "Nexon · Aurora Stamp Shop and Classic World item description",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founders-access-cash-shop",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding Aurora Stamp Shop coupon.",
+      "items": [
+        {"id": 5782002, "name": "Mystery Palette"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430045,
+        "name": "Mystery Palette Exchange Coupon"
+      }
+    },
+    {
+      "id": "package-2430046",
+      "name": "Palette Cleanser Exchange Coupon",
+      "method": "package",
+      "source_name": "Nexon · Aurora Stamp Shop and Classic World item description",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/45819/founders-access-cash-shop",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding Aurora Stamp Shop coupon.",
+      "items": [
+        {"id": 5782001, "name": "Palette Cleanser"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430046,
+        "name": "Palette Cleanser Exchange Coupon"
+      }
+    },
+    {
+      "id": "kerning-party-quest-box",
+      "name": "First Time Together · Kerning City Party Quest",
+      "method": "activity",
+      "source_name": "Nexon · November 24 maintenance",
+      "source_url": "https://www.nexon.com/maplestory/news/maintenance/49052",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Companion’s Magic Box is the clear reward for the Kerning City Party Quest.",
+      "items": [
+        {"id": 2430000, "name": "Companion's Magic Box"}
+      ]
+    },
+    {
+      "id": "citizen-general-store-test",
+      "name": "Citizen General Store",
+      "method": "shop",
+      "source_name": "Nexon · Grand Launch release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "The classic town Citizen General Store offers the seven-day account-bound Lie Detector Test.",
+      "items": [
+        {"id": 2190001, "name": "Lie Detector Test"}
+      ]
+    },
+    {
+      "id": "signature-style-collection-sale",
+      "name": "Signature Style Collection",
+      "method": "event",
+      "source_name": "Nexon · Classic World Founder’s Package sale",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44134/classic-world-founders-packages-now-on-sale",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "The Classic World collaboration was sold through October 7. Mailbox pickup ran from October 23 through November 3.",
+      "event_ends_on": "2026-11-03",
+      "items": [
+        {"id": 5222200, "name": "Signature Style Collection"}
+      ]
+    },
+    {
+      "id": "package-5222200",
+      "name": "Signature Style Collection",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Classic World’s Frieren collaboration awarded a random outfit coupon from this published collection.",
+      "items": [
+        {"id": 5680002, "name": "Frieren Outfit Set Coupon"},
+        {"id": 5680003, "name": "Frieren Outfit Set (Ringlets) Coupon"},
+        {"id": 5680004, "name": "Frieren Outfit Set (Sleep) Coupon"},
+        {"id": 5680005, "name": "Fern Outfit Set Coupon"},
+        {"id": 5680006, "name": "Stark Outfit Set Coupon"},
+        {"id": 5680007, "name": "Himmel Outfit Set Coupon"},
+        {"id": 5680009, "name": "Aura Outfit Set Coupon"},
+        {"id": 5680010, "name": "Linie Outfit Set Coupon"},
+        {"id": 5680011, "name": "L gner Outfit Set Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 5222200,
+        "name": "Signature Style Collection"
+      }
+    },
+    {
+      "id": "package-5680002",
+      "name": "Frieren Outfit Set Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding Classic World collaboration outfit coupon.",
+      "items": [
+        {"id": 2430029, "name": "Frieren Clothes Selector Coupon"},
+        {"id": 1037001, "name": "Frieren's Earrings"},
+        {"id": 1077044, "name": "Frieren's Shoes"},
+        {"id": 1702030, "name": "Frieren's Staff"},
+        {"id": 2542000, "name": "Frieren Hair Coupon"},
+        {"id": 2897000, "name": "Frieren Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 5680002,
+        "name": "Frieren Outfit Set Coupon"
+      }
+    },
+    {
+      "id": "package-5680003",
+      "name": "Frieren Outfit Set (Ringlets) Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding Classic World collaboration outfit coupon.",
+      "items": [
+        {"id": 2430029, "name": "Frieren Clothes Selector Coupon"},
+        {"id": 1037001, "name": "Frieren's Earrings"},
+        {"id": 1077044, "name": "Frieren's Shoes"},
+        {"id": 1702030, "name": "Frieren's Staff"},
+        {"id": 2542001, "name": "Frieren Hair (Ringlets) Coupon"},
+        {"id": 2897000, "name": "Frieren Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 5680003,
+        "name": "Frieren Outfit Set (Ringlets) Coupon"
+      }
+    },
+    {
+      "id": "package-5680004",
+      "name": "Frieren Outfit Set (Sleep) Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding Classic World collaboration outfit coupon.",
+      "items": [
+        {"id": 1057078, "name": "Frieren's Sleep Clothes"},
+        {"id": 1037001, "name": "Frieren's Earrings"},
+        {"id": 2542002, "name": "Frieren Hair (Sleep) Coupon"},
+        {"id": 2897000, "name": "Frieren Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 5680004,
+        "name": "Frieren Outfit Set (Sleep) Coupon"
+      }
+    },
+    {
+      "id": "package-5680005",
+      "name": "Fern Outfit Set Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding Classic World collaboration outfit coupon.",
+      "items": [
+        {"id": 2430033, "name": "Fern's Clothes Selector Coupon"},
+        {"id": 1077045, "name": "Fern's Shoes"},
+        {"id": 1702031, "name": "Fern's Staff"},
+        {"id": 2542003, "name": "Fern Hair Coupon"},
+        {"id": 2897001, "name": "Fern Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 5680005,
+        "name": "Fern Outfit Set Coupon"
+      }
+    },
+    {
+      "id": "package-5680006",
+      "name": "Stark Outfit Set Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding Classic World collaboration outfit coupon.",
+      "items": [
+        {"id": 2430035, "name": "Stark's Clothes Selector Coupon"},
+        {"id": 2430036, "name": "Stark's Shoes Selector Coupon"},
+        {"id": 2430037, "name": "Stark's Gloves Selector Coupon"},
+        {"id": 1702032, "name": "Stark's Axe"},
+        {"id": 2542004, "name": "Stark Hair Coupon"},
+        {"id": 2897002, "name": "Stark Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 5680006,
+        "name": "Stark Outfit Set Coupon"
+      }
+    },
+    {
+      "id": "package-5680007",
+      "name": "Himmel Outfit Set Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding Classic World collaboration outfit coupon.",
+      "items": [
+        {"id": 1057083, "name": "Himmel's Clothes"},
+        {"id": 1077048, "name": "Himmel's Shoes"},
+        {"id": 1702033, "name": "Himmel's Sword"},
+        {"id": 2542005, "name": "Himmel Hair Coupon"},
+        {"id": 2897003, "name": "Himmel Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 5680007,
+        "name": "Himmel Outfit Set Coupon"
+      }
+    },
+    {
+      "id": "package-5680009",
+      "name": "Aura Outfit Set Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding Classic World collaboration outfit coupon.",
+      "items": [
+        {"id": 1007123, "name": "Aura Hair (Hat)"},
+        {"id": 1057085, "name": "Aura's Clothes"},
+        {"id": 1077050, "name": "Aura's Shoes"},
+        {"id": 1087017, "name": "Aura's Gloves"},
+        {"id": 1702035, "name": "Aura's Scales of Obedience"},
+        {"id": 2897005, "name": "Aura Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 5680009,
+        "name": "Aura Outfit Set Coupon"
+      }
+    },
+    {
+      "id": "package-5680010",
+      "name": "Linie Outfit Set Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding Classic World collaboration outfit coupon.",
+      "items": [
+        {"id": 1007124, "name": "Linie Hair (Hat)"},
+        {"id": 1057086, "name": "Linie's Clothes"},
+        {"id": 1077051, "name": "Linie's Shoes"},
+        {"id": 2897006, "name": "Linie Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 5680010,
+        "name": "Linie Outfit Set Coupon"
+      }
+    },
+    {
+      "id": "package-2430029",
+      "name": "Frieren Clothes Selector Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection and Classic World item description",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Choose one listed outfit piece when redeeming this coupon.",
+      "items": [
+        {"id": 1057076, "name": "Frieren's Clothes"},
+        {"id": 1057077, "name": "Frieren's Winter Clothes"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430029,
+        "name": "Frieren Clothes Selector Coupon"
+      }
+    },
+    {
+      "id": "package-2430033",
+      "name": "Fern's Clothes Selector Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection and Classic World item description",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Choose one listed outfit piece when redeeming this coupon.",
+      "items": [
+        {"id": 1057079, "name": "Fern's Clothes"},
+        {"id": 1057080, "name": "Fern's Winter Clothes"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430033,
+        "name": "Fern's Clothes Selector Coupon"
+      }
+    },
+    {
+      "id": "package-2430035",
+      "name": "Stark's Clothes Selector Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection and Classic World item description",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Choose one listed outfit piece when redeeming this coupon.",
+      "items": [
+        {"id": 1057081, "name": "Stark's Clothes"},
+        {"id": 1057082, "name": "Stark's Winter Clothes"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430035,
+        "name": "Stark's Clothes Selector Coupon"
+      }
+    },
+    {
+      "id": "package-2430036",
+      "name": "Stark's Shoes Selector Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection and Classic World item description",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Choose one listed outfit piece when redeeming this coupon.",
+      "items": [
+        {"id": 1077046, "name": "Stark's Shoes"},
+        {"id": 1077047, "name": "Stark's Winter Shoes"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430036,
+        "name": "Stark's Shoes Selector Coupon"
+      }
+    },
+    {
+      "id": "package-2430037",
+      "name": "Stark's Gloves Selector Coupon",
+      "method": "package",
+      "source_name": "Nexon · Signature Style Collection and Classic World item description",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/44291/signature-style-collection",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Choose one listed outfit piece when redeeming this coupon.",
+      "items": [
+        {"id": 1087014, "name": "Stark's Gloves"},
+        {"id": 1087015, "name": "Stark's Winter Gloves"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430037,
+        "name": "Stark's Gloves Selector Coupon"
+      }
+    },
+    {
+      "id": "maplestory-fest-ticket-rewards",
+      "name": "MapleStory Fest 2026",
+      "method": "event",
+      "source_name": "MapleIL · MapleStory Fest 2026 ticket rewards",
+      "source_url": "https://mapleil.com/en/guides/maplestory-classic-worlds-release-date/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Classic World ticket-holder rewards distributed after the October 17 event to eligible linked accounts.",
+      "items": [
+        {"id": 2430009, "name": "MapleStory Fest 2026 Gift Box (Bronze)"},
+        {"id": 2430010, "name": "MapleStory Fest 2026 Gift Box (Silver)"},
+        {"id": 2430011, "name": "MapleStory Fest 2026 Gift Box (Gold)"}
+      ]
+    },
+    {
+      "id": "package-2430009",
+      "name": "MapleStory Fest 2026 Gift Box (Bronze)",
+      "method": "package",
+      "source_name": "MapleStory Fest 2026 · Classic World box description",
+      "source_url": "https://maplestory.quest/changelog/launch/items/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The published Classic World gift box lists the chair, ring coupons and the matching tier’s hat box.",
+      "items": [
+        {"id": 3015000, "name": "MapleStory Fest 2026 Staff Chair"},
+        {"id": 2430012, "name": "MapleStory Fest 2026 Label Ring Exchange Coupon"},
+        {"id": 2430013, "name": "MapleStory Fest 2026 Chat Ring Exchange Coupon"},
+        {"id": 2430014, "name": "MapleStory Fest 2026 Special Hat Exchange Box (Bronze)"},
+        {"id": 5150000, "name": "Mystery Hair Coupon"},
+        {"id": 5152000, "name": "Mystery Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430009,
+        "name": "MapleStory Fest 2026 Gift Box (Bronze)"
+      }
+    },
+    {
+      "id": "package-2430010",
+      "name": "MapleStory Fest 2026 Gift Box (Silver)",
+      "method": "package",
+      "source_name": "MapleStory Fest 2026 · Classic World box description",
+      "source_url": "https://maplestory.quest/changelog/launch/items/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The published Classic World gift box lists the chair, ring coupons and the matching tier’s hat box.",
+      "items": [
+        {"id": 3015000, "name": "MapleStory Fest 2026 Staff Chair"},
+        {"id": 2430012, "name": "MapleStory Fest 2026 Label Ring Exchange Coupon"},
+        {"id": 2430013, "name": "MapleStory Fest 2026 Chat Ring Exchange Coupon"},
+        {"id": 2430015, "name": "MapleStory Fest 2026 Special Hat Exchange Box (Silver)"},
+        {"id": 5150000, "name": "Mystery Hair Coupon"},
+        {"id": 5152000, "name": "Mystery Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430010,
+        "name": "MapleStory Fest 2026 Gift Box (Silver)"
+      }
+    },
+    {
+      "id": "package-2430011",
+      "name": "MapleStory Fest 2026 Gift Box (Gold)",
+      "method": "package",
+      "source_name": "MapleStory Fest 2026 · Classic World box description",
+      "source_url": "https://maplestory.quest/changelog/launch/items/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The published Classic World gift box lists the chair, ring coupons and the matching tier’s hat box.",
+      "items": [
+        {"id": 3015000, "name": "MapleStory Fest 2026 Staff Chair"},
+        {"id": 2430012, "name": "MapleStory Fest 2026 Label Ring Exchange Coupon"},
+        {"id": 2430013, "name": "MapleStory Fest 2026 Chat Ring Exchange Coupon"},
+        {"id": 2430016, "name": "MapleStory Fest 2026 Special Hat Exchange Box (Gold)"},
+        {"id": 5150000, "name": "Mystery Hair Coupon"},
+        {"id": 5152000, "name": "Mystery Face Coupon"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430011,
+        "name": "MapleStory Fest 2026 Gift Box (Gold)"
+      }
+    },
+    {
+      "id": "package-2430014",
+      "name": "MapleStory Fest 2026 Special Hat Exchange Box (Bronze)",
+      "method": "package",
+      "source_name": "MapleStory Fest 2026 · Classic World box description",
+      "source_url": "https://maplestory.quest/items/2430014/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Bronze chooses one hat, Silver chooses two, and Gold grants all three listed hats.",
+      "items": [
+        {"id": 1007081, "name": "Octopus Hat"},
+        {"id": 1007082, "name": "Orange Mushroom Hat"},
+        {"id": 1007084, "name": "Slime Hat"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430014,
+        "name": "MapleStory Fest 2026 Special Hat Exchange Box (Bronze)"
+      }
+    },
+    {
+      "id": "package-2430015",
+      "name": "MapleStory Fest 2026 Special Hat Exchange Box (Silver)",
+      "method": "package",
+      "source_name": "MapleStory Fest 2026 · Classic World box description",
+      "source_url": "https://maplestory.quest/items/2430015/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Bronze chooses one hat, Silver chooses two, and Gold grants all three listed hats.",
+      "items": [
+        {"id": 1007081, "name": "Octopus Hat"},
+        {"id": 1007082, "name": "Orange Mushroom Hat"},
+        {"id": 1007084, "name": "Slime Hat"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430015,
+        "name": "MapleStory Fest 2026 Special Hat Exchange Box (Silver)"
+      }
+    },
+    {
+      "id": "package-2430016",
+      "name": "MapleStory Fest 2026 Special Hat Exchange Box (Gold)",
+      "method": "package",
+      "source_name": "MapleStory Fest 2026 · Classic World box description",
+      "source_url": "https://maplestory.quest/items/2430016/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Bronze chooses one hat, Silver chooses two, and Gold grants all three listed hats.",
+      "items": [
+        {"id": 1007081, "name": "Octopus Hat"},
+        {"id": 1007082, "name": "Orange Mushroom Hat"},
+        {"id": 1007084, "name": "Slime Hat"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430016,
+        "name": "MapleStory Fest 2026 Special Hat Exchange Box (Gold)"
+      }
+    },
+    {
+      "id": "package-2430012",
+      "name": "MapleStory Fest 2026 Label Ring Exchange Coupon",
+      "method": "package",
+      "source_name": "Classic World item description · MapleStory Fest 2026 ring",
+      "source_url": "https://maplestory.quest/items/2430012/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding MapleStory Fest ring coupon.",
+      "items": [
+        {"id": 1112109, "name": "MapleStory Fest 2026 Label Ring"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430012,
+        "name": "MapleStory Fest 2026 Label Ring Exchange Coupon"
+      }
+    },
+    {
+      "id": "package-2430013",
+      "name": "MapleStory Fest 2026 Chat Ring Exchange Coupon",
+      "method": "package",
+      "source_name": "Classic World item description · MapleStory Fest 2026 ring",
+      "source_url": "https://maplestory.quest/items/2430013/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Redeem the corresponding MapleStory Fest ring coupon.",
+      "items": [
+        {"id": 1112220, "name": "MapleStory Fest 2026 Chat Ring"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430013,
+        "name": "MapleStory Fest 2026 Chat Ring Exchange Coupon"
+      }
+    },
+    {
+      "id": "package-2430061",
+      "name": "MapleStory Fest 2026 Surprise Gift Box",
+      "method": "package",
+      "source_name": "Classic World published item description · MapleStory Fest 2026 Surprise Gift Box",
+      "source_url": "https://maplestory.quest/changelog/launch/items/added/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Contents listed in the Grand Launch description. The distribution method for the gift box is unverified.",
+      "items": [
+        {"id": 2450000, "name": "1.5x EXP Coupon (15 min)"},
+        {"id": 2030000, "name": "Return Scroll - Nearest Town"},
+        {"id": 2430043, "name": "Atmospheric Effect Box"},
+        {"id": 2430062, "name": "Avatar Gift Box"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430061,
+        "name": "MapleStory Fest 2026 Surprise Gift Box"
+      }
+    },
+    {
+      "id": "package-2430060",
+      "name": "MapleStory Community VIP Exchange Gift Box",
+      "method": "package",
+      "source_name": "MapleClassic Wiki · MapleStory Community VIP Exchange Gift Box",
+      "source_url": "https://mapleclassic.wiki/wiki/MapleStory_Community_VIP_Exchange_Gift_Box",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Listed box contents. The distribution method for the gift box is unverified.",
+      "items": [
+        {"id": 2010008, "name": "Lemon"},
+        {"id": 5070010, "name": "Megaphone"},
+        {"id": 5140000, "name": "Regular Store Permit"}
+      ],
+      "target": {
+        "kind": "items",
+        "id": 2430060,
+        "name": "MapleStory Community VIP Exchange Gift Box"
+      }
+    },
+    {
+      "id": "archived-black-tiny-swim-shorts",
+      "name": "Cash Shop · early catalog",
+      "method": "cash-shop",
+      "source_name": "MapleClassic Wiki · Black Tiny Swim Shorts",
+      "source_url": "https://mapleclassic.wiki/wiki/Tiny_Black_Swimshorts",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The archived Classic World entry lists the Cash Shop. The original sale window is unknown.",
+      "items": [
+        {"id": 1055004, "name": "Black Tiny Swim Shorts"}
+      ]
+    },
+    {
+      "id": "wiki-sam-shop",
+      "name": "Sam · Henesys Weapon Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · vendor inventory cross-checked with NiaDB",
+      "source_url": "https://mapleclassic.wiki/wiki/Sam",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Published Classic World launch inventory.",
+      "items": [
+        {"id": 1062000, "name": "Archer Pants"},
+        {"id": 1040036, "name": "Black Bennis Chainmail"},
+        {"id": 1040034, "name": "Blue Bennis Chainmail"},
+        {"id": 1041041, "name": "Blue Bennis Chainmail"},
+        {"id": 1061017, "name": "Brown Able Skirt"},
+        {"id": 1040009, "name": "Brown Archer Top"},
+        {"id": 1040026, "name": "Brown Hard Leather Top"},
+        {"id": 1041020, "name": "Green Able Armor"},
+        {"id": 1061016, "name": "Green Able Armor Skirt"},
+        {"id": 1041009, "name": "Green Avelin"},
+        {"id": 1061007, "name": "Green Avelin Skirt"},
+        {"id": 1040017, "name": "Green Leather Hoodwear"},
+        {"id": 1041031, "name": "Green Shivermail"},
+        {"id": 1061026, "name": "Green Shivermail Skirt"},
+        {"id": 1041022, "name": "Grey Able Armor"},
+        {"id": 1061018, "name": "Grey Able Skirt"},
+        {"id": 1061028, "name": "Purple Shivermail Skirt"},
+        {"id": 1040035, "name": "Red Bennis Chainmail"},
+        {"id": 1041042, "name": "Red Bennis Chainmail"},
+        {"id": 1041032, "name": "Red Shivermail"},
+        {"id": 1061027, "name": "Red Shivermail Skirt"},
+        {"id": 1041021, "name": "Yellow Able Armor"},
+        {"id": 1041010, "name": "Yellow Avelin"},
+        {"id": 1061008, "name": "Yellow Avelin Skirt"},
+        {"id": 1041043, "name": "Yellow Bennis Chainmail"}
+      ]
+    },
+    {
+      "id": "wiki-natasha-shop",
+      "name": "Natasha · Lith Harbor Armor Shop",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · vendor inventory cross-checked with NiaDB",
+      "source_url": "https://mapleclassic.wiki/wiki/Natasha",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Published Classic World launch inventory.",
+      "items": [
+        {"id": 1040014, "name": "Orange Sporty T-Shirt"},
+        {"id": 1041014, "name": "Pink Starry Shirt"}
+      ]
+    },
+    {
+      "id": "wiki-don-hwang-shop",
+      "name": "Don Hwang · Kerning City Self-Defence Item Store",
+      "method": "shop",
+      "source_name": "MapleClassic Wiki · vendor inventory cross-checked with NiaDB",
+      "source_url": "https://mapleclassic.wiki/wiki/Don_Hwang",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Published Classic World launch inventory.",
+      "items": [
+        {"id": 1060020, "name": "Red Pao Bottoms"},
+        {"id": 1060022, "name": "Black Pao Bottoms"}
+      ]
+    },
+    {
+      "id": "gm-scroll-of-secrets",
+      "name": "GM events",
+      "method": "activity",
+      "source_name": "Nexon · Grand Launch release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Eligible participants receive the scroll in scheduled GM challenges.",
+      "items": [
+        {"id": 4031065, "name": "Scroll of Secrets"}
+      ]
+    },
+    {
+      "id": "gm-magic-box",
+      "name": "Chun Ji · Scroll of Secrets",
+      "method": "exchange",
+      "source_name": "Nexon · Grand Launch release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "Turn in a Scroll of Secrets to Chun Ji in Kerning City Construction Site.",
+      "items": [
+        {"id": 4031067, "name": "Magic Box"}
+      ]
+    },
+    {
+      "id": "gm-invasion-trophy",
+      "name": "GM boss invasions",
+      "method": "activity",
+      "source_name": "MapleStory Classic · Classic World GM event report",
+      "source_url": "https://maplestory-classic.com/news/inkwell-backlash-over-house-boss-summons-and-a-players-ban",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Event trophies are rewards from bosses spawned for GM invasions.",
+      "items": [
+        {"id": 4001009, "name": "Event Trophy"}
+      ]
+    },
+    {
+      "id": "marks-we-leave-behind",
+      "name": "The Marks We Leave Behind",
+      "method": "event",
+      "source_name": "Nexon · Grand Launch release notes",
+      "source_url": "https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes",
+      "evidence": "official",
+      "checked_on": "2026-11-30",
+      "context": "The final treasure in Jay’s level-25 Grand Launch quest chain.",
+      "event_ends_on": "2026-11-18",
+      "items": [
+        {"id": 1002994, "name": "Mark of the Beta"}
+      ]
+    },
+    {
+      "id": "mark-of-beta-journal-1",
+      "name": "The Marks We Leave Behind",
+      "method": "event",
+      "source_name": "MapleStory Guide · Classic World journal walkthrough",
+      "source_url": "https://maplestoryguide.wiki/quest-guide/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Received from Jay in Henesys.",
+      "event_ends_on": "2026-11-18",
+      "items": [
+        {"id": 2430047, "name": "Adventurer's Journal"}
+      ]
+    },
+    {
+      "id": "mark-of-beta-journal-2",
+      "name": "The Marks We Leave Behind",
+      "method": "event",
+      "source_name": "MapleStory Guide · Classic World journal walkthrough",
+      "source_url": "https://maplestoryguide.wiki/quest-guide/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Hidden spot on the left side of The Pig Beach.",
+      "event_ends_on": "2026-11-18",
+      "items": [
+        {"id": 2430048, "name": "Adventurer's Journal - Page 2"}
+      ]
+    },
+    {
+      "id": "mark-of-beta-journal-3",
+      "name": "The Marks We Leave Behind",
+      "method": "event",
+      "source_name": "MapleStory Guide · Classic World journal walkthrough",
+      "source_url": "https://maplestoryguide.wiki/quest-guide/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "While following the active quest in Someone Else’s House.",
+      "event_ends_on": "2026-11-18",
+      "items": [
+        {"id": 2430049, "name": "Adventurer's Journal - Page 3"}
+      ]
+    },
+    {
+      "id": "mark-of-beta-journal-4",
+      "name": "The Marks We Leave Behind",
+      "method": "event",
+      "source_name": "MapleStory Guide · Classic World journal walkthrough",
+      "source_url": "https://maplestoryguide.wiki/quest-guide/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The upper path through Marr’s Forest.",
+      "event_ends_on": "2026-11-18",
+      "items": [
+        {"id": 2430050, "name": "Adventurer's Journal - Page 4"}
+      ]
+    },
+    {
+      "id": "mark-of-beta-journal-5",
+      "name": "The Marks We Leave Behind",
+      "method": "event",
+      "source_name": "MapleStory Guide · Classic World journal walkthrough",
+      "source_url": "https://maplestoryguide.wiki/quest-guide/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Pay Mong from Kong in Kerning City.",
+      "event_ends_on": "2026-11-18",
+      "items": [
+        {"id": 2430051, "name": "Adventurer's Journal - Page 5"}
+      ]
+    },
+    {
+      "id": "mark-of-beta-journal-6",
+      "name": "The Marks We Leave Behind",
+      "method": "event",
+      "source_name": "MapleStory Guide · Classic World journal walkthrough",
+      "source_url": "https://maplestoryguide.wiki/quest-guide/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The hidden portal in East Domain of Perion leads to the page.",
+      "event_ends_on": "2026-11-18",
+      "items": [
+        {"id": 2430052, "name": "Adventurer's Journal - Page 6"}
+      ]
+    },
+    {
+      "id": "shumi-depot-1",
+      "name": "Construction Site B1 · Subway Depot",
+      "method": "quest",
+      "source_name": "MapleClassicGuide · in-game Shumi walkthrough",
+      "source_url": "https://www.mapleclassicguide.com/quests/what-shumi-lost/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Open the treasure chest at the end of the jump quest.",
+      "items": [
+        {"id": 4031039, "name": "Shumi's Coin"}
+      ],
+      "target": {
+        "kind": "quests",
+        "id": 10312,
+        "name": "[Construction Site B1] Shumi's Lost Coin"
+      }
+    },
+    {
+      "id": "shumi-depot-2",
+      "name": "Construction Site B2 · Subway Depot",
+      "method": "quest",
+      "source_name": "MapleClassicGuide · in-game Shumi walkthrough",
+      "source_url": "https://www.mapleclassicguide.com/quests/what-shumi-lost/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Open the treasure chest at the end of the jump quest.",
+      "items": [
+        {"id": 4031040, "name": "Shumi's Roll of Cash"}
+      ],
+      "target": {
+        "kind": "quests",
+        "id": 10313,
+        "name": "[Construction Site B2] Shumi's Lost Roll of Cash"
+      }
+    },
+    {
+      "id": "shumi-depot-3",
+      "name": "Construction Site B3 · Subway Depot",
+      "method": "quest",
+      "source_name": "MapleClassicGuide · in-game Shumi walkthrough",
+      "source_url": "https://www.mapleclassicguide.com/quests/what-shumi-lost/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Open the treasure chest at the end of the jump quest.",
+      "items": [
+        {"id": 4031041, "name": "Shumi's Sack of Cash"}
+      ],
+      "target": {
+        "kind": "quests",
+        "id": 10314,
+        "name": "[Construction Site B3] Shumi's Lost Sack of Cash"
+      }
+    },
+    {
+      "id": "florina-coconut-tree",
+      "name": "Coconut trees · Florina Beach",
+      "method": "quest",
+      "source_name": "Classic Maple Wiki · Riel quest dialogue",
+      "source_url": "https://classicmaplewiki.com/quests/special-taste-of-florina-beach-i/",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Gather these from the coconut trees on the beach to the right of Riel.",
+      "items": [
+        {"id": 4000061, "name": "Coconut"}
+      ]
+    },
+    {
+      "id": "eurek-crafts-4006000",
+      "name": "Eurek the Alchemist · Sleepywood",
+      "method": "exchange",
+      "source_name": "NiaDB · published Eurek crafting recipe",
+      "source_url": "https://meowdb.com/msclassic/item-db/392",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Eurek makes five using Taurospear Horn, Wild Kargo Eye and Amethyst and 5,000 mesos.",
+      "items": [
+        {"id": 4006000, "name": "The Magic Rock"}
+      ]
+    },
+    {
+      "id": "eurek-crafts-4006001",
+      "name": "Eurek the Alchemist · Sleepywood",
+      "method": "exchange",
+      "source_name": "NiaDB · published Eurek crafting recipe",
+      "source_url": "https://meowdb.com/msclassic/item-db/392",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "Eurek makes five using Tauromacis Horn, Wild Kargo Eye and Iron Ingot and 5,000 mesos.",
+      "items": [
+        {"id": 4006001, "name": "The Summoning Rock"}
+      ]
+    }
+  ],
+  "unavailable": [
+    {
+      "items": [
+        {"id": 4000075, "name": "Teddy's Yellow Ribbon"}
+      ],
+      "source_name": "NiaDB · unavailable monster material",
+      "source_url": "https://meowdb.com/msclassic/item-db/2592",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The item page marks the Teddy drop as area unavailable in Classic World."
+    },
+    {
+      "items": [
+        {"id": 4000110, "name": "Jr. Yeti Skin"}
+      ],
+      "source_name": "NiaDB · unavailable monster material",
+      "source_url": "https://meowdb.com/msclassic/item-db/2627",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The item page marks the Jr. Yeti drop as area unavailable in Classic World."
+    },
+    {
+      "items": [
+        {"id": 4000121, "name": "Pepe Beak"}
+      ],
+      "source_name": "NiaDB · unavailable monster material",
+      "source_url": "https://meowdb.com/msclassic/item-db/2638",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The item page marks the Pepe drop as area unavailable in Classic World."
+    },
+    {
+      "items": [
+        {"id": 4000125, "name": "Yeti Horn"}
+      ],
+      "source_name": "NiaDB · unavailable monster material",
+      "source_url": "https://meowdb.com/msclassic/item-db/2642",
+      "evidence": "reference",
+      "checked_on": "2026-11-30",
+      "context": "The item page marks the Yeti drop as area unavailable in Classic World."
+    }
+  ]
+}

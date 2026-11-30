@@ -78,6 +78,23 @@ class ExpandedReferenceTests(unittest.TestCase):
         self.assertEqual(len(result),3);self.assertIn('25%',result[1]['caption']);self.assertIn('Warrior',result[1]['caption'])
         self.assertIn('75%',result[2]['caption'])
 
+    def test_item_sources_include_positive_start_grants_and_pool_only_rewards(self):
+        docs = documents()
+        quest = docs['quests.json'][0]
+        quest.update(rewards=[], start_items=[dict(type='item', id=4001, count=2),
+                                              dict(type='item', id=1001, count=-1)],
+                     reward_choices=[dict(groups=[dict(items=[dict(id=1001, count=1)])])])
+        self.store.replace(*generation(docs))
+        allow_fixture(self.store)
+        starting, = item_quest_sources(self.store, 4001)
+        choice, = item_quest_sources(self.store, 1001)
+        self.assertEqual(starting['target'], ('quests', 10002))
+        self.assertIn('Given at start', starting['subtitle'])
+        self.assertIn('Choice reward', choice['subtitle'])
+        with self.store.connect() as db:
+            db.execute("DELETE FROM availability WHERE kind='quests' AND id=10002")
+        self.assertEqual(item_quest_sources(self.store, 4001), [])
+
     def test_map_alignment_requires_two_distinct_consistent_anchors_and_exact_destinations(self):
         row=dict(portals=[dict(name='a',type=2,x=-10,y=5,dest_map_id=1),dict(name='b',type=2,x=15,y=30,dest_map_id=2)])
         targets=[dict(name='a',type=2,x=0,y=10,dest_map='1'),dict(name='b',type=2,x=25,y=35,dest_map='2')]

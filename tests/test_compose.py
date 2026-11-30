@@ -84,6 +84,20 @@ class ComposerTests(unittest.TestCase):
         self.c.request_copy();self.clipboard.setText.assert_called_once_with('감사합니다.')
         self.assertEqual(copies,['감사합니다.'])
 
+    def test_congratulations_aliases_use_the_glossary_before_copying(self):
+        with patch.object(self.c, 'start_worker') as start_worker:
+            for draft in ('congrats', 'Congrats!', 'CONGRATZ!!', 'grats', 'gratz', 'GZ', 'Congratulations'):
+                with self.subTest(draft=draft):
+                    self.clipboard.reset_mock()
+                    self.c.set_text(draft)
+                    self.c.timer.stop()
+                    self.c.preview()
+                    self.assertEqual(self.c.result, '축하해요!')
+                    self.clipboard.setText.assert_not_called()
+                    self.c.request_copy()
+                    self.clipboard.setText.assert_called_once_with('축하해요!')
+            start_worker.assert_not_called()
+
     def test_edited_draft_cannot_copy_an_old_inflight_result(self):
         p=self.pipe();self.c.set_text('Please come here');self.c.request_copy();old=p.requests[-1]['id']
         self.c.set_text('Please wait here');self.c.timer.stop();self.c.preview()

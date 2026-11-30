@@ -14,6 +14,7 @@ CAP_SOURCE='https://www.nexon.com/maplestory/news/update/48255/november-update-f
 CATALYST_ID=4130003
 CATALYST_NAME='Scroll Crafting Catalyst'
 CATALYST_TEXT='When used while crafting scrolls, there is a chance to produce an Intermediate, Greater, or Chaos scroll of the same category.'
+ARCFORGE_ID=92050000
 TIERS=('Lesser','Intermediate','Greater','Chaos')
 RATES=(100,60,10,10)
 
@@ -69,34 +70,72 @@ def scroll_family(row):
     return family,index,scroll.get('slot'),scroll.get('stat'),frozenset(stats)
 
 
+def scroll_catalyst(record):
+    return bool(record and record[0].name==CATALYST_NAME and record[1].get('description')==CATALYST_TEXT)
+
+
+def matches_outcome(family,offset,target):
+    if not target:return False
+    expected=(family[0],offset,*family[2:])
+    candidate=scroll_family(target[1])
+    if not candidate or candidate[:4]!=expected[:4] or target[0].name!=family[0]+': '+TIERS[offset]:return False
+    # Higher DEF tiers can legitimately add the second defense stat.
+    return candidate[4]==expected[4] or expected[4]<candidate[4]<={'incPDD','incMDD'}
+
+
+def crafting_routes(store,entry,row):
+    """Return direct recipes and compatible catalyst outcomes for a released item."""
+    if row.get('cash'):return ()
+    family=scroll_family(row)
+    tier=family[1] if family else 0
+    outputs=(entry.id,entry.id-tier) if tier else (entry.id,)
+    recipes=[recipe for recipe in store.recipes_for(*outputs) if recipe['req_skill_level']<=CRAFTING_CAP]
+    if not recipes:return ()
+    ids=set(outputs)
+    ids.update(part['item_id'] for recipe in recipes for part in recipe['ingredients'])
+    if tier:ids.add(CATALYST_ID)
+    items=store.entries('items',ids,released=True)
+    selected=items.get(entry.id)
+    if not selected or selected[0].name!=entry.name:return ()
+    skills=store.entries('skills',[recipe['discipline_skill_id'] for recipe in recipes])
+    routes=[]
+    for recipe in recipes:
+        skill=skills.get(recipe['discipline_skill_id'])
+        if not skill or skill[0].name!=recipe['discipline'] or skill[1].get('job_tier')!='Crafting':continue
+        if any(part['item_id'] not in items for part in recipe['ingredients']):continue
+        base=items.get(recipe['output_item_id'])
+        catalyst=None
+        if recipe['output_item_id']!=entry.id:
+            catalyst=items.get(CATALYST_ID)
+            base_family=scroll_family(base[1]) if base else None
+            if (recipe['discipline_skill_id']!=ARCFORGE_ID or not scroll_catalyst(catalyst)
+                    or not base_family or base_family[1]!=0 or not matches_outcome(base_family,tier,selected)):continue
+        ingredients=tuple((items[part['item_id']][0],part['count']) for part in recipe['ingredients'])
+        routes.append((recipe,base[0],ingredients,catalyst[0] if catalyst else None))
+    return tuple(routes)
+
+
 def recipe_proofs(store,meta,raw,*,now=None,guard=lambda:None):
     """Sources must already prove the base, every ingredient and the catalyst."""
     rows=verified_recipes(meta,raw,now=now);guard()
     if store.metadata().get('manifest')!=meta:raise ValueError('Stale recipe generation')
     catalyst=store.entry('items',CATALYST_ID)
-    if (not catalyst or catalyst[0].name!=CATALYST_NAME or catalyst[1].get('description')!=CATALYST_TEXT
-            or not store.available('items',CATALYST_ID)):return []
-    skill=store.entry('skills',92050000)
+    if not scroll_catalyst(catalyst) or not store.available('items',CATALYST_ID):return []
+    skill=store.entry('skills',ARCFORGE_ID)
     if not skill or skill[0].name!='Arcforge' or skill[1].get('job_tier')!='Crafting':return []
     proofs={}
     for recipe in rows:
         guard()
-        if (recipe['discipline']!='Arcforge' or recipe['discipline_skill_id']!=92050000
+        if (recipe['discipline']!='Arcforge' or recipe['discipline_skill_id']!=ARCFORGE_ID
                 or recipe['req_skill_level']>CRAFTING_CAP):continue
         identity=recipe['output_item_id'];base=store.entry('items',identity)
         if not base or not store.available('items',identity):continue
         family=scroll_family(base[1])
         if not family or family[1]!=0:continue
         if not all(store.available('items',part['item_id']) for part in recipe['ingredients']):continue
-        for offset,tier in enumerate(TIERS[1:],1):
+        for offset in range(1,len(TIERS)):
             target=store.entry('items',identity+offset)
-            if not target or store.available('items',identity+offset):continue
-            expected=(family[0],offset,*family[2:])
-            candidate=scroll_family(target[1])
-            if not candidate or candidate[:4]!=expected[:4] or target[0].name!=family[0]+': '+tier:continue
-            # Higher DEF tiers legitimately add the second defense as well:
-            # e.g. Cape Weapon Def. Lesser has PDD only, Chaos has PDD and MDD.
-            if candidate[4]!=expected[4] and not (expected[4]<candidate[4]<={'incPDD','incMDD'}):continue
+            if not matches_outcome(family,offset,target) or store.available('items',identity+offset):continue
             proofs[identity+offset]=dict(kind='items',id=identity+offset,name=target[0].name,detail={
                 'label':'Scroll crafting with catalyst','url':API+'recipes.json','basis':'Verified recipe and catalyst mechanics',
                 'recipe_id':recipe['id'],'base_item_id':identity,'catalyst_id':CATALYST_ID,
