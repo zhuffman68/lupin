@@ -9,7 +9,7 @@ remain in [VERIFICATION.md](../VERIFICATION.md).
 
 See [the patch record](PATCH_1.0.9.md) for downloads, installation and verification.
 
-- Database shows more monster drops and item sources, including named shops, quest start items, crafting routes, reward boxes and past Cash Shop offers. The built-in source pack can update from GitHub between releases.
+- Database shows more monster drops and item sources, including named shops, quest start items, crafting routes, reward boxes and past Cash Shop offers. The built-in source pack can update from GitHub between releases. Narrow navigation keeps the current category readable.
 - Item cards in Prices and Database show daily sale prices and counts in **History**, with seven- and 30-day views. **Where seen** can refresh recent shop sightings on demand.
 - Inventory prices handle wide scroll titles and the combined flash of inventory tabs and new-item borders more reliably.
 - English-to-Korean translation recognizes “congrats” and its common short forms.

@@ -2,7 +2,7 @@
 
 More Classic World item sources, a sale history chart, and steadier inventory prices.
 
-- **Database** adds monster drops, NPC shops, quest starting items, crafting routes, seasonal rewards and Cash Shop sources. Lupin checks its built-in source pack for updates on GitHub. An optional workbook import adds more community reports for personal use. [Database sources](https://github.com/zhuffman68/lupin/blob/v1.0.9/docs/DATABASE_SOURCES.md)
+- **Database** adds monster drops, NPC shops, quest starting items, crafting routes, seasonal rewards and Cash Shop sources. Compact breadcrumbs keep the active category readable. Lupin checks its built-in source pack for updates on GitHub. An optional workbook import adds more community reports for personal use. [Database sources](https://github.com/zhuffman68/lupin/blob/v1.0.9/docs/DATABASE_SOURCES.md)
 - **History** shows reported daily sale prices and counts over seven or 30 days. **Where seen** lets you refresh recent shop sightings without leaving the item card.
 - Inventory prices handle wide scroll names and simultaneous tab and new-item flashes more reliably.
 - English-to-Korean translation handles “congrats,” “grats” and other common variants.

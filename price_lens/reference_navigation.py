@@ -9,9 +9,16 @@ class Breadcrumb(QWidget):
     def __init__(self,parent=None):
         super().__init__(parent);self.parts=[];self.full_text=''
         self.setMinimumWidth(0);self.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
+        self.setFixedHeight(28)
         layout=QHBoxLayout(self);layout.setContentsMargins(0,0,0,0);layout.setSpacing(2)
-        self.root=QToolButton();self.root.clicked.connect(lambda:self.chosen.emit(0));layout.addWidget(self.root)
-        self.path=QToolButton();self.path.setMinimumWidth(0);self.path.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
+        self.root = QToolButton()
+        self.root.setFixedHeight(self.height())
+        self.root.clicked.connect(lambda: self.chosen.emit(0))
+        layout.addWidget(self.root)
+        self.path = QToolButton()
+        self.path.setMinimumWidth(0)
+        self.path.setFixedHeight(self.height())
+        self.path.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.path.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup);self.menu=QMenu(self.path);self.path.setMenu(self.menu)
         layout.addWidget(self.path)
         self.empty=QWidget();layout.addWidget(self.empty,1)
@@ -34,13 +41,20 @@ class Breadcrumb(QWidget):
     def text(self):return self.full_text
 
     def fit(self):
-        if not self.parts:return
-        width=max(0,self.width()-self.root.sizeHint().width()-4)
-        text='› '+' › '.join(self.parts[1:])+' ▾';metrics=self.path.fontMetrics()
-        self.path.setText(text.replace('&','&&'))
-        padding=max(6,self.path.sizeHint().width()-metrics.horizontalAdvance(text))
-        if self.path.sizeHint().width()>width:
-            self.path.setText(metrics.elidedText(text,Qt.TextElideMode.ElideMiddle,max(0,width-padding)).replace('&','&&'))
-        self.path.setFixedWidth(min(width,self.path.sizeHint().width()))
+        if len(self.parts) <= 1:
+            return
+        width = max(0, self.width() - self.root.sizeHint().width() - 4)
+        current = self.parts[-1]
+        full_path = '› ' + ' › '.join(self.parts[1:]) + ' ▾'
+        for text in (full_path, current + ' ▾', current):
+            self.path.setText(text.replace('&', '&&'))
+            if self.path.sizeHint().width() <= width:
+                break
+        else:
+            metrics = self.path.fontMetrics()
+            padding = max(6, self.path.sizeHint().width() - metrics.horizontalAdvance(current))
+            fitted = metrics.elidedText(current, Qt.TextElideMode.ElideMiddle, max(0, width - padding))
+            self.path.setText(fitted.replace('&', '&&'))
+        self.path.setFixedWidth(min(width, self.path.sizeHint().width()))
 
     def resizeEvent(self,event):super().resizeEvent(event);self.fit()

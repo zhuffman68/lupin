@@ -208,6 +208,22 @@ class DatabaseUiTests(unittest.TestCase):
         self.assertEqual(p.query.text(),'Leaf');self.assertEqual(p.scope,(('category','Equipment','Equipment'),))
         self.assertEqual(p.summary.text(),'1 results')
 
+    def test_compact_breadcrumb_keeps_current_category_and_ancestor_menu(self):
+        from price_lens.reference_navigation import Breadcrumb
+
+        breadcrumb = Breadcrumb(self.panel)
+        breadcrumb.path.setText('Equipment ▾')
+        label_width = breadcrumb.path.sizeHint().width()
+        breadcrumb.set_path('items', ())
+        breadcrumb.resize(breadcrumb.root.sizeHint().width() + label_width + 12, 28)
+        breadcrumb.set_path('items', (('category', 'Equipment', 'An unusually long ancestor category'),
+                                      ('type', 'Armor', 'Equipment')))
+
+        self.assertIn('Equipment', breadcrumb.path.text())
+        self.assertNotIn('…', breadcrumb.path.text())
+        self.assertEqual([action.text() for action in breadcrumb.menu.actions()],
+                         ['Items', 'An unusually long ancestor category', 'Equipment'])
+
     def test_named_quest_source_and_reward_round_trip_preserves_sources_subpage(self):
         p=self.panel;self.app.setProperty('reduceMotion',True);p.open(('items',1001));p.detail.tabs.setCurrentIndex(1)
         listing=p.detail.drop_list;quest=next(listing.item(i) for i,r in enumerate(listing.records) if r.get('target')==('quests',10002))
