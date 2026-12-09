@@ -1,0 +1,81 @@
+name: Daily Classic World prices
+
+on:
+  schedule:
+    - cron: '40 23 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: daily-classic-world-prices
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      MARKET_RELEASE: market-data
+      MARKET_FILE: lupin-market-v1.json.gz
+      MARKET_BACKUP: lupin-market-previous-v1.json.gz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the isolated market reader
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev xvfb xauth dbus-x11
+          make -C native/market-fetch OUT="$RUNNER_TEMP/lupin-market-fetch"
+
+      - name: Collect one shared publication
+        run: |
+          set -euo pipefail
+          lupin_market_dir="$RUNNER_TEMP/lupin-market-archive"
+          mkdir -p "$lupin_market_dir"
+          lupin_market_base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$MARKET_RELEASE"
+          lupin_previous_args=()
+          for lupin_name in "$MARKET_FILE" "$MARKET_BACKUP"; do
+            lupin_code=$(curl --silent --show-error --location --max-redirs 3 --max-time 45 \
+              --proto '=https' --proto-redir '=https' --max-filesize 8388608 --write-out '%{http_code}' \
+              --output "$lupin_market_dir/$MARKET_BACKUP" "$lupin_market_base/$lupin_name")
+            if [[ "$lupin_code" == 200 ]]; then
+              lupin_previous_args=(--previous "$lupin_market_dir/$MARKET_BACKUP")
+              break
+            fi
+            if [[ "$lupin_code" != 404 ]]; then
+              echo "Could not check the last published archive (HTTP $lupin_code)."
+              exit 1
+            fi
+            rm -- "$lupin_market_dir/$MARKET_BACKUP"
+          done
+          env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 \
+            xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' dbus-run-session -- \
+            python3 -m scripts.collect_market_archive --helper "$RUNNER_TEMP/lupin-market-fetch" \
+            "${lupin_previous_args[@]}" --output "$lupin_market_dir/$MARKET_FILE"
+
+      - name: Publish the shared archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          lupin_market_dir="$RUNNER_TEMP/lupin-market-archive"
+          if [[ ! -s "$lupin_market_dir/$MARKET_FILE" ]]; then
+            exit 0
+          fi
+          if lupin_prerelease=$(gh release view "$MARKET_RELEASE" --json isPrerelease --jq '.isPrerelease'); then
+            if [[ "$lupin_prerelease" != true ]]; then
+              echo 'The market data tag must belong to a prerelease.'
+              exit 1
+            fi
+          else
+            gh release create "$MARKET_RELEASE" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title 'Lupin market data' --notes 'Daily Classic World market references from MesoWatch. Lupin downloads this data automatically.'
+          fi
+          if [[ -s "$lupin_market_dir/$MARKET_BACKUP" ]]; then
+            gh release upload "$MARKET_RELEASE" "$lupin_market_dir/$MARKET_BACKUP" --clobber
+          fi
+          gh release upload "$MARKET_RELEASE" "$lupin_market_dir/$MARKET_FILE" --clobber
