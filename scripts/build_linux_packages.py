@@ -37,6 +37,7 @@ def main():
     shutil.copytree(stage, deb, symlinks=True)
     control = deb / "DEBIAN"
     control.mkdir()
+    control.chmod(0o755)
     size = sum(p.stat().st_size for p in deb.rglob("*") if p.is_file() and not p.is_symlink()) // 1024
     (control / "control").write_text(
         f"Package: lupin\nVersion: {__version__}-1\nArchitecture: amd64\n"
@@ -56,6 +57,8 @@ def main():
                 digest = hashlib.file_digest(stream, "md5").hexdigest()
             checksums.append(digest + "  " + path.relative_to(deb).as_posix())
     (control / "md5sums").write_text("\n".join(checksums) + "\n")
+    for path in (control / "control", control / "md5sums"):
+        path.chmod(0o644)
     output = ROOT / f"dist/lupin_{__version__}-1_amd64.deb"
     subprocess.run(["dpkg-deb", "--root-owner-group", "--threads-max=2", "-Zxz", "-z6", "--build", str(deb), str(output)], check=True)
     arch = build / "arch"

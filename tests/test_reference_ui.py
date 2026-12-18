@@ -242,6 +242,10 @@ class DatabaseUiTests(unittest.TestCase):
             listing.activate_row(listing.item(0));p.go_back();self.app.processEvents();self.assertEqual(p.selected.key,('maps',100))
 
     def test_price_refresh_keeps_card_geometry_and_only_updates_retained_price_fields(self):
+        # The standalone fixture has no main-window stylesheet. Match the
+        # bundled 12px interface instead of Wine's fallback system face.
+        from price_lens.fonts import interface_font
+        self.panel.setFont(interface_font(12))
         p=self.panel;self.app.setProperty('reduceMotion',True);p.open(('items',1001));self.app.processEvents()
         view=p.detail;name=view.item_name;geometry=view.geometry();panel=view.tabs.geometry()
         for count,price in ((100,999999),(200,1),(300,10000)):

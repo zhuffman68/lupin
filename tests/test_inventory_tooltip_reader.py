@@ -427,6 +427,9 @@ class InventoryTooltipReaderTests(unittest.TestCase):
     def test_peak_tab_flash_and_faint_outline_keep_a_wide_consumable_bound(self):
         from price_lens.tooltip_association import TooltipAssociation
         font=QFont(self.font);font.setPixelSize(16)
+        # Match the horizontal glyph spacing of the reference fixture.
+        # Windows full hinting snaps advances before fractional downscaling.
+        font.setHintingPreference(QFont.HintingPreference.PreferVerticalHinting)
         name='One-Handed Axe Attack Scroll: Intermediate'
         for scale in (.75,1,1.25,1.5,2):
             with self.subTest(scale=scale):

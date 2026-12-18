@@ -74,6 +74,11 @@ def main():
         if path.is_file():
             path.chmod(0o755)
     assert_public_tree(STAGE)
+    # copy2 preserves private checkout and compiler modes. Only normalize
+    # the verified public payload, never its input files or symlink targets.
+    for path in (STAGE, *STAGE.rglob('*')):
+        if not path.is_symlink():
+            path.chmod(0o755 if path.is_dir() or path.stat().st_mode & 0o100 else 0o644)
     size = sum(p.stat().st_size for p in STAGE.rglob("*") if p.is_file() and not p.is_symlink())
     print("Linux staging tree:", STAGE, f"({size / 1024 / 1024:.1f} MiB)", flush=True)
 

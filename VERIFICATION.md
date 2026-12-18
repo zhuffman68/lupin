@@ -25,6 +25,21 @@ The [release verification report](https://github.com/zhuffman68/lupin/releases/d
 records final package checks and limits. The signed update requires
 reconnecting display sharing. Older entries below describe their dated builds.
 
+### Package permissions and font fixtures
+
+The release checks inspect the Linux payload for root ownership and
+ordinary-user access. Staging normalizes modes after the public-tree
+check so a restrictive build umask cannot lock users out.
+
+In Wine, the standalone database widget changed width by three pixels
+using its fallback font. The test now uses Lupin's bundled 12px interface
+font. A generated Inter scroll title at 75% scale was unreadable with
+Wine's full hinting and readable with vertical or no hinting. The fixture
+pins vertical hinting for consistent spacing across platforms. This
+checks tab flashes, slot outlines and title recognition at all five
+scales. It does not establish recognition of every small rasterized
+title in a live client. The OCR implementation is unchanged by this test adjustment.
+
 ## Item header and refresh feedback — 2026-12-18
 
 Isolated Linux fixtures covered the 460- and 520-pixel windows, long
