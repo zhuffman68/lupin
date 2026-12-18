@@ -9,10 +9,29 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFileDialog, QTableWidgetItem, QVBoxLayout, QWidget
 
 from .experience import ExperienceTracker, SessionHistory, Run, Reading, MAX_GAP, duration_text, clock_text
-from .mesos import PickupTracker
+from .mesos import ItemReceipt, PickupTracker
+from .overlay_layout import PICKUP_KEY
 from .tracking_identity import TrackingIdentity, proof_pixels
 from .reader_metrics import ReaderMetrics
 
+
+PICKUP_COVER_NOTICE_DELAY = 1.0
+
+
+def pickup_history_note(row):
+    """Historical logs combined interruptions and fleeting OCR mismatches."""
+    if row.get('meso_basis') != 'pickups':
+        return 'Based on wallet changes'
+    gaps = row.get('pickup_gaps', 0)
+    if row.get('pickup_gap_basis') != 'interruptions':
+        return f'Legacy pickup warnings · {gaps:,}\nIncludes brief reading uncertainty.'
+    unconfirmed = row.get('pickup_unconfirmed')
+    if row.get('mesos') is None and row.get('item_quantity') is None and not (gaps or unconfirmed):
+        return 'No pickup log reading'
+    note = f'Pickup interruptions · {gaps:,}'
+    if unconfirmed:
+        note += f'\nUnconfirmed pickup readings · {unconfirmed:,}\nOnly confirmed pickups contribute to totals.'
+    return note
 
 
 class ExperiencePanel(QWidget):
@@ -20,21 +39,29 @@ class ExperiencePanel(QWidget):
     enabled_changed = Signal(bool)
     overlay_changed = Signal(bool)
     meso_overlay_changed = Signal(bool)
+    pickup_overlay_changed = Signal(bool)
     tracking_epoch_changed = Signal(int)
 
-    def __init__(self, history_path, *, parent=None):
+    def __init__(self, history_path, *, parent=None, pickup_media=None):
         super().__init__(parent)
         self.tracker = ExperienceTracker()
         self.mesos = PickupTracker()
         self.identity = TrackingIdentity()
         self.metrics = ReaderMetrics()
         self.pickup_issue = ''
+        self.pickup_covered_since = None
+        self.pickup_unreadable_since = None
         self.numeric_snapshot = None
         self.numeric_at = 0.0
         self.numeric_state = None
         self.rendered_numbers = None
         self.session_checkpoint = 0.0
         self.history = None
+        self.history_records = []
+        self.pickup_media = pickup_media
+        self.pickup_details = None
+        self.saved_pickup_details = None
+        self.journal = self.journal_store = None
         self.storage_error = ""
         try:
             self.history = SessionHistory(history_path)
@@ -117,8 +144,7 @@ class ExperiencePanel(QWidget):
         issue='' if connected else 'reading-paused' if reason=='reading-paused' else 'unverified'
         changed=self.connected!=bool(connected) or issue!=self.connection_issue
         if self.connected and not connected:
-            self.interrupt_context()
-            self.mesos.interrupt()
+            self.interrupt_context(lost=issue != 'reading-paused')
         self.connected = bool(connected)
         self.connection_issue=issue
         if (self.connected and self.recognition_held
@@ -130,7 +156,7 @@ class ExperiencePanel(QWidget):
         if refresh or changed:self.refresh()
         if changed:self.changed.emit()
 
-    def interrupt_context(self):
+    def interrupt_context(self, *, lost=True):
         if self.requested and not self.recognition_held:
             if not self.user_paused:self.hold_pace()
             self.recognition_held=True
@@ -139,7 +165,8 @@ class ExperiencePanel(QWidget):
             self.paused_context_ready=False
             self.pause_match_at=None;self.pause_match_reading=None;self.pause_match_key=None
         self.tracker.interrupt()
-        self.mesos.interrupt()
+        self.mesos.interrupt(lost=lost and self.requested and not self.user_paused)
+        self.record_pickup_issue('')
         self.identity.candidate=None
         if self.tracker.current:self.identity_ready=False
         if self.user_paused and self.tracker.current and self.tracker.current.character:
@@ -228,7 +255,7 @@ class ExperiencePanel(QWidget):
             self.tracker.current=replace(resumed_level,at=previous.at)
             self.tracker.bounds=(max(prior.bounds[0],resumed_level.bounds[0]),
                                  min(prior.bounds[1],resumed_level.bounds[1]))
-            self.tracker.baseline=None;self.tracker.candidate=None;self.tracker.recovery.clear()
+            self.tracker.baseline=None;self.tracker.candidate=None;self.tracker.clear_recovery()
         accepted = self.tracker.ingest(payload, at) if 'experience' in result else False
         if accepted:
             display_name=self.identity.accept(payload,at)
@@ -248,8 +275,9 @@ class ExperiencePanel(QWidget):
                 self.last_character = identity
                 self.refresh_history()
         self.map_input.setPlaceholderText(self.tracker.map_name or "Use the detected map")
-        self.persist_completed()
-        if accepted and previous and not previous.same_character(self.tracker.current):
+        switched = bool(accepted and previous and not previous.same_character(self.tracker.current))
+        self.persist_completed(final=switched)
+        if switched:
             self.watch_totals = {"seconds":0.0,"progress":0.0,"exp":0.0}
             self.watch_approximate = False
             self.watch_epoch = time.time()
@@ -273,10 +301,20 @@ class ExperiencePanel(QWidget):
                          'invalid_output','unreadable','checking_name','checking_character',''):
             return
         if issue==self.pickup_issue:return
-        self.pickup_issue=issue
+        if issue == 'worker_timeout' and self.requested and not self.user_paused:
+            self.mesos.note_interruption()
+        self.record_pickup_issue(issue)
         if self.requested:
-            self.refresh_mesos(self.numeric_values(),False)
+            now = time.monotonic()
+            self.refresh_notice(self.numeric_values(now), now)
             self.changed.emit()
+
+    def record_pickup_issue(self, issue):
+        if issue != 'unreadable':
+            self.pickup_unreadable_since = None
+        if issue != self.pickup_issue:
+            self.pickup_issue = issue
+            self.pickup_covered_since = time.monotonic() if issue == 'covered' else None
 
     def feed_pickups(self, result, *, same_character=True):
         """Admit a pickup job without depending on EXP numerical candidates.
@@ -295,26 +333,36 @@ class ExperiencePanel(QWidget):
             proof=result['pickupNameProof'];pixels=proof_pixels(proof)
             if pixels is None:
                 self.metrics.record('pickup.name_missing')
-                self.pickup_issue='checking_name';return
+                self.record_pickup_issue('checking_name');return
             matched=self.identity.visual_match(reference,pixels,proof,reference.name)[0]
             if not matched:
                 self.metrics.record('pickup.name_changed')
                 self.tick_mesos();self.interrupt_context()
-                self.pickup_issue='checking_character';return
+                self.record_pickup_issue('checking_character');return
         if not same_character or self.tracker.current and not self.identity_ready and not matched:
             self.metrics.record('pickup.character_unconfirmed')
-            self.pickup_issue='checking_character';return
+            self.record_pickup_issue('checking_character');return
         payload=result.get('pickups')
         self.tick_mesos()
         before=self.mesos.gain
+        self.mesos.metrics=self.metrics
         self.mesos.ingest(payload,result['atMs']/1000)
         self.metrics.record('pickup.accepted')
         if self.mesos.gain>before:self.metrics.record('pickup.credited')
         if isinstance(payload,dict) and payload.get('covered'):
-            self.pickup_issue='covered'
-        elif self.mesos.parse(payload) is None or (payload.get('state')=='unreadable' and not payload.get('lines')):
-            self.pickup_issue='unreadable'
-        else:self.pickup_issue=''
+            self.record_pickup_issue('covered')
+        elif self.mesos.parse(payload) is None:
+            self.record_pickup_issue('invalid_output')
+        elif payload.get('state') == 'unreadable':
+            # A short run of unresolved ink is ordinary while text fades.
+            # Do not flash a notice for each failed frame.
+            at = result['atMs']/1000
+            if self.pickup_unreadable_since is None:
+                self.record_pickup_issue('')
+                self.pickup_unreadable_since = at
+            elif at - self.pickup_unreadable_since >= self.mesos.MAX_GAP:
+                self.record_pickup_issue('unreadable')
+        else:self.record_pickup_issue('')
 
     def start(self):
         if not self.connected:return
@@ -326,7 +374,7 @@ class ExperiencePanel(QWidget):
             self.tracker.map_name='';self.tracker.map_candidate=None
             self.tracker.map_count=0;self.tracker.last_map_at=None;self.tracker.read_issue=''
             self.identity=TrackingIdentity();self.identity_ready=True;self.last_character=None
-            self.pickup_issue=''
+            self.record_pickup_issue('')
             self.requested=True;self.user_paused=False;self.paused_window=None
             self.paused_meso_rate=None;self.reacquiring=True
             self.recognition_held=False
@@ -346,8 +394,7 @@ class ExperiencePanel(QWidget):
     def stop(self):
         self.tick_mesos()
         self.invalidate_tracking()
-        self.finish_meso_only('Stopped')
-        self.tracker.finish("Stopped");self.persist_completed()
+        self.finish_watch('Stopped')
         self.requested=False;self.user_paused=False;self.paused_window=None
         self.paused_meso_rate=None;self.reacquiring=False
         self.recognition_held=False
@@ -371,12 +418,12 @@ class ExperiencePanel(QWidget):
         self.reacquiring=not self.user_paused
         self.tracker.pause(self.user_paused)
         self.mesos.pause(self.user_paused)
+        self.record_pickup_issue('')
         self.refresh()
         self.changed.emit()
 
     def save(self):
-        self.tracker.finish("Session reset")
-        self.persist_completed()
+        self.finish_watch('Session reset')
         self.watch_totals = {"seconds":0.0,"progress":0.0,"exp":0.0}
         self.watch_epoch = time.time()
         self.watch_approximate = False
@@ -387,7 +434,7 @@ class ExperiencePanel(QWidget):
         self.refresh()
         self.changed.emit()
 
-    def persist_completed(self):
+    def persist_completed(self, *, final=False):
         if not self.history:
             return
         saved = False
@@ -395,7 +442,8 @@ class ExperiencePanel(QWidget):
             try:
                 run = self.tracker.completed[0]
                 if not getattr(run, '_meso_saved', False):
-                    for key,value in self.mesos.checkpoint().items():setattr(run,key,value)
+                    last = final and len(self.tracker.completed) == 1
+                    for key,value in self.mesos.checkpoint(final=last).items():setattr(run,key,value)
                     run.session_seconds = max(0,self.mesos.seconds-self.session_checkpoint)
                     self.session_checkpoint = self.mesos.seconds
                     run._meso_saved = True
@@ -425,8 +473,9 @@ class ExperiencePanel(QWidget):
         self.numeric_state=state;self.numeric_at=now
         self.numeric_snapshot=dict(run=run,reading=reading,window=window.copy(),totals=self.totals(),
             meso_gain=self.mesos.gain,meso_observed=self.mesos.observed,last_pickup=self.mesos.last_pickup,
-            meso_rate=(self.paused_meso_rate if meso_held else self.mesos.rate(now)) if self.mesos.observed else None,
-            meso_gaps=self.mesos.gaps)
+            item_quantity=self.mesos.item_count if self.mesos.observed else None,
+            item_revision=self.mesos.item_revision,last_item=self.mesos.last_item,
+            meso_rate=(self.paused_meso_rate if meso_held else self.mesos.rate(now)) if self.mesos.observed else None)
         return self.numeric_snapshot
 
     def set_presentation_active(self,active):
@@ -448,7 +497,7 @@ class ExperiencePanel(QWidget):
     def refresh(self, *_):
         tracker = self.tracker
         reading, run = tracker.current, tracker.run
-        fresh = self.connected and tracker.fresh(time.monotonic())
+        now = time.monotonic()
         self.tick_mesos()
         display=getattr(self,'presentation_active',True) and not self.window().isMinimized()
         if display:self.elapsed.setText(clock_text(self.mesos.seconds))
@@ -458,12 +507,14 @@ class ExperiencePanel(QWidget):
         if controls!=getattr(self,'_controls_key',None):
             self._controls_key=controls
             if reading:
-                self.character.setText(reading.character or 'Character')
+                name = reading.character or 'Character'
+                self.character.setText(name)
+                self.character.setToolTip(name)
                 self.level_label.setText(f'Level {reading.level}')
             self.character.setVisible(reading is not None)
             self.level_label.setVisible(reading is not None)
             self.pause_button.setEnabled(self.enabled and (not self.user_paused or self.paused_context_ready))
-            self.pause_button.setText("Resume" if self.user_paused else "Pause")
+            self.pause_button.setText('Resume tracking' if self.user_paused else 'Pause tracking')
             self.start_button.setVisible(not self.requested)
             self.start_button.setEnabled(self.connected)
             self.pause_button.setVisible(self.requested)
@@ -475,88 +526,109 @@ class ExperiencePanel(QWidget):
                 display_map=map_name.split(': ',1)[1]
             self.map_label.setText(display_map)
             self.map_label.setToolTip(map_name)
-            self.map_label.setVisible(bool(map_name))
-        values=self.numeric_values();update=display and values is not self.rendered_numbers
-        if update:self.rendered_numbers=values;self.refresh_numbers(values)
-        state=('' if not self.requested else
-               ("Screen reading paused · session held." if self.connection_issue=='reading-paused'
-                else "Waiting for Classic World · session held.") if not self.connected else
-               f"Confirming {reading.character} · session held." if self.recognition_held and reading else
-               f"Paused · waiting for {reading.character}." if self.user_paused and not self.paused_context_ready and reading else
-               "Paused · elapsed time and gains are held." if self.user_paused else
-               self.exp_waiting()[0] if reading and not fresh else
-               '' if run else "Waiting for a readable EXP bar…")
-        self.state.setText(self.storage_error or state)
-        self.state.setVisible(bool(self.storage_error or state))
-        self.refresh_mesos(values,update)
+        values = self.numeric_values(now)
+        update = display and values is not self.rendered_numbers
+        if update:
+            self.rendered_numbers = values
+            self.refresh_numbers(values)
+            self.refresh_mesos(values)
+            self.refresh_pickup_card(values)
+        self.refresh_notice(values, now)
+        self.items_button.setEnabled(self.requested or self.mesos.item_count > 0)
+        if (update and self.pickup_details is not None and self.pickup_details.isVisible()
+                and (values['item_revision'], values['meso_observed']) != self._pickup_details_revision):
+            self.refresh_live_pickups()
+
+    def refresh_notice(self, values, now):
+        notices = self.tracking_notices(values, now)
+        if notices and self.state.isHidden():
+            self.state.show()
+        self.state.setText(notices[0] if notices else '')
+        details = '\n'.join(notices)
+        if details != self.state.toolTip():
+            self.state.setToolTip(details)
+        if not notices and not self.state.isHidden():
+            self.state.hide()
+
+    def tracking_notices(self, values, now):
+        if self.storage_error:
+            return (self.storage_error,)
+        if not self.requested:
+            return ()
+        if not self.connected:
+            if self.connection_issue == 'reading-paused':
+                return ('Screen reading paused · session held.',)
+            return ('Waiting for Classic World · session held.',)
+        reading = self.tracker.current
+        if self.recognition_held and reading:
+            return (f'Confirming {reading.character} · session held.',)
+        if self.user_paused:
+            if not self.paused_context_ready and reading:
+                return (f'Paused · waiting for {reading.character}.',)
+            return ('Paused · elapsed time and gains are held.',)
+
+        notices = []
+        if self.pickup_issue:
+            notices.append(self.pickup_waiting())
+        if reading and not self.tracker.fresh(now):
+            notices.append(self.exp_waiting()[0])
+        if not values['run']:
+            notices.append('Waiting for a readable EXP bar…')
+        elif values['window']['rate'] is None:
+            remaining = max(1, 30 - int(values['window']['seconds']))
+            notices.append(f'Measuring pace · {remaining}s of clear EXP readings remaining')
+        if not self.pickup_issue and self.mesos.last_seen is not None and not self.mesos.fresh(now):
+            notices.append('Waiting for a fresh pickup reading…')
+        return tuple(notice for notice in notices if notice)
 
     def refresh_numbers(self,values):
         run=values['run'];reading=values['reading'];window=values['window'];totals=values['totals']
         target=reading.level+1 if reading and reading.level<200 else '—'
         self.eta_caption.setText(f'Level {target} · ETA')
+        raw_values = ('—', '—', '—')
         if run:
             rate,hour=window['rate'],window['exp_hour'];prefix='≈' if run.approximate_exp else ''
-            if self.display_mode=='raw':
-                self.rate.setText(f'{prefix}{hour/60:,.0f} EXP' if hour is not None else '—')
-                self.hour_rate.setText(f'{prefix}{hour:,.0f} EXP' if hour is not None else '—')
-            else:
-                self.rate.setText(f'{rate*60:+.2f}%' if rate is not None else '—')
-                self.hour_rate.setText(f'{rate*3600:+.1f}%' if rate is not None else '—')
-            self.raw_hint.setText(f"{prefix}{totals['exp']:+,.0f} EXP gained · {prefix}{hour/60:,.0f}/min · {prefix}{hour:,.0f}/hour" if hour is not None else '')
-            self.raw_hint.setVisible(self.display_mode=='both' and hour is not None)
-            self.observation.setText('' if rate is not None else f"Measuring pace · {max(0,30-round(window['seconds']))}s of clear EXP readings remaining")
             approximate=self.watch_approximate or run.approximate_exp or any(r.approximate_exp for r in self.tracker.completed if r.started>=self.watch_epoch)
             total_prefix='≈' if approximate else ''
-            self.gain.setText(f"{total_prefix}{totals['exp']:+,.0f} EXP" if self.display_mode=='raw' else f"{totals['progress']:+.2f}%")
+            raw_values = (f"{total_prefix}{totals['exp']:+,.0f} EXP",
+                          f'{prefix}{hour/60:,.0f} EXP' if hour is not None else '—',
+                          f'{prefix}{hour:,.0f} EXP' if hour is not None else '—')
+            values_for_display = raw_values if self.display_mode == 'raw' else (
+                f"{totals['progress']:+.2f}%",
+                f'{rate*60:+.2f}%' if rate is not None else '—',
+                f'{rate*3600:+.1f}%' if rate is not None else '—',
+            )
             self.eta.setText(duration_text(window['eta']) if rate is not None and rate>0 else '—')
         else:
-            self.rate.setText('—');self.hour_rate.setText('—');self.raw_hint.hide();self.observation.setText('');self.gain.setText('—');self.eta.setText('—')
-        self.observation.setVisible(bool(self.observation.text()))
+            values_for_display = raw_values
+            self.eta.setText('—')
+        for figure, text in zip((self.gain, self.rate, self.hour_rate), values_for_display):
+            figure.setText(text)
+        show_both = self.display_mode == 'both'
+        for figure, text in zip(self.raw_figures, raw_values):
+            figure.setVisible(show_both)
+            if show_both:
+                figure.setText(text)
 
-    def refresh_mesos(self,values,update):
-        pickups = self.mesos
-        now = time.monotonic()
-        if update:
-            self.meso_gain.setText(f"{values['meso_gain']:+,} mesos" if values['meso_observed'] else '—')
-            rate=values['meso_rate']
-            self.meso_rate.setText(f'{rate:+,.0f} mesos' if rate is not None else '—')
-            self.meso_hour.setText(f'{rate*60:+,.0f} mesos' if rate is not None else '—')
-            for caption in self.meso_captions:caption.setVisible(values['meso_observed'])
-        if not self.requested:
-            status = ''
-        elif not self.connected:
-            status = ('Screen reading paused · pickups held.' if self.connection_issue=='reading-paused'
-                      else 'Waiting for Classic World · pickups held.')
-        elif self.user_paused:
-            status = 'Paused · recent pace held.'
-        elif self.recognition_held:
-            status = 'Confirming the captured character · pickups held.'
-        elif self.pickup_issue:
-            status = self.pickup_waiting()[0]
-        elif pickups.fresh(now):
-            status = 'Recent pace · watching pickups' + (f" · {values['meso_gaps']} gap(s)" if values['meso_gaps'] else '')
-        elif pickups.candidate:
-            status = 'Confirming pickup message…'
-        elif pickups.last_seen is not None:
-            status = 'Waiting for a fresh pickup reading…'
-        else:
-            status = 'Watching for pickup messages…'
-        self.meso_status.setText(status)
-        self.meso_status.setVisible(bool(status))
+    def refresh_mesos(self, values):
+        self.meso_gain.setText(f"{values['meso_gain']:+,} mesos" if values['meso_observed'] else '—')
+        rate = values['meso_rate']
+        self.meso_rate.setText(f'{rate:+,.0f} mesos' if rate is not None else '—')
+        self.meso_hour.setText(f'{rate*60:+,.0f} mesos' if rate is not None else '—')
 
     def pickup_waiting(self):
         return {
-            'covered':('Pickup log covered · waiting for a clear view.','Log covered'),
-            'late_frame':('Pickup reading delayed · waiting for a fresh frame.','Reading delayed'),
-            'worker_timeout':('Pickup reader delayed · retrying.','Reader delayed'),
-            'worker_unavailable':('Pickup reader restarting…','Restarting reader'),
-            'invalid_output':('Pickup reader retrying…','Retrying reader'),
-            'unreadable':('Reading pickup messages…','Reading pickups'),
-            'checking_name':('Character name unreadable · pickups are held.','Checking name'),
-            'checking_character':('Confirming the captured character · pickups are held.','Checking character'),
-        }.get(self.pickup_issue,('Waiting for a fresh pickup reading…','Reading pickups'))
+            'covered':'Pickup log covered · waiting for a clear view.',
+            'late_frame':'Pickup reading delayed · waiting for a fresh frame.',
+            'worker_timeout':'Pickup reader delayed · retrying.',
+            'worker_unavailable':'Pickup reader restarting…',
+            'invalid_output':'Pickup reader retrying…',
+            'unreadable':'Reading pickup messages…',
+            'checking_name':'Character name unreadable · pickups are held.',
+            'checking_character':'Confirming the captured character · pickups are held.',
+        }.get(self.pickup_issue,'Waiting for a fresh pickup reading…')
 
-    def overlay_rows(self, now=None):
+    def overlay_rows(self, now=None, *, include_pickups=False):
         now=time.monotonic() if now is None else now
         if not self.requested or self.recognition_held or self.user_paused and not self.paused_context_ready:
             return []
@@ -567,39 +639,118 @@ class ExperiencePanel(QWidget):
         prefix='≈' if self.watch_approximate or run and run.approximate_exp else ''
         gain=f"{prefix}{totals['exp']:+,.0f} EXP" if raw else f"{totals['progress']:+.2f}%"
         if not run and not totals['seconds']:gain='—'
-        minute=f'{prefix}{hour/60:,.0f} EXP' if raw and hour is not None else f'{rate*60:+.2f}%' if rate is not None else '—'
-        hourly=f'{prefix}{hour:,.0f} EXP' if raw and hour is not None else f'{rate*3600:+.1f}%' if rate is not None else '—'
-        status='Paused' if held else f"Measuring pace · {max(0,30-round(window['seconds']))}s" if rate is None else ''
+        if raw:
+            minute=f'{prefix}{hour/60:,.0f} EXP' if hour is not None else '—'
+            hourly=f'{prefix}{hour:,.0f} EXP' if hour is not None else '—'
+        else:
+            minute=f'{rate*60:+.2f}%' if rate is not None else '—'
+            hourly=f'{rate*3600:+.1f}%' if rate is not None else '—'
+        pace_seconds=int(window['seconds'])
+        status='Paused' if held else f'Measuring pace · {max(1,30-pace_seconds)}s' if rate is None else ''
         if not held and not tracker.fresh(now):status=self.exp_waiting()[0]
-        note='Paused' if held else self.exp_waiting()[1] if not tracker.fresh(now) else f"Reading pace · {round(window['seconds'])}/30s" if rate is None else ''
+        note='Paused' if held else self.exp_waiting()[1] if not tracker.fresh(now) else f'Reading pace · {min(29,pace_seconds)}/30s' if rate is None else ''
         eta=duration_text(window['eta']) if window['eta'] is not None else '—'
-        target=reading.level+1 if reading and reading.level<200 else '—'
         progress=f'{reading.percent/100:.2f}%' if reading else '—'
         clock=clock_text(self.mesos.seconds)
         exp=dict(key='experience',kind='tracking',name='EXP'+(f' · {reading.character} · Lv. {reading.level}' if reading else ''),
             text=gain,color='#e4bd7b',metrics=[('Gained',gain),('Per minute',minute),('Per hour',hourly)],
-            footer=f'Level {target} · ETA {eta}',status=status,compact_note=note,
+            footer=f'ETA {eta}',status=status,compact_note=note,
             basis='',clock=clock,progress=progress)
+        if not raw:
+            exp['raw_hour']=f'{prefix}{hour:+,.0f} EXP/hr' if hour is not None else '— EXP/hr'
         if self.display_mode=='both' and hour is not None:
-            exp['secondary']=f"{prefix}{totals['exp']:+,.0f} EXP · {prefix}{hour/60:,.0f} EXP/min · {prefix}{hour:,.0f} EXP/hour"
+            exp['raw_gain']=f"{prefix}{totals['exp']:+,.0f} EXP"
         pickups=self.mesos;meso_rate=values['meso_rate']
-        waiting=self.pickup_waiting()
-        meso_status=('Paused' if held else waiting[0] if self.pickup_issue or not pickups.fresh(now) else 'Watching pickup messages')
-        if pickups.gaps:meso_status+=f' · {pickups.gaps} gap(s)'
+        meso_status=('Paused' if held else self.pickup_waiting() if self.pickup_issue or not pickups.fresh(now) else 'Watching pickup messages')
+        covered=self.pickup_covered_since is not None and now-self.pickup_covered_since>=PICKUP_COVER_NOTICE_DELAY
         total=f"{values['meso_gain']:+,}" if values['meso_observed'] else '—'
         last=values['last_pickup'];last_text=f'Last pickup: +{last:,}' if last is not None else 'Last pickup: —'
         meso=dict(key='meso-gain',kind='tracking',name='Meso gained',text=total,color='#b7d4a9',
             metrics=[('Picked up',total),('Per minute',f'{meso_rate:+,.0f}' if meso_rate is not None else '—'),
                      ('Per hour',f'{meso_rate*60:+,.0f}' if meso_rate is not None else '—')],footer=last_text,
-            status=meso_status,compact_note='Paused' if held else waiting[1] if self.pickup_issue or not pickups.fresh(now) else '',
+            status=meso_status,compact_note='Paused' if held else 'Log covered' if covered else '',
             basis='',clock=clock,progress='')
-        return [exp,meso]
+        if not include_pickups:
+            return [exp, meso]
+        receipt = pickups.last_item
+        item = pickups.catalog_item(receipt) if receipt else None
+        pickup = dict(key=PICKUP_KEY, kind='pickup',
+                      text=f'{pickups.item_count:,}' if pickups.observed else '—',
+                      name=item.name if item else receipt.name if receipt else '',
+                      receipt_id=receipt.identity if receipt else None,
+                      quantity=f'×{receipt.quantity:,}' if receipt else '',
+                      item_id=item.game_id if item else None)
+        return [pickup, exp, meso]
+
+    def set_pickup_catalog(self, catalog):
+        if self.mesos.catalog is catalog:
+            return
+        self.mesos.set_catalog(catalog)
+        if self.rendered_numbers is not None:
+            self.refresh_pickup_card(self.rendered_numbers)
+        for details in (self.pickup_details, self.saved_pickup_details):
+            if details is not None:
+                details.catalog_changed()
+
+    def refresh_pickup_card(self, values):
+        quantity = values['item_quantity']
+        self.items_count.setText('—' if quantity is None else f'{quantity:,}')
+        receipt = values['last_item']
+        self.latest_pickup.present(receipt, self.mesos.catalog_item(receipt) if receipt is not None else None)
+
+    def open_item_pickups(self):
+        if self.pickup_details is None:
+            from .experience_widgets import PickupDetails
+            self.pickup_details = PickupDetails(self, self.pickup_media, self.mesos.catalog_item,
+                                                image_scope='training-live-pickups')
+        self.refresh_live_pickups()
+        self.pickup_details.open()
+
+    def refresh_live_pickups(self):
+        self._pickup_details_revision = self.mesos.item_revision, self.mesos.observed
+        quantity = self.mesos.item_count if self.mesos.observed else None
+        self.pickup_details.present(self.mesos.items.values(), quantity)
+
+    def selected_history_run(self):
+        row = self.table.currentRow()
+        return self.history_records[row] if 0 <= row < len(self.history_records) else None
+
+    def update_history_item_button(self):
+        run = self.selected_history_run()
+        self.history_items_button.setEnabled(bool(run and run.get('item_quantity') is not None))
+
+    def open_journal(self):
+        if not self.history:return
+        if self.journal is None:
+            from .drop_journal import DropJournal
+            self.journal=DropJournal(self.history_dialog)
+        self.journal.present(self.history,self.journal_store)
+
+    def open_saved_pickups(self):
+        run = self.selected_history_run()
+        if not run or not self.history or run.get('item_quantity') is None:
+            return
+        try:
+            pickups = self.history.pickups(run['id'])
+        except (OSError, sqlite3.Error, ValueError) as error:
+            self.storage_error = 'Could not read saved item pickups: ' + str(error)
+            self.refresh()
+            return
+        if not isinstance(pickups, list):
+            return
+        if self.saved_pickup_details is None:
+            from .experience_widgets import PickupDetails
+            self.saved_pickup_details = PickupDetails(self.history_dialog, self.pickup_media, self.mesos.catalog_item,
+                                                      image_scope='training-saved-pickups')
+        items = (ItemReceipt.parse(item) for item in pickups[:PickupTracker.MAX_ITEM_TYPES])
+        self.saved_pickup_details.present((item for item in items if item), run.get('item_quantity'))
+        self.saved_pickup_details.open()
 
     def refresh_history(self, *_):
         if not self.history:
             return
         try:
-            rows = self.history.rows()
+            rows = self.history.rows(include_items=False)
         except (OSError, sqlite3.Error, ValueError) as error:
             self.storage_error = "Could not read session history: " + str(error)
             return
@@ -614,6 +765,7 @@ class ExperiencePanel(QWidget):
         self.filter.blockSignals(False)
         selected=self.filter.currentData()
         rows = [row for row in rows if not selected or row["character"] == selected]
+        self.history_records = rows
         self.table.setRowCount(len(rows))
         from .experience_widgets import history_headers
         history_headers(self)
@@ -621,16 +773,25 @@ class ExperiencePanel(QWidget):
         bests = {}
         for index, row in enumerate(rows):
             rate = row["progress"]/row["seconds"]*60 if row["seconds"] else 0
-            raw_rate = row["exp"]/row["seconds"]*60 if row["seconds"] else 0
+            raw_seconds = row.get('raw_exp_seconds')
+            if raw_seconds is None:
+                raw_seconds = row['seconds']
+            raw_rate = row['exp'] / raw_seconds * 60 if raw_seconds else 0
             raw_prefix = "≈" if row["approximate_exp"] else ""
             date = datetime.fromtimestamp(row["started"]).strftime("%b %d %H:%M")
             values = [f"{row['map_name']}\n{date}", str(row["start_level"]) + (f"→{row['end_level']}" if row["end_level"] != row["start_level"] else ""),
                       duration_text(row.get('session_seconds') if row.get('session_seconds') is not None else row['seconds']),(f"{raw_prefix}{row['exp']:+,.0f}" if self.display_mode=="raw" else f"{row['progress']:+.2f}%"),
                       (f"{raw_prefix}{raw_rate:,.0f}" if self.display_mode=="raw" else f"{rate:+.2f}%"),
                       f"{row['mesos']:+,}" if row.get('mesos') is not None else '—']
+            tip = (f"{row['character']} · {row['job']}\n{row['notes']}\n{row['reason']} · {row['gaps']} EXP gap(s)\n"
+                   + pickup_history_note(row))
+            if row.get('raw_exp_gaps'):
+                tip += f"\n{row['raw_exp_gaps']} EXP interval(s) measured in percentage only"
+            if row.get('item_quantity') is not None:
+                tip += f"\n{row['item_quantity']:,} items picked up"
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
-                item.setToolTip(f"{row['character']} · {row['job']}\n{row['notes']}\n{row['reason']} · {row['gaps']} EXP gap(s)\nMeso basis: {row.get('meso_basis','wallet')} · {row.get('pickup_gaps',0)} pickup gap(s)")
+                item.setToolTip(tip)
                 self.table.setItem(index, column, item)
             self.table.setRowHeight(index, 44)
             current = self.tracker.current
@@ -638,11 +799,12 @@ class ExperiencePanel(QWidget):
                 bests[row["map_name"]] = max(bests.get(row["map_name"], float("-inf")), raw_rate if self.display_mode=="raw" else rate)
         self.best.setText("Your best maps: " + " · ".join((f"{name}: {rate:,.0f} EXP/min" if self.display_mode=="raw" else f"{name}: {rate:+.2f}%/min") for name,rate in sorted(bests.items(), key=lambda pair:pair[1], reverse=True)[:2]) if bests else "")
         self.best.setVisible(bool(bests))
-        self.best.setToolTip("Tests of 2+ minutes on the same character and level, without unreadable stretches. Use your notes to account for gear and party changes.")
+        self.best.setToolTip(self.best.text() + "\n\nTests of 2+ minutes on the same character and level, without unreadable stretches. Use your notes to account for gear and party changes." if bests else "")
         self.export_button.setEnabled(bool(rows))
+        self.update_history_item_button()
 
     def export(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export EXP sessions", "lupin-sessions.csv", "CSV files (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(self, "Export training sessions", "lupin-sessions.csv", "CSV files (*.csv)")
         if path and self.history:
             try:
                 self.history.export(path)
@@ -651,16 +813,23 @@ class ExperiencePanel(QWidget):
                 self.refresh()
 
     def close_session(self):
-        self.finish_meso_only('App closed')
-        self.tracker.finish("App closed")
-        self.persist_completed()
+        if self.journal is not None:
+            self.journal.job.close()
+            self.journal.close()
+        for details in (self.pickup_details, self.saved_pickup_details):
+            if details is not None:
+                details.close()
+        self.finish_watch('App closed')
 
-    def finish_meso_only(self,reason):
-        if not self.requested or self.tracker.run or not self.mesos.observed:return
-        import uuid
-        reading=self.tracker.current
-        self.tracker.completed.append(Run(uuid.uuid4().hex,self.watch_epoch,
-            reading.character if reading else '', reading.job if reading else '',
-            self.map_input.text().strip() or self.tracker.map_name or 'Unlabelled map',self.notes.text().strip(),
-            reading.level if reading else 0,reading.level if reading else 0,
-            seconds=self.mesos.seconds,reason=reason,identity_key=reading.identity_key if reading else ''))
+    def finish_watch(self, reason):
+        has_pickups = bool(self.mesos.segment_gain or self.mesos.segment_item_count)
+        run = self.tracker.finish(reason, has_pickups=has_pickups)
+        if run is None and self.requested and self.mesos.segment_observed:
+            import uuid
+            reading=self.tracker.current
+            self.tracker.completed.append(Run(uuid.uuid4().hex,self.watch_epoch,
+                reading.character if reading else '', reading.job if reading else '',
+                self.map_input.text().strip() or self.tracker.map_name or 'Unlabelled map',self.notes.text().strip(),
+                reading.level if reading else 0,reading.level if reading else 0,
+                seconds=self.mesos.seconds,reason=reason,identity_key=reading.identity_key if reading else ''))
+        self.persist_completed(final=True)

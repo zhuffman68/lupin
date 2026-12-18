@@ -79,12 +79,6 @@ class TrayController(QObject):
         self.restore()
         self.window.open_settings()
 
-    def translation_copied(self):
-        self.message_kind='translation'
-        self.icon.showMessage('Translation copied to clipboard',
-            'Paste into Classic World with Ctrl+V, then send when ready.',
-            QSystemTrayIcon.MessageIcon.Information,3500)
-
     def update_available(self,version):
         if self.update_notice_version==version:return
         self.update_notice_version=version

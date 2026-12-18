@@ -29,7 +29,7 @@ class ListingFrame(QWidget):
         # layer even when the inventory card changes the entire list's offset.
         self.morph = None
         if (old_hover != new_hover or moved_hover) and (old_card or new_card):
-            self.morph = CardMorph(QPixmap(), QPixmap(), old_card, new_card, self)
+            self.morph = CardMorph(QPixmap(), QPixmap(), old_card, new_card, self, colour=self.colour)
         self.old={key:_Block(before,rect) for key,rect in old_items.items()}
         self.new={key:_Block(after,rect) for key,rect in new_items.items()}
         self.before=QPixmap(before);self.after=QPixmap(after)

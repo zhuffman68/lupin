@@ -82,6 +82,12 @@ class Run:
     meso_basis: str = "wallet"  # Legacy saved runs retain their original meaning.
     pickup_gaps: int = 0
     identity_key: str = ""
+    raw_exp_gaps: int = 0
+    raw_exp_seconds: float | None = None
+    item_quantity: int | None = None
+    items_picked_up: list[dict] | None = None
+    pickup_gap_basis: str | None = None
+    pickup_unconfirmed: int | None = None
 
 
 class ExperienceTracker:
@@ -94,6 +100,7 @@ class ExperienceTracker:
         self.bounds = None
         self.candidate = None
         self.recovery = deque(maxlen=4)
+        self.recovery_at = None
         self.read_issue = ''
         self.events = deque()
         self.pace_seconds = 0.0
@@ -109,6 +116,10 @@ class ExperienceTracker:
     def reset_pace(self):
         self.events.clear();self.pace_seconds=0.0
 
+    def clear_recovery(self):
+        self.recovery.clear()
+        self.recovery_at = None
+
     def start(self, map_name="", notes="", started=None):
         if self.current is None or self.run:
             return False
@@ -116,10 +127,10 @@ class ExperienceTracker:
         detected = self.map_name if self.last_map_at is not None and r.at-self.last_map_at <= 15 else ""
         self.run = Run(uuid.uuid4().hex, time.time() if started is None else started,
                        r.character, r.job, (map_name or detected or "Unlabelled map")[:160],
-                       notes[:240], r.level, r.level,identity_key=r.identity_key)
+                       notes[:240], r.level, r.level, identity_key=r.identity_key, raw_exp_seconds=0.0)
         self.baseline = r
         self.paused = False
-        self.recovery.clear()
+        self.clear_recovery()
         self.message = "Recording · standing still counts toward your rate."
         return True
 
@@ -139,7 +150,7 @@ class ExperienceTracker:
     def pause(self, paused=True):
         self.paused = paused
         self.baseline = None
-        self.recovery.clear()
+        self.clear_recovery()
         self.message = "Session paused." if paused else "Resuming from the next readable EXP bar."
 
     def interrupt(self):
@@ -147,9 +158,9 @@ class ExperienceTracker:
             self.run.gaps += 1
         self.baseline = None
         self.candidate = None
-        self.recovery.clear()
+        self.clear_recovery()
 
-    def finish(self, reason="Saved", *, keep_pace=False):
+    def finish(self, reason="Saved", *, keep_pace=False, has_pickups=False):
         if self.run is None:
             return None
         self.run.reason = reason
@@ -159,8 +170,10 @@ class ExperienceTracker:
             self.reset_pace()
         self.paused = False
         self.baseline = None
-        self.recovery.clear()
-        if result.seconds > 0:
+        self.clear_recovery()
+        # EXP time needs two good bar reads. The faster pickup worker can
+        # already have confirmed real receipts against the first baseline.
+        if result.seconds > 0 or has_pickups:
             self.completed.append(result)
         self.message = reason + " · start another session to compare."
         return result
@@ -192,14 +205,15 @@ class ExperienceTracker:
     def recover_bounds(self, reading):
         """Relearn a numerical baseline only from changing, consistent values.
 
-        Repeated captures of one OCR result cannot outvote an established total.
-        Recovery never bridges the untrusted interval or resets the user's run.
+        Repeated captures keep the chain fresh without replacing distinct
+        observations. Recovery excludes the untrusted accounting interval.
         """
         previous = self.recovery[-1] if self.recovery else None
-        if previous and reading.at <= previous.at:
+        last = self.recovery_at
+        if last is not None and reading.at <= last:
             return None
         low, high = reading.bounds
-        compatible = bool(previous and 0 < reading.at-previous.at <= MAX_GAP
+        compatible = bool(previous and last is not None and reading.at-last <= MAX_GAP
                           and reading.same_character(previous) and reading.job==previous.job
                           and reading.level==previous.level
                           and reading.exp >= previous.exp and reading.percent >= previous.percent)
@@ -207,8 +221,10 @@ class ExperienceTracker:
             low = max(low,*(r.bounds[0] for r in self.recovery))
             high = min(high,*(r.bounds[1] for r in self.recovery))
         if not compatible or low > high:
-            self.recovery.clear()
-        self.recovery.append(reading)
+            self.clear_recovery()
+        if not self.recovery or reading.exp != previous.exp:
+            self.recovery.append(reading)
+        self.recovery_at = reading.at
         if (not self.current or len(self.recovery) < 3 or reading.at-self.recovery[0].at < 2
                 or len({r.exp for r in self.recovery}) < 3
                 or len({r.percent for r in self.recovery}) < 2):
@@ -221,13 +237,12 @@ class ExperienceTracker:
         if reading is None:
             self.message = "EXP bar unreadable · waiting for a clear reading."
             self.read_issue = 'unreadable'
-            self.recovery.clear()
             return False
         old = self.current
         if old and old.character and not reading.character:
             self.message = "Character name unreadable · waiting for a clear status bar."
             self.read_issue = 'identity'
-            self.recovery.clear()
+            self.clear_recovery()
             return False
         if old and reading.at <= old.at:
             return False
@@ -246,7 +261,7 @@ class ExperienceTracker:
                 self.bounds = replacement
                 recovered = True
         else:
-            self.recovery.clear()
+            self.clear_recovery()
         decrease = bool(old and reading.level == old.level and reading.exp < old.exp)
         jump = bool(old and reading.level == old.level and reading.percent-old.percent > 2000)
         if (switched or changed_level or decrease or jump) and not recovered:
@@ -291,16 +306,19 @@ class ExperienceTracker:
                     if reading.level == baseline.level+1 and previous_bounds:
                         low, high = previous_bounds
                         if high == 2**63-1:
-                            # No usable total was learned at 0.00%; don't invent EXP.
-                            self.run.gaps += 1
-                            self.baseline = reading
-                            return True
-                        raw += (low+high)/2
-                        approximate = low != high
+                            # The displayed percent still proves level progress.
+                            raw = None
+                            self.run.raw_exp_gaps += 1
+                            approximate = True
+                        else:
+                            raw += (low+high)/2
+                            approximate = low != high
                     self.run.seconds += elapsed
                     self.run.progress += progress
                     self.run.lost += max(0, -progress)
-                    self.run.exp += raw
+                    if raw is not None:
+                        self.run.exp += raw
+                        self.run.raw_exp_seconds = (self.run.raw_exp_seconds or 0) + elapsed
                     self.run.approximate_exp |= approximate
                     self.run.end_level = reading.level
                     self.pace_seconds += elapsed
@@ -319,18 +337,20 @@ class ExperienceTracker:
         if not self.current or not self.events:
             return {"seconds":0.0, "progress":0.0, "exp":0.0, "rate":None, "exp_hour":None, "eta":None}
         start = max(0, self.pace_seconds-seconds)
-        progress = raw = duration = 0.0
+        progress = raw = duration = raw_duration = 0.0
         for end, elapsed, change, exp in self.events:
             overlap = max(0, end-max(start, end-elapsed))
             fraction = overlap/elapsed
             duration += overlap
             progress += change*fraction
-            raw += exp*fraction
+            if exp is not None:
+                raw += exp*fraction
+                raw_duration += overlap
         rate = progress/duration if duration >= 30 else None
         eta = ((100-self.current.percent/100)/rate
                if rate is not None and rate > 0 and self.current else None)
         return {"seconds":duration,"progress":progress,"exp":raw,"rate":rate,
-                "exp_hour":raw/duration*3600 if duration >= 30 else None,"eta":eta}
+                "exp_hour":raw/raw_duration*3600 if raw_duration >= 30 else None,"eta":eta}
 
 
 class SessionHistory:
@@ -355,22 +375,26 @@ class SessionHistory:
                        (run.id, run.started, json.dumps(asdict(run), allow_nan=False)))
             db.execute("DELETE FROM exp_sessions WHERE id IN (SELECT id FROM exp_sessions ORDER BY started DESC LIMIT -1 OFFSET 500)")
 
-    def rows(self):
+    def rows(self, *, include_items=True):
+        payload = 'payload' if include_items else "json_remove(payload, '$.items_picked_up')"
         with self.connect() as db:
-            rows = db.execute("SELECT payload FROM exp_sessions ORDER BY started DESC").fetchall()
+            rows = db.execute(f"SELECT {payload} FROM exp_sessions ORDER BY started DESC").fetchall()
         return [json.loads(row[0]) for row in rows]
+
+    def pickups(self, run_id):
+        with self.connect() as db:
+            saved = db.execute("SELECT json_extract(payload, '$.items_picked_up') FROM exp_sessions WHERE id=?",
+                               (run_id,)).fetchone()
+        return json.loads(saved[0]) if saved and isinstance(saved[0], str) else None
 
     def refine_character(self,identity_key,name):
         """Relabel only records carrying this exact captured visual identity."""
         if not identity_key or not name:return
         with self.connect() as db:
-            rows=db.execute('SELECT id,payload FROM exp_sessions').fetchall()
-            for record_id,payload in rows:
-                value=json.loads(payload)
-                if value.get('identity_key')!=identity_key or value.get('character')==name:continue
-                value['character']=name
-                db.execute('UPDATE exp_sessions SET payload=? WHERE id=?',
-                           (json.dumps(value,allow_nan=False),record_id))
+            db.execute("""UPDATE exp_sessions SET payload=json_set(payload, '$.character', ?)
+                          WHERE json_extract(payload, '$.identity_key')=?
+                            AND json_extract(payload, '$.character') IS NOT ?""",
+                       (name, identity_key, name))
 
     def export(self, path):
         fields = [field for field in Run.__dataclass_fields__ if field!='identity_key']
@@ -379,8 +403,13 @@ class SessionHistory:
             writer.writeheader()
             for row in self.rows():
                 # Spreadsheet programs interpret user-entered notes as formulas.
-                writer.writerow({key: ("'"+str(value) if isinstance(value,str) and value.startswith(("=","+","-","@")) else value)
-                                 for key,value in row.items() if key in fields})
+                cells = {key: ("'"+value if isinstance(value,str) and value.startswith(("=","+","-","@")) else value)
+                         for key,value in row.items() if key in fields}
+                if cells.get('items_picked_up') is not None:
+                    cells['items_picked_up'] = json.dumps(cells['items_picked_up'], ensure_ascii=False)
+                if cells.get('meso_basis') == 'pickups' and not cells.get('pickup_gap_basis'):
+                    cells['pickup_gap_basis'] = 'legacy_warnings'
+                writer.writerow(cells)
 
 
 def duration_text(seconds,*,seconds_in_hours=False):

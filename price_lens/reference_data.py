@@ -12,6 +12,7 @@ import sqlite3
 import time
 from urllib.parse import urlencode,quote,urlsplit
 
+from .drop_evidence import combine
 from .reference_drop_notes import load_local_drop_notes
 
 API='https://osmsdataexplorer.com/data/api/v1/'
@@ -432,6 +433,32 @@ class ReferenceStore:
                 identity//10000 in (207,233), (row.get('scroll') or {}).get('tier'),cash=bool(row.get('cash')),gender=row.get('gender')))
         return Catalog.from_items(items)
 
+    def standard_reference_items(self, catalog):
+        """Identify released benchmarks independently of price availability."""
+        from .domain import key as name_key
+        if not catalog or not catalog.equivalent_titles:
+            return {}
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT e.id, e.name, MAX(a.source IN
+                    ('nia-release', 'patch-notes', 'drop-pack', 'recipe', 'user-confirmed'))
+                FROM entities e JOIN release_evidence a
+                    ON e.kind=a.kind AND e.id=a.id AND e.name=a.name
+                WHERE e.kind='items' GROUP BY e.id, e.name
+            """).fetchall()
+        released = {}
+        for identity, name, independent in rows:
+            title = name_key(name)
+            if title in catalog.equivalent_titles:
+                released.setdefault(title, []).append((identity, independent))
+        standards = {}
+        for title, entries in released.items():
+            if len(entries) == 1 and entries[0][1]:
+                item = catalog.by_id.get(entries[0][0])
+                if item in catalog.names[title]:
+                    standards[title] = item
+        return standards
+
     def locations(self,identity):
         found=self.entry('monsters',identity)
         if not found:return []
@@ -547,6 +574,15 @@ class ReferenceStore:
             WHEN 'cash-crate' THEN COALESCE(json_extract(i.body,'$.cash'),0)
             WHEN 'shop' THEN NOT COALESCE(json_extract(i.body,'$.cash'),0)
             ELSE 1 END'''
+    _RELEASE_MATCHES='''FROM metadata pack JOIN json_each(pack.value,'$.rows') r
+        JOIN entities e ON e.kind=json_extract(r.value,'$.kind')
+          AND e.id=json_extract(r.value,'$.id') AND e.name=json_extract(r.value,'$.name')
+        WHERE pack.key='drop_pack_releases'
+          AND json_extract(pack.value,'$.digest')=(
+            SELECT json_extract(value,'$.digest') FROM metadata WHERE key='drop_pack')
+          AND COALESCE(json_extract(e.body,'$.region'),'')!='Dev'
+          AND json_extract(r.value,'$.released_on') <= (
+            SELECT substr(json_extract(value,'$.data_updated_at'),1,10) FROM metadata WHERE key='manifest')'''
 
     @classmethod
     def _confirm_pack_availability(cls,db,at):
@@ -566,6 +602,10 @@ class ReferenceStore:
                 " AND json_extract(r.body,'$.evidence') IN ('official','firsthand')"):
             evidence=json.loads(body)
             proofs[('items',item_id,name)]=json.dumps(dict(label=evidence['source_name'],url=evidence['source_url']))
+        for kind,identity,name,body in db.execute('SELECT e.kind,e.id,e.name,r.value '+cls._RELEASE_MATCHES):
+            evidence=json.loads(body)
+            proofs.setdefault((kind,identity,name),json.dumps(dict(label=evidence['source_name'],
+                url=evidence['source_url'],released_on=evidence['released_on'])))
         db.executemany('''INSERT INTO availability(kind,id,name,source,first_seen,last_seen,detail)
             VALUES(?,?,?,'drop-pack',?,?,?)''',[(kind,identity,name,at,at,detail)
             for (kind,identity,name),detail in proofs.items() if not excluded(name)])
@@ -580,6 +620,17 @@ class ReferenceStore:
             if previous and (pack.revision<previous['revision'] or pack.published_on<previous['published_on']):
                 raise ValueError('Older drop pack')
             changed=previous is None or pack.revision!=previous['revision']
+            if not changed and pack.digest!=previous['digest']:
+                raise ValueError('Drop pack changed without a new revision')
+            # Older clients can install the same pack while ignoring its release-only groups.
+            release_digest=db.execute("SELECT json_extract(value,'$.digest') FROM metadata "
+                                      "WHERE key='drop_pack_releases'").fetchone()
+            needs_releases=release_digest!=(pack.digest,)
+            # A previous client may already have stored this pack without
+            # decoding its optional observation counts.
+            needs_samples=bool(previous and not previous.get('samples_v1') and
+                               any(row.get('rate') is not None for row in pack.rows))
+            changed=changed or needs_samples
             if changed:
                 db.execute('DELETE FROM reviewed_drops')
                 db.executemany('INSERT INTO reviewed_drops VALUES(?,?,?)',[
@@ -593,19 +644,19 @@ class ReferenceStore:
                 db.execute('DELETE FROM reviewed_unavailable_items')
                 db.executemany('INSERT INTO reviewed_unavailable_items VALUES(?,?,?)',[
                     (row['item_id'],row['item_name'],json.dumps(row,separators=(',',':'))) for row in pack.unavailable])
-                has_catalog=db.execute("SELECT 1 FROM entities WHERE kind='monsters' LIMIT 1").fetchone()
-                if has_catalog and not db.execute(' UNION ALL '.join('SELECT 1 '+q for q in
-                        (self._PACK_MATCHES,self._BOX_MATCHES,self._NOTICE_MATCHES))+' LIMIT 1').fetchone():
-                    raise ValueError('No drop pack relationships match the local Classic World catalog')
                 self.put_meta(db,'drop_pack',dict(revision=pack.revision,published_on=pack.published_on,
                     digest=pack.digest,count=len(pack.rows)+len(pack.boxes)+len(pack.notices),
-                    unavailable_count=len(pack.unavailable)))
+                    unavailable_count=len(pack.unavailable),samples_v1=True))
+            if changed or needs_releases:
+                self.put_meta(db,'drop_pack_releases',dict(digest=pack.digest,rows=pack.releases))
+                has_catalog=db.execute("SELECT 1 FROM entities WHERE kind='monsters' LIMIT 1").fetchone()
+                if has_catalog and not db.execute(' UNION ALL '.join('SELECT 1 '+q for q in
+                        (self._PACK_MATCHES,self._BOX_MATCHES,self._NOTICE_MATCHES,self._RELEASE_MATCHES))+' LIMIT 1').fetchone():
+                    raise ValueError('No drop pack relationships or releases match the local Classic World catalog')
                 self._confirm_pack_availability(db,time.time())
-            elif pack.digest!=previous['digest']:
-                raise ValueError('Drop pack changed without a new revision')
             if verified_at is not None:self.put_meta(db,'drop_pack_checked_at',verified_at)
             guard()
-        return changed
+        return changed or needs_releases
 
     def drops_for(self,kind,identity):
         field='monster_id' if kind=='monsters' else 'item_id'
@@ -632,19 +683,19 @@ class ReferenceStore:
                         names[entity_kind,number]=name
                         if released:available.add((entity_kind,number))
                         if entity_kind=='items' and cash:cash_items.add(number)
-            combined={(r['monster_id'],r['item_id'],r['category'] if r['item_id'] is None else ''):r for r in rows}
-            for r in community:
-                if names.get(('monsters',r['monster_id']))!=r['monster_name'] or names.get(('items',r['item_id']))!=r['item_name']:continue
-                r.pop('lookup_kind',None);r.pop('alternate_report',None)
-                key=(r['monster_id'],r['item_id'],'')
-                if key in combined:combined[key]['also_reported']=True
-                else:combined[key]=r
-            for r in (*reviewed,*local):
-                if names.get(('monsters',r['monster_id']))!=r['monster_name'] or names.get(('items',r['item_id']))!=r['item_name']:continue
-                key=(r['monster_id'],r['item_id'],'')
-                existing=combined.get(key)
-                if existing is None or existing.get('disputed') and r['source']=='drop-pack':combined[key]=dict(r)
-        return [r for r in combined.values() if ('monsters',r['monster_id']) in available and (
+            matched=list(rows)
+            for candidate in (*community,*reviewed,*local):
+                if (names.get(('monsters',candidate['monster_id']))!=candidate['monster_name']
+                        or names.get(('items',candidate['item_id']))!=candidate['item_name']):
+                    continue
+                report=dict(candidate)
+                other=report.pop('alternate_report',None)
+                report.pop('lookup_kind',None)
+                matched.append(report)
+                if (other and other.get('monster_id')==report['monster_id'] and other.get('item_id')==report['item_id']
+                        and other.get('monster_name')==report['monster_name'] and other.get('item_name')==report['item_name']):
+                    matched.append(other)
+        return [r for r in combine(matched) if ('monsters',r['monster_id']) in available and (
             r['item_id'] is None or r['item_id'] not in cash_items and ('items',r['item_id']) in available)]
 
     def community_check(self,kind,identity):

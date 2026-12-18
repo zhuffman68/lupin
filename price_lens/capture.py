@@ -13,9 +13,11 @@ import json
 from .stream import StreamClient, screen_pixels
 from .platform_paths import reader_binary
 from .capture_platform import uses_system_picker
-from .tracking_identity import name_proof
+from .tracking_identity import name_area, name_proof
 from .tooltip_association import TooltipAssociation,association_state
 from .pickup_capture import PickupFrames, PickupWorker
+from .pickup_visibility import PickupMask
+from .pickup_replay import PickupReplay
 from .shop_browsing import ShopBrowsing
 from .reader_request import SubmittedRequest
 from .reader_metrics import ReaderMetrics
@@ -55,8 +57,10 @@ class PixelReader(QObject):
             self.diagnostics_timer.timeout.connect(lambda:self.metrics.write(diagnostics))
             self.diagnostics_timer.start()
         self._experience_enabled = False
-        self.pickup_frames = PickupFrames()
-        self.pickups_enabled = True
+        self.pickup_frames = PickupFrames(self.metrics)
+        self.pickup_mask = PickupMask()
+        self.pickup_replay = PickupReplay(self)
+        self._pickups_enabled = True
         self.tracking_epoch = 0
         self.tracking_frame_at = 0.0
         self.tracking_identity_area = None
@@ -72,7 +76,6 @@ class PixelReader(QObject):
         self.last_pickup = self.last_pickup_frame = 0.0
         self.exclude_regions = lambda: []
         self.annotation_regions = lambda: []
-        self.writer_regions = lambda: []
         self.timings = deque(maxlen=240)
         self.last_metrics = 0
         self.shop_rect = None
@@ -116,6 +119,7 @@ class PixelReader(QObject):
         self.kde_desktop = None
         self.stream = StreamClient(root, self)
         self.stream.frame.connect(self.on_stream_frame)
+        self.stream.pickup.connect(self.on_extra_pickup)
         self.stream.status.connect(self.status)
         self.reader_process=ReaderProcess(reader_binary(self.root),self)
         self.process=self.reader_process.process
@@ -202,6 +206,7 @@ class PixelReader(QObject):
         self.generation += 1
         self.paused = True
         self.pickup_frames.clear()
+        self.pickup_replay.clear()
         self.source_check.cancel()
         self.timer.stop()
         self.screenshot_timer.stop()
@@ -337,7 +342,10 @@ class PixelReader(QObject):
     @experience_enabled.setter
     def experience_enabled(self, enabled):
         self._experience_enabled=bool(enabled)
-        if not enabled:self.pickup_frames.clear()
+        self.stream.set_pickup_sampling(self._experience_enabled and self._pickups_enabled)
+        if not enabled:
+            self.pickup_frames.clear()
+            self.pickup_replay.clear()
         worker=getattr(self,'pickup_worker',None)
         if not enabled and worker is not None:
             worker.close()
@@ -350,7 +358,10 @@ class PixelReader(QObject):
     @pickups_enabled.setter
     def pickups_enabled(self, enabled):
         self._pickups_enabled=bool(enabled)
-        if not enabled:self.pickup_frames.clear()
+        self.stream.set_pickup_sampling(self._experience_enabled and self._pickups_enabled)
+        if not enabled:
+            self.pickup_frames.clear()
+            self.pickup_replay.clear()
 
     @property
     def tracking_area(self):
@@ -369,6 +380,7 @@ class PixelReader(QObject):
             self.tracking_frame_at = self.last_frame
 
     def reset_area(self):
+        self.stream.configure_pickups()
         self.source_check.cancel()
         self.game_area = None
         self.game_guards = []
@@ -380,6 +392,7 @@ class PixelReader(QObject):
         self.tracking_identity_area = None
         self.pickup_covered_at = 0
         self.pickup_frames.clear()
+        self.pickup_replay.clear()
         if self.pickup_worker is not None:
             self.pickup_worker.invalidate()
         self.next_area_search = 0
@@ -533,15 +546,17 @@ class PixelReader(QObject):
             self.submitted_sequence = self.image_sequence
             if exp_due:self.scan_experience(now)
             return
-        if not force_rescan and self.shop_rect is None and time.monotonic() - self.pending_since < 0.2:
-            return
         # Give a newly opened/scrolled page one prompt slot, with an absolute
-        # EXP-service bound. There is still only one primary in-flight request.
+        # EXP-service bound. A missing shop is the normal training view and
+        # must not reserve that priority on every frame.
         browsing=getattr(self,'shop_browsing',None)
-        fresh_shop=(force_rescan or self.shop_rect is None or browsing is not None
+        fresh_shop=(force_rescan or browsing is not None
                     and browsing.epoch!=getattr(self,'last_price_epoch',None))
-        if exp_due and now-self.last_experience>=1.6 and (not fresh_shop or now-self.last_experience>=2.5):
+        exp_interval=2.5 if fresh_shop else 1.6 if self.shop_rect is not None else 1.0
+        if exp_due and now-self.last_experience>=exp_interval:
             self.scan_experience(now)
+            return
+        if not force_rescan and self.shop_rect is None and now-self.pending_since<0.2:
             return
         origin = {"x": 0, "y": 0}
         using_roi = bool(self.shop_rect and self.roi_clean and not hover_check and not force_rescan)
@@ -574,10 +589,6 @@ class PixelReader(QObject):
         request['shop_recovery']=bool(context is not None and needs_name(pointer))
         request['progressive_shop']=bool(context is not None and (not hover_check or inventory_only))
         request['progressive_tooltip']=bool(hover_check)
-        crop_origin=self.crop.topLeft() if self.crop else QPoint()
-        source_region=self.crop.intersected(self.image.rect()) if self.crop else self.image.rect()
-        request['exclude']=[dict(zip(('x','y','width','height'),rect.intersected(source_region).translated(-crop_origin).getRect()))
-                            for rect in self.writer_regions()[:8] if rect.intersects(source_region)]
         request['annotations']=[dict(zip(('x','y','width','height'),rect.getRect()))
                                 for rect in self.annotation_regions()[:64] if not rect.isEmpty()]
         self.tooltip_retry_requested = False
@@ -640,12 +651,66 @@ class PixelReader(QObject):
         footer=min(64,max(28,round(game.height()*.08)))
         return QRect(game.right()+1-width,max(game.y(),game.bottom()+1-footer-height),width,height).intersected(game)
 
+    def pickup_plan(self, area):
+        identity=name_area(self.tracking_identity_area,QPoint())
+        guards=self.game_guards if self.auto_active else self.manual_game_guards
+        if identity is None or len(guards)!=2:
+            return None
+        boxes=(area,identity,*(rect for rect,_ in guards))
+        if not all(self.image.rect().contains(rect) for rect in boxes):
+            return None
+        size=(self.image.width(),self.image.height())
+        key=(self.generation,self.tracking_epoch,size,tuple(r.getRect() for r in boxes),
+             self.pickup_mask,self.stream.workspace_cropped)
+        return key,size,boxes
+
+    def on_extra_pickup(self,context,tiles,at):
+        # Extra tiles may help an established session, but can never locate
+        # the game, change the display, refresh game visibility or drive prices.
+        now=time.monotonic()
+        if (self.closed or not self.tracking_ready or not self.experience_enabled
+                or not self.pickups_enabled or not self.pickup_worker
+                or not self.last_pickup_frame<at or not 0<=now-at<1
+                or not 0<at-self.last_frame<.15):
+            return
+        area=self.pickup_area(self.tracking_area).intersected(self.image.rect())
+        plan=self.pickup_plan(area)
+        if (not plan or context!=plan[0] or len(tiles)!=4
+                or any(box.size()!=tile.size() for box,tile in zip(plan[2],tiles))
+                or PickupMask.for_area(area,self.exclude_regions())!=self.pickup_mask):
+            return
+        guards=self.game_guards if self.auto_active else self.manual_game_guards
+        if any(not self.guard_matches(tile,tile.rect(),guard[1]) for tile,guard in zip(tiles[2:],guards)):
+            self.metrics.record('pickup.extra_unverified')
+            return
+        if len(self.pickup_frames.frames)>=2:
+            self.metrics.record('pickup.extra_busy')
+            return
+        identity_proof=name_proof(tiles[1],self.tracking_identity_area,plan[2][1].topLeft())
+        if identity_proof is None:
+            self.metrics.record('pickup.extra_name_missing')
+            return
+        self.metrics.record('pickup.extra')
+        self.enqueue_pickup(tiles[0],at,identity_proof)
+        self.dispatch_pickup(now)
+
+    def enqueue_pickup(self,image,at,identity_proof):
+        self.pickup_mask.apply(image)
+        if self.pickup_mask.left or self.pickup_mask.top:
+            self.metrics.record('pickup.margin_masked')
+        if self.pickup_replay.enabled:
+            self.pickup_replay.offer(image,at,(self.generation,self.tracking_epoch),identity_proof)
+        self.pickup_frames.add(image,at,self.generation,self.tracking_epoch,identity_proof)
+        self.last_pickup_frame=at
+
     def scan_pickups(self,now):
         game=self.tracking_area
         if (self.closed or not self.experience_enabled or game is None
                 or not self.tracking_ready or not self.pickups_enabled):return
         area=self.pickup_area(game).intersected(self.image.rect())
-        if any(area.intersects(region) for region in self.exclude_regions()):
+        mask = PickupMask.for_area(area, self.exclude_regions())
+        if mask is None:
+            self.stream.configure_pickups()
             self.metrics.record('pickup.covered')
             self.pickup_status.emit('covered')
             self.last_pickup=now;self.last_pickup_frame=self.last_frame
@@ -656,18 +721,31 @@ class PixelReader(QObject):
                                   'trackingEpoch':self.tracking_epoch,
                                   'pickups':{'valid':False,'covered':True,'lines':[]}})
             return
+        if mask != self.pickup_mask:
+            # No queued reply or learned background may cross a mask change.
+            self.pickup_frames.clear()
+            if self.pickup_worker is not None:
+                self.pickup_worker.invalidate()
+            self.pickup_mask = mask
+            self.metrics.record('pickup.mask_changed')
         if self.last_frame>self.last_pickup_frame:
             image=self.image.copy(area).convertToFormat(QImage.Format.Format_RGBA8888)
             if image.isNull():return
             identity_proof=name_proof(self.image,self.tracking_identity_area,QPoint())
-            self.pickup_frames.add(image,self.last_frame,self.generation,self.tracking_epoch,identity_proof)
-            self.last_pickup_frame=self.last_frame
+            plan=self.pickup_plan(area) if self.stream.active and identity_proof else None
+            if plan:self.stream.configure_pickups(*plan)
+            else:self.stream.configure_pickups()
+            self.enqueue_pickup(image,self.last_frame,identity_proof)
+        self.dispatch_pickup(now)
+
+    def dispatch_pickup(self,now):
         if self.pickup_worker is None:
             self.pickup_worker=PickupWorker(self.root,self.temp.name,self)
             self.temp_writers=[process for process in self.temp_writers
                                if isValid(process) and process.state()!=QProcess.ProcessState.NotRunning]
             process=getattr(self.pickup_worker,'process',None)
             if process is not None:self.temp_writers.append(process)
+            self.pickup_worker.retry_allowed=lambda: not self.pickup_frames.frames
             self.pickup_worker.result.connect(self.on_pickup_result)
             self.pickup_worker.result.connect(self.continue_pickups)
             self.pickup_worker.issue.connect(self.on_pickup_issue)
@@ -693,7 +771,15 @@ class PixelReader(QObject):
         elif not 0<=age<1500:reason='late_frame'
         else:reason='delivered'
         self.metrics.record('pickup.'+reason,age_ms=age)
-        if reason=='delivered':self.experience.emit(result)
+        if reason=='delivered':
+            mask=getattr(self, 'pickup_mask', None)
+            if mask:
+                payload=result.get('pickups')
+                clear=mask.filter(payload)
+                if clear is not payload:
+                    result=dict(result,pickups=clear)
+                    self.metrics.record('pickup.clipped')
+            self.experience.emit(result)
         elif reason=='late_frame':self.pickup_status.emit(reason)
 
     def accept_tracking_location(self,result,request):
@@ -951,7 +1037,8 @@ class PixelReader(QObject):
                             if read_point is not None:read_point=(read_point[0]-self.crop.x(),read_point[1]-self.crop.y())
                             if current_point is not None:current_point=(current_point[0]-self.crop.x(),current_point[1]-self.crop.y())
                         source_proof=TooltipAssociation.read(association,found,source,pointer=read_point,
-                            exclude=tuple(QRect(*rect) for rect in request.annotations))
+                            exclude=tuple(QRect(*rect) for rect in request.annotations),
+                            game_area=result.get('gameArea'))
                         if source_proof is None or not source_proof.contains_pointer(read_point):
                             if metrics is not None:metrics.record('inventory.binding_rejected')
                             state='rejected'
@@ -1023,6 +1110,7 @@ class PixelReader(QObject):
         self.closed=True
         self.paused=True
         self.pickup_frames.clear()
+        self.pickup_replay.disable()
         self.source_check.close()
         if hasattr(self,'diagnostics_timer'):self.diagnostics_timer.stop()
         self.timer.stop()

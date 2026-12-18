@@ -7,6 +7,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QCheckBox,QDialog,QHBoxLayout,QLabel,QProgressBar,QPushButton,QSpinBox,QVBoxLayout,QWidget
 from . import __version__
 from .motion import MotionLabel
+from .refresh_ui import RefreshButton
 from .updates import RELEASES
 
 
@@ -62,7 +63,7 @@ class UpdatePanel(QWidget):
         self.progress=QProgressBar();self.progress.setRange(0,100);layout.addWidget(self.progress)
         if not settings:self.progress.setFixedHeight(6);self.progress.setTextVisible(False)
         self.actions=QHBoxLayout();self.actions.setSpacing(8)
-        self.check=QPushButton('Check now');self.check.clicked.connect(service.check)
+        self.check=RefreshButton('Check now');self.check.clicked.connect(service.check)
         self.install=QPushButton('Download && install');self.install.setObjectName('primary');self.install.clicked.connect(service.download_install)
         self.cancel=QPushButton('Cancel');self.cancel.clicked.connect(service.cancel)
         self.notes=QPushButton('Release notes');self.notes.setObjectName('ghost');self.notes.clicked.connect(lambda:QDesktopServices.openUrl(QUrl(RELEASES)))
@@ -113,6 +114,10 @@ class UpdatePanel(QWidget):
         count,total=s.progress;self.progress.setValue(round(count/max(1,total)*100))
         self.install.setVisible(bool(offer));self.install.setEnabled(s.target.installable and not s.busy and not s.committed)
         self.check.setVisible(self.settings_mode or not offer or bool(s.error))
+        if s.state=='cancelling':
+            self.check.motion.reset()
+        else:
+            self.check.motion.set_busy(s.state=='checking',failed=bool(s.error))
         self.check.setEnabled(not s.busy and not s.committed);self.cancel.setVisible(s.busy);self.notes.setVisible(bool(offer))
 
 

@@ -141,7 +141,9 @@ class NativeAvailabilityUiTests(unittest.TestCase):
 
     def test_raw_ocr_alias_cannot_become_proof_after_price_name_canonicalization(self):
         w=self.window;result=self.description(pinned=True,name='Gloves Magic Attack Scroil: Chaos')
-        with patch.object(w.tooltip_names,'resolve',side_effect=lambda found,*args:{**found,'name':NAME}):w.on_reading(result)
+        with patch.object(w.tooltip_names,'resolve',side_effect=lambda found,*args,**kwargs:{**found,'name':NAME}) as resolve:
+            w.on_reading(result)
+        self.assertFalse(resolve.call_args.kwargs.get('source_bound', False))
         self.assert_hidden()
 
     def test_retained_description_and_typed_chat_text_do_not_establish_a_new_item(self):

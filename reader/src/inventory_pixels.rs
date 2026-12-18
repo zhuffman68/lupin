@@ -1,7 +1,17 @@
 //! Inventory identity excludes only verified native new-item decoration.
 
+const TAB_PAPER_BLENDS: [[i32;3];5]=[[2,2,2],[4,4,3],[6,5,5],[8,7,6],[10,9,8]];
+
 pub(crate) fn selected_pixel([r,g,b]: [u8;3]) -> bool {
-    r>=180 && g>=45 && b>=60 && r.saturating_sub(g)>=8 && (4..55).contains(&b.saturating_sub(g))
+    let red=u16::from(r.saturating_sub(g));
+    if red<8 {return false}
+    let blue=u16::from(b.saturating_sub(g));
+    let pink=r>=180 && g>=45 && b>=60 && (4..55).contains(&blue);
+    // At peak white the native pink can have just two or three blue levels
+    // left above green. Keep its hue direction; white or gray cannot select.
+    let faded=r>=242 && g>=225 && (2..4).contains(&blue)
+        && 3*blue<=red+2 && red<=7*blue+3;
+    pink || faded
 }
 
 fn distance_from_white(pixel: &[u8]) -> [i32;3] {
@@ -21,14 +31,15 @@ fn tab_row_matches(old: &[u8],new: &[u8],active:bool,fringe:usize,outer_row:bool
         let a=distance_from_white(old);let b=distance_from_white(new);
         let ma=*a.iter().max().unwrap();let mb=*b.iter().max().unwrap();
         let (lo,hi)=(ma.min(mb),ma.max(mb));
-        if (lo==0&&hi>2)||(lo>0&&hi>8*lo) {return false}
+        let limit=if lo<=30 {14} else {8};
+        if (lo==0&&hi>2)||(lo>0&&hi>limit*lo) {return false}
         strong_flash|=lo>0&&hi>6*lo;
         if !direction(a,b) {
             let rim=outer_row||x<edge||x>=width-edge;
             let bright=old.iter().all(|value|*value>=218)||new.iter().all(|value|*value>=218);
             // The stationary native paper can contribute to the tab edge
             // during scaling. Limit the target to that white blend.
-            if !rim||!bright||![[2,2,2],[4,4,3],[6,5,5],[8,7,6],[10,9,8]].into_iter().any(|t|
+            if !rim||!bright||!TAB_PAPER_BLENDS.into_iter().any(|t|
                 direction(std::array::from_fn(|i|a[i]-t[i]),std::array::from_fn(|i|b[i]-t[i]))) {return false}
         }
     }
@@ -37,8 +48,18 @@ fn tab_row_matches(old: &[u8],new: &[u8],active:bool,fringe:usize,outer_row:bool
     // the tab face. Leave the antialiased side pixels to the colour check.
     let a=&old[fringe..old.len()-fringe];let b=&new[fringe..new.len()-fringe];
     let sum=|pixels: &[u8]| pixels.iter().map(|p|255-i32::from(*p)).sum::<i32>();
-    let (sa,sb)=(sum(a),sum(b));
-    a.iter().zip(b).all(|(&x,&y)|((255-i32::from(x))*sb-(255-i32::from(y))*sa).abs()<=3*(sa+sb))
+    let (total_a,total_b)=(sum(a),sum(b));
+    let coherent=|paper:[i32;3]| {
+        let paper_sum=paper.iter().sum::<i32>()*(a.len()/3) as i32;
+        let (sa,sb)=(total_a-paper_sum,total_b-paper_sum);
+        sa>=0 && sb>=0 && a.iter().zip(b).enumerate().all(|(i,(&x,&y))| {
+            let white=255-paper[i%3];
+            ((white-i32::from(x))*sb-(white-i32::from(y))*sa).abs()<=3*(sa+sb)
+        })
+    };
+    // A resampled outer row has a stationary paper contribution along the
+    // whole scanline. Remove the same offset from both frames before fitting.
+    coherent([0;3]) || outer_row && TAB_PAPER_BLENDS.into_iter().any(coherent)
 }
 
 pub(crate) fn same_header(before: &[u8],after: &[u8],width: u32,tab: u32) -> bool {

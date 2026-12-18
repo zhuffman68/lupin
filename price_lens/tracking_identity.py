@@ -27,6 +27,18 @@ def glyph_masks(gray,ink,width,height):
     return glyphs
 
 
+def name_area(figures, origin):
+    if not isinstance(figures,dict):return None
+    try:
+        x,y,w,h=(figures[k] for k in ('x','y','width','height'))
+        if any(type(v) is not int for v in (x,y,w,h)) or not 45<=w<=560 or not 6<=h<=80:return None
+        sx,sy=w/224,h/32
+        if not .9<=sx/sy<=1.1:return None
+        return QRect(round(x-origin.x()-545*sx),round(y-origin.y()+29*sy),round(196*sx),round(22*sy))
+    except (KeyError,TypeError,ValueError,OverflowError):
+        return None
+
+
 def name_proof(image, figures, origin):
     """Locate the name relative to the reader's independently found EXP figures.
 
@@ -35,11 +47,8 @@ def name_proof(image, figures, origin):
     """
     if not isinstance(figures,dict):return None
     try:
-        x,y,w,h=(figures[k] for k in ('x','y','width','height'))
-        if any(type(v) is not int for v in (x,y,w,h)) or not 45<=w<=560 or not 6<=h<=80:return None
-        sx,sy=w/224,h/32
-        if not .9<=sx/sy<=1.1:return None
-        area=QRect(round(x-origin.x()-545*sx),round(y-origin.y()+29*sy),round(196*sx),round(22*sy))
+        area=name_area(figures,origin)
+        if area is None:return None
         if not image.rect().contains(area):return None
         patch=image.copy(area).convertToFormat(QImage.Format.Format_RGBA8888)
         pixels=bytes(patch.constBits());values=[]
@@ -62,7 +71,7 @@ def name_proof(image, figures, origin):
         raw=bytes(word.constBits());stride=word.bytesPerLine()
         for row in range(word.height()):
             start=(row+1)*WIDTH+1;mask[start:start+word.width()]=raw[row*stride:row*stride+word.width()]
-        return {'version':1,'mask':bytes(mask).hex(),'scale':round(sx,4),
+        return {'version':1,'mask':bytes(mask).hex(),'scale':round(figures['width']/224,4),
                 'glyphs':glyph_masks(gray,ink,patch.width(),patch.height())}
     except (KeyError,TypeError,ValueError,OverflowError):return None
 

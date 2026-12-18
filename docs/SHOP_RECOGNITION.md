@@ -111,6 +111,10 @@ top/width constraints. Current-source continuity permits independently clamped
 panes within the same cell, checking at most four positions per pane against
 their current rails/caps and the unchanged primary title. Source/header/cell
 changes still retire the reference; the comparison never supplies its name.
+A description flush with the right edge can retain its capped frame when the
+outer stroke is cropped and the native middle and inner strokes remain visible.
+The submitted and current frames must show those strokes at the game or capture
+boundary. An absent rail leaves that geometry unverified.
 An unreadable source-bound title retries only its measured header, and an
 explicit OCR retry reads that full header at two agreeing resamplings rather
 than repeatedly recognizing a clipped first fragment. Exact catalog admission,

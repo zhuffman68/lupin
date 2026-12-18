@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
 from price_lens.reference_data import ReferenceStore,FILES,API,drop_url,image_url
 from price_lens.reference_drop_notes import DROP_NOTES_FILE
-from price_lens.reference_drop_pack import PACK_URL,decode_drop_pack
+from price_lens.reference_drop_pack import PACK_FILE,PACK_URL,decode_drop_pack
 from price_lens.reference_service import ReferenceService
 from price_lens.http_json import RequestToken
 
@@ -34,6 +34,13 @@ def acquisition_notice(item_id=5001,name='Test Cash Hat',**fields):
     return dict(dict(id='test-cash-crate',name='Test crate',method='cash-crate',evidence='official',checked_on=stamp,
                     source_name='Published test notice',source_url='https://example.org/classic/sale',
                     items=[dict(id=item_id,name=name)]),**fields)
+
+
+def release_confirmation(**fields):
+    return dict(dict(kind='items', entries=[dict(id=1432010, name='Heavenpiercer')],
+                     released_on='2026-10-27', checked_on='2026-10-28', evidence='official',
+                     source_name='Classic World patch notes', source_url='https://example.org/classic/patch'),
+                **fields)
 
 
 def documents():
@@ -248,6 +255,57 @@ class ReferenceStoreTests(unittest.TestCase):
         self.assertFalse(self.store.available('monsters',13))
         self.assertEqual(self.store.drops_for('items',1001),[])
 
+    def test_release_confirmations_require_a_matching_name_and_post_patch_catalog(self):
+        docs = documents()
+        docs['items.json'].extend([dict(id=1432010, name='Heavenpiercer', category='Equipment'),
+                                   dict(id=1432011, name='Different Spear', category='Equipment')])
+        meta, payloads = generation(docs)
+        self.store.replace(meta, payloads)
+        group = release_confirmation(entries=[dict(id=1432010, name='Heavenpiercer'),
+                                              dict(id=1432011, name='Unverified spear')])
+        pack = decode_drop_pack(pack_bytes(releases=[group]))
+        self.store.save_drop_pack(pack)
+        self.assertFalse(self.store.available('items',1432010))
+
+        self.store.replace(dict(meta, data_updated_at='2026-10-27T19:00:00Z'), payloads)
+        self.assertEqual(self.store.search('items','Heavenpiercer')[1],1)
+        self.assertEqual(self.store.catalog().resolve('Heavenpiercer').game_id,1432010)
+        self.assertFalse(self.store.available('items',1432011))
+        self.assertEqual(self.store.sources_for(1432010),[])
+        self.assertEqual(self.store.drops_for('items',1432010),[])
+
+        # An older client can save this same revision before recognizing release-only groups.
+        with self.store.connect() as db:
+            db.execute("DELETE FROM metadata WHERE key='drop_pack_releases'")
+            db.execute("DELETE FROM availability WHERE source='drop-pack' AND id=1432010")
+        self.assertTrue(self.store.save_drop_pack(pack))
+        self.assertTrue(self.store.available('items',1432010))
+        self.assertFalse(self.store.save_drop_pack(pack))
+
+    def test_release_confirmations_reject_future_reference_and_duplicate_claims(self):
+        for groups in ([release_confirmation(released_on='2026-10-29')],
+                       [release_confirmation(evidence='reference')],
+                       [release_confirmation(),release_confirmation()]):
+            with self.subTest(groups=groups),self.assertRaises(ValueError):
+                decode_drop_pack(pack_bytes(releases=groups))
+
+    def test_december_pack_links_firefly_earrings_without_exposing_later_events(self):
+        docs = documents()
+        docs['items.json'].extend([dict(id=1432010, name='Heavenpiercer', category='Equipment'),
+                                   dict(id=1032024, name='Firefly Earrings', category='Equipment')])
+        docs['monsters.json'].append(dict(id=800035, name='Darkwood', level=50, hp=120690))
+        docs['quests.json'].append(dict(id=500028, name='[Event] Winter Box', region='Event'))
+        meta, payloads = generation(docs)
+        self.store.replace(dict(meta, data_updated_at='2026-12-09T19:02:58Z'), payloads)
+        self.store.save_drop_pack(decode_drop_pack(PACK_FILE.read_bytes()))
+
+        self.assertTrue(self.store.available('items',1432010))
+        self.assertTrue(self.store.available('items',1032024))
+        drop, = self.store.drops_for('items',1032024)
+        self.assertEqual((drop['monster_id'],drop['monster_name'],drop['rate']),(800035,'Darkwood',None))
+        self.assertIn(drop,self.store.drops_for('monsters',800035))
+        self.assertFalse(self.store.available('quests',500028))
+
     def test_reviewed_box_rewards_survive_empty_provider_refresh(self):
         docs=documents()
         docs['items.json'].append(dict(id=2430000,name="Companion's Magic Box",category='Consumable'))
@@ -323,7 +381,7 @@ class ReferenceStoreTests(unittest.TestCase):
             return ('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
                     '<sheetData>'+''.join(table)+'</sheetData></worksheet>')
 
-        stamp = acquisition_notice()['checked_on']
+        stamp = date.today().isoformat()
         overview = [(['Monsters by level'], ''), ([f'as of {stamp} · Classic World'], ''),
                     (['Monster', 'Level', 'HP', 'EXP'], ''),
                     (['Green Mushroom','14','233','26'], 'HYPERLINK("https://gms-hub.com/en/monsters/13/","Open")'),
@@ -409,6 +467,15 @@ class ReferenceRefreshTests(unittest.TestCase):
             self.assertIn('drop_pack',s.refresh(RequestToken(),False,check_drop_pack=True))
             self.assertEqual(self.calls,[API+'meta.json',PACK_URL])
             self.assertEqual(s.store.value('drop_pack')['revision'],2)
+
+    def test_older_remote_pack_keeps_the_newer_bundled_revision(self):
+        s = self.service
+        seed = s.store.path.with_name('test-pack.json')
+        seed.write_bytes(pack_bytes(4))
+        with patch('price_lens.reference_service.PACK_FILE',seed):
+            self.assertNotIn('drop_pack',s.refresh(RequestToken(),False,check_drop_pack=True))
+        self.assertEqual(s.store.value('drop_pack')['revision'],4)
+        self.assertEqual(len(s.store.drops_for('items',1001)),1)
 
     def test_drop_pagination_is_bounded_and_malformed_refresh_keeps_the_good_table(self):
         s=self.service;s.refresh(RequestToken(),False)

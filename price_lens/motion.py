@@ -198,11 +198,13 @@ def card_pixels(area,pixels,*,current=False,root=None):
 class _ContentFrame(QWidget):
     def __init__(self,before,after,parent,old_card=None,new_card=None):
         super().__init__(parent);self.before=before;self.after=after;self.progress=0.0
-        self.morph=CardMorph(before,after,old_card,new_card,self) if old_card or new_card else None
+        # Both layers use the styled parent. A new widget can still have
+        # Qt's default light palette until it is shown.
+        self.background_colour=background(parent)
+        self.morph=CardMorph(before,after,old_card,new_card,self,colour=self.background_colour) if old_card or new_card else None
         if self.morph:self.before=self.morph.before;self.after=self.morph.after
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
-        self.background_colour=background(parent)
 
     def replace_after(self,pixels,card):
         self.after=pixels
@@ -634,7 +636,8 @@ class AnimatedTabs(TabMotion,QWidget):
         self.place_children();super().showEvent(event)
 
     def keyPressEvent(self,event):
-        if event.key() in (Qt.Key.Key_Tab,Qt.Key.Key_Backtab) and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+        if (not self.bar.isHidden() and event.key() in (Qt.Key.Key_Tab,Qt.Key.Key_Backtab)
+                and event.modifiers() & Qt.KeyboardModifier.ControlModifier):
             step=-1 if event.key()==Qt.Key.Key_Backtab or event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1
             if self.count():self.setCurrentIndex((self.currentIndex()+step)%self.count())
             event.accept();return

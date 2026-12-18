@@ -254,6 +254,73 @@ class TooltipAssociationTests(unittest.TestCase):
         p=QPainter(changed);p.fillRect(320,170,3,300,QColor('white'));p.end()
         self.assertFalse(proof.matches(changed,(627,140)))
 
+    def hand_case(self,phase,offset=(6,7)):
+        from PySide6.QtGui import QPainter
+        image,value,found=self.v3()
+        p=QPainter(image)
+        p.fillRect(608,105,20,10,QColor('#ea6581'))
+        p.fillRect(610,129,22,26,QColor('#575080'))
+        p.end()
+        x,y=607+offset[0],127+offset[1]
+        value.update(sourceTab=0,pointer=dict(x=x,y=y),cursor=dict(x=x-6,y=y-7,width=32,height=37))
+        if phase is not None:
+            # Minimal colour samples of the animated hand, no sprite.
+            bands,outline=(
+                (('sss','mss','iil'),((-4,1),(3,15),(11,18))),
+                (('mmm','lmm','lii'),((-4,3),(4,15),(11,19))),
+                (('ill','ill','ill'),((0,1),(20,16),(11,21))),
+            )[phase]
+            colors={'s':'#99bbcc','m':'#bbdddd','i':'#ddffff','l':'#ddeeee'}
+            for dy,band in zip((3,9,13),bands):
+                for dx,key in enumerate(band,9):
+                    image.setPixelColor(x+dx,y+dy,QColor(colors[key]))
+            for dx,dy in outline:image.setPixelColor(x+dx,y+dy,QColor('black'))
+        return image,value,found,(x,y)
+
+    def test_both_native_hands_can_expose_the_corner_of_a_covered_cursor_box(self):
+        for phase in range(3):
+            old,value,found,_=self.hand_case(phase)
+            proof=TooltipAssociation.read(value,found,old)
+            self.assertIsNotNone(proof)
+            for latest in range(3):
+                new,_,_,point=self.hand_case(latest,(8,9))
+                self.assertTrue(proof.matches(new,point),(phase,latest))
+                self.assertFalse(proof.matches(new,(point[0]+36,point[1])))
+                for pos in ((611,155),(609,106),(337,184)):
+                    changed=new.copy()
+                    changed.setPixelColor(*pos,QColor('red'))
+                    self.assertFalse(proof.matches(changed,point),pos)
+
+    def test_unverified_or_obstructed_hand_does_not_release_cell_pixels(self):
+        base,value,found,point=self.hand_case(0)
+        proof=TooltipAssociation.read(value,found,base)
+        self.assertTrue(proof.matches(base,point))
+        absent=self.hand_case(None)[0]
+        obscured=base.copy()
+        obscured.setPixelColor(point[0]-4,point[1]+1,QColor('#171c26'))
+        wrong=base.copy()
+        wrong.setPixelColor(point[0]+9,point[1]+3,QColor('#99bbcd'))
+        for frame in (absent,obscured,wrong):
+            invalid=TooltipAssociation.read(value,found,frame)
+            self.assertFalse(proof.matches(frame,point))
+            self.assertFalse(invalid.matches(base,point))
+            self.assertFalse(invalid.matches(frame,point))
+        masks=(QRect(607,127,32,32),)
+        self.assertFalse(proof.matches(base,point,exclude=masks))
+        blocked=TooltipAssociation.read(value,found,base,exclude=masks)
+        self.assertFalse(blocked.matches(base,point))
+        legacy=TooltipAssociation.read({k:v for k,v in value.items() if k!='sourceTab'},found,base)
+        self.assertFalse(legacy.matches(base,point))
+
+    def test_unchanged_bevel_cannot_override_changed_pixels_beside_a_verified_hand(self):
+        for offset in ((4,0),(8,9)):
+            old,value,found,point=self.hand_case(1,offset)
+            proof=TooltipAssociation.read(value,found,old)
+            latest=self.hand_case(2,offset)[0]
+            self.assertTrue(proof.matches(latest,point))
+            latest.setPixelColor(611,155,QColor('red'))
+            self.assertFalse(proof.matches(latest,point))
+
     def test_v3_requires_explicit_caps_source_header_and_consistent_layout(self):
         image,value,found=self.v3()
         for key,bad in (('frameCaps',[]),('frameCaps',[False,False]),('frameCaps',[1,True]),

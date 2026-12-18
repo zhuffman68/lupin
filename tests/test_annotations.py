@@ -299,6 +299,50 @@ class AnnotationMotionTests(unittest.TestCase):
 
 
 
+
+    def test_completed_retirement_releases_only_its_own_capture_mask(self):
+        from io import BytesIO
+        from types import SimpleNamespace
+        output = BytesIO()
+        self.window.listener = object()  # Enable only the fixture's layout replies.
+        item = self.window.rows[0]
+        item['_fade'].setCurrentTime(110)
+        stationary = dict(x=400, y=410, name='Shop item', key='shop:1', kind='shop', text='FM 800')
+        with patch('price_lens.annotations.sys.stdout', SimpleNamespace(buffer=output)), \
+                patch('price_lens.annotations.QCursor.pos', return_value=QPoint(100, 100)):
+            self.window.read_command(json.dumps({**self.command, 'rows': [stationary]}))
+            fade = item['_fade']
+            fade.setCurrentTime(45)
+            self.assertEqual(len(output.getvalue().splitlines()), 1)
+            fade.setCurrentTime(90)
+            self.window.read_command(json.dumps({'heartbeat': True}))
+        reports = [json.loads(line)['layout'] for line in output.getvalue().splitlines()]
+        self.assertEqual(len(reports), 2)
+        self.assertEqual(len(reports[0]), 2)
+        self.assertEqual(reports[1], reports[0][:1])
+
+    def test_completed_shop_motion_releases_the_old_capture_mask(self):
+        from io import BytesIO
+        from types import SimpleNamespace
+        self.window.read_command(json.dumps({**self.command, 'rows': [], 'hover_enabled': False}))
+        row = dict(x=120, y=90, name='Shop item', key='shop:1', kind='shop',
+                   text='FM 800', animate_move=True)
+        self.window.read_command(json.dumps({**self.command, 'rows': [row]}))
+        self.window.rows[0]['_fade'].setCurrentTime(110)
+        output = BytesIO()
+        self.window.listener = object()
+        with patch('price_lens.annotations.sys.stdout', SimpleNamespace(buffer=output)):
+            self.window.read_command(json.dumps({**self.command, 'rows': [{**row, 'x': 200}]}))
+            move = self.window.rows[0]['_move']
+            move.setCurrentTime(45)
+            self.assertEqual(len(output.getvalue().splitlines()), 1)
+            move.setCurrentTime(95)
+        reports = [json.loads(line)['layout'] for line in output.getvalue().splitlines()]
+        self.assertEqual(len(reports), 2)
+        self.assertEqual(reports[0][0][0], 118)
+        self.assertEqual(reports[1][0][0], 198)
+        self.assertEqual(reports[0][0][2] - reports[1][0][2], 80)
+
     def test_inventory_card_has_a_short_fade_in_and_out(self):
         row = self.window.rows[0]
         row["_fade"].setCurrentTime(110)
@@ -383,15 +427,3 @@ class AnnotationMotionTests(unittest.TestCase):
         self.window.read_command(json.dumps({**state,'rows':[{**row,'text':'FM 1,000 · 2s'}]}))
         self.assertIsNone(self.window.rows[0].get('_text_fade'))
         self.assertAlmostEqual(self.window.rows[0].get('_text_alpha',1),1)
-
-    def test_scan_status_uses_game_bottom_right_and_stacks_above_tracker(self):
-        from price_lens.overlay_layout import corner_offset
-        bounds=[100,150,600,500]
-        tracker={'kind':'tracking','anchor':'bottom_left','bounds':bounds,'tracking_height':56}
-        offset=corner_offset(bounds,[tracker]);self.assertEqual(offset,62)
-        status={'kind':'translation_status','key':'chat:status','name':'Korean translation','text':'Scanning… 4s',
-                'x':0,'y':0,'anchor':'bottom_right','bounds':bounds,'bottom_offset':offset}
-        self.window.read_command(json.dumps({**self.command,'reduce_motion':True,'rows':[status]}))
-        rect=self.window.label_rect(self.window.rows[0],QPoint())
-        self.assertEqual(rect.right(),695)
-        self.assertEqual(rect.bottom(),645-offset)

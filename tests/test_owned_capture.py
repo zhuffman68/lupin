@@ -8,10 +8,7 @@ from PySide6.QtGui import QColor,QImage,QPainter
 from PySide6.QtWidgets import QApplication,QWidget,QPushButton
 
 from price_lens.branding import Wordmark
-from price_lens.owned_capture import OwnedCapture,PaintAnchor,locate_paint
-from price_lens.chat_ocr import pixels
-from price_lens.chat_history import history_regions
-from test_chat_history import panel_scene
+from price_lens.owned_capture import OwnedCapture,PaintAnchor,locate_paint,pixels
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -44,7 +41,7 @@ class OwnedCaptureTests(unittest.TestCase):
 
     def rectangle(self,image):return self.locator.rectangle(image,self.widget,(self.mark,self.button),self.screen)
 
-    def test_unknown_origin_cannot_mask_chat_when_our_window_is_elsewhere(self):
+    def test_unknown_origin_cannot_mask_unrelated_pixels(self):
         image=self.scene((1400,100));rect=self.rectangle(image)
         self.assertEqual(rect,QRect(1400,100,420,900))
         self.assertFalse(rect.intersects(QRect(284,650,550,74)))
@@ -95,9 +92,3 @@ class OwnedCaptureTests(unittest.TestCase):
         self.widget.hide()
         with patch.object(self.mark,'grab',side_effect=AssertionError('Hidden surface should do no paint work')):
             self.assertIsNone(self.rectangle(image))
-
-    def test_visible_chat_rows_survive_a_wrong_qt_origin(self):
-        scene,hud=panel_scene();image=self.scene((1400,100));painter=QPainter(image);painter.drawImage(0,0,scene);painter.end()
-        rect=self.rectangle(image);self.assertEqual(rect,QRect(1400,100,420,900))
-        rows,_=history_regions(image,hud,exclude=[list(rect.getRect())]);self.assertEqual(len(rows),4)
-        rows,_=history_regions(image,hud,exclude=[[0,0,420,900]]);self.assertEqual(rows,[])

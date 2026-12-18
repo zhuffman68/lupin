@@ -2,21 +2,19 @@
 from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication
-from PySide6.QtTest import QTest
 
 from price_lens.data import Cache
-from price_lens.domain import Catalog, Item, Quote, compare
+from price_lens.domain import Catalog, Item, compare
 from price_lens.service import PriceService
-from price_lens.snapshot import SnapshotStore
-from price_lens.snapshot_updater import SnapshotUpdater
+from price_lens.snapshot import MAX_REFERENCE_AGE, SnapshotStore
 from price_lens.market_lookup import market_lookup,market_lookup_reason
 
 
@@ -45,22 +43,21 @@ class SnapshotTests(unittest.TestCase):
         self.item = Item(4010000, "Bronze Ore")
         self.now = round(time.time(), 6)
 
-    def wait_storage(self,updater):
-        deadline=time.monotonic()+3
-        while updater.busy and time.monotonic()<deadline:QTest.qWait(5)
-        self.assertFalse(updater.busy)
-
     def tearDown(self):
         self.directory.cleanup()
 
     def test_full_snapshot_survives_restart_with_three_separate_ages(self):
         meta = self.store.save(document(self.now), self.now)
+        with self.cache.connect() as db:
+            payload, = db.execute('SELECT payload FROM market_snapshot_rows WHERE game_id=?', (self.item.game_id,)).fetchone()
+        self.assertNotIn('valid_until', json.loads(payload)['quote'])
         reopened = SnapshotStore(self.cache)
         quote = reopened.quote(self.item)
         self.assertEqual(meta["priced"], 1)
         self.assertEqual((quote.fetched_at, quote.published_at, quote.observed_at),
                          (self.now, self.now-60, self.now-120))
         self.assertEqual(quote.sample_count, 9)  # not lifetime sold=1000
+        self.assertEqual(quote.valid_until, quote.published_at+MAX_REFERENCE_AGE)
         self.assertEqual(compare(self.item, 1, 10, quote, self.now).tone, "green")
 
     def test_invalid_failed_or_older_refresh_preserves_last_good_copy_and_ages(self):
@@ -80,7 +77,7 @@ class SnapshotTests(unittest.TestCase):
 
     def test_recent_download_does_not_resurrect_old_snapshot_or_market_report(self):
         doc = document(self.now)
-        doc["generated_at"] = iso(self.now-3601)
+        doc["generated_at"] = iso(self.now-MAX_REFERENCE_AGE-1)
         self.store.save(doc, self.now)
         quote = self.store.quote(self.item)
         self.assertFalse(quote.fresh(self.now, 3600))
@@ -89,12 +86,13 @@ class SnapshotTests(unittest.TestCase):
         self.store.save(doc, self.now)
         self.assertFalse(self.store.quote(self.item).fresh(self.now))
 
-    def test_reference_lifetime_honors_selected_interval_and_publication_age(self):
+    def test_daily_reference_lifetime_is_bound_to_publication_and_sale_age(self):
         self.store.save(document(self.now), self.now)
         quote = self.store.quote(self.item)
-        self.assertTrue(quote.cache_valid(self.now+299, 300))
-        self.assertFalse(quote.cache_valid(self.now+301,300))
-        self.assertFalse(quote.cache_valid(self.now+3541, 3600))
+        self.assertTrue(quote.cache_valid(self.now+3601, 300))
+        self.assertTrue(quote.cache_valid(quote.published_at + MAX_REFERENCE_AGE - 1))
+        self.assertFalse(quote.cache_valid(quote.published_at + MAX_REFERENCE_AGE))
+        self.assertFalse(quote.fresh(self.now+86400))
         self.assertFalse(replace(quote, fetched_at=self.now+1).cache_valid(self.now))
 
     def test_item_name_id_and_per_set_units_must_match(self):
@@ -232,65 +230,3 @@ class SnapshotTests(unittest.TestCase):
                 self.assertEqual(fetch.call_count, 0)
                 self.assertEqual(service.delivered[self.item.game_id].source, "MesoWatch")
         finally:service.close()
-
-    def test_fresh_snapshot_loads_immediately_but_still_refreshes_on_launch_and_selected_interval(self):
-        self.store.save(document(self.now), self.now)
-        updater = SnapshotUpdater(self.store)
-        try:
-            with patch.object(updater.fetcher, "start") as start:
-                updater.set_enabled(True)
-                QCoreApplication.processEvents()
-                self.assertEqual(start.call_count, 1)
-                updater.refresh();updater.set_enabled(True)
-                self.assertEqual(start.call_count, 1)
-                updater.accept(document(self.now))
-                self.wait_storage(updater)
-                self.assertGreater(updater.timer.interval(),895000)
-                self.assertLessEqual(updater.timer.interval(),900000)
-                updater.set_interval(300)
-                self.assertGreater(updater.timer.interval(),295000)
-                self.assertLessEqual(updater.timer.interval(),300000)
-                self.assertFalse(updater.busy)
-                updater.timer.timeout.emit()
-                self.assertEqual(start.call_count, 2)
-                updater.set_enabled(False)
-                self.assertFalse(updater.timer.isActive())
-        finally:updater.close()
-
-    def test_already_old_publication_does_not_cause_a_refresh_loop(self):
-        updater = SnapshotUpdater(self.store)
-        try:
-            updater.enabled = True
-            doc = document(self.now);doc["generated_at"] = iso(self.now-3601)
-            updater.accept(doc)
-            self.wait_storage(updater)
-            self.assertGreater(updater.timer.interval(), 59000)
-            self.assertLessEqual(updater.timer.interval(), 60000)
-            self.assertFalse(self.store.quote(self.item).fresh(self.now))
-        finally:updater.close()
-
-    def test_failed_background_refresh_keeps_data_with_bounded_retry_and_can_disable(self):
-        self.store.save(document(self.now), self.now)
-        original = self.store.meta.copy()
-        updater = SnapshotUpdater(self.store)
-        try:
-            updater.enabled = True
-            for expected in (300000, 900000, 3600000, 3600000):
-                updater.failed("offline")
-                self.assertEqual(updater.timer.interval(), expected)
-            self.assertEqual(self.store.meta, original)
-            updater.set_enabled(False)
-            updater.accept(document(self.now+60))
-            self.assertEqual(self.store.meta, original)
-        finally:updater.close()
-
-    def test_one_startup_retry_precedes_normal_backoff_and_never_discards_prices(self):
-        self.store.save(document(self.now),self.now);original=self.store.meta.copy()
-        updater=SnapshotUpdater(self.store)
-        try:
-            updater.enabled=True;updater.startup_pending=True;updater.fetcher.failure_kind='timeout'
-            for expected in (15000,300000,900000,3600000):
-                updater.failed('Connection took too long')
-                self.assertEqual(updater.timer.interval(),expected)
-                self.assertEqual(self.store.meta,original)
-        finally:updater.close()

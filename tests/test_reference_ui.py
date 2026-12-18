@@ -248,7 +248,7 @@ class DatabaseUiTests(unittest.TestCase):
             self.market.quote=Quote(1001,price,time.time(),time.time(),count,'MesoWatch','','24h')
             p.update_market();self.app.processEvents()
             self.assertIs(p.detail,view);self.assertIs(view.item_name,name);self.assertEqual(view.geometry(),geometry);self.assertEqual(view.tabs.geometry(),panel)
-            self.assertEqual(view.fields['sales'].text(),f'{count} sales in the last 24hr')
+            self.assertEqual(view.fields['sales'].text(),f'{count} sales · 24h')
 
     def test_database_card_uses_shared_lookup_reason_without_replacing_detail(self):
         p=self.panel;self.app.setProperty('reduceMotion',True)

@@ -46,9 +46,9 @@ def main():
         "Recommends: xdg-desktop-portal-gtk | xdg-desktop-portal-kde | xdg-desktop-portal-gnome, fonts-dejavu-core\n"
         "Suggests: spectacle\nHomepage: https://github.com/zhuffman68/lupin\n"
         "Description: Tools for MapleStory Classic World\n"
-        " Shows cached meso market references, tracks EXP and translates Korean\n"
-        " messages locally. Uses OS screen sharing and independent\n"
-        " click-through windows. Includes Python, Qt, OCR and translation models.\n")
+        " Shows cached market references, tracks training and browses game data.\n"
+        " Uses OS screen sharing and independent click-through windows.\n"
+        " Includes Python, Qt and screen OCR.\n")
     checksums = []
     for path in sorted(deb.rglob("*")):
         if path.is_file() and not path.is_symlink() and control not in path.parents:

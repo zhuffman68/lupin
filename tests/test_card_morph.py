@@ -3,7 +3,7 @@ import unittest
 from PySide6.QtCore import QRect,QPoint,Qt
 from PySide6.QtGui import QPainter,QPixmap,QImage
 from PySide6.QtWidgets import QApplication,QWidget,QFrame,QVBoxLayout,QLabel
-from price_lens.card_morph import CardMorph,capture_card
+from price_lens.card_morph import CardMorph,background,capture_card
 
 
 class CardMorphTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class CardMorphTests(unittest.TestCase):
         before=self.host.grab();old=capture_card(self.card,self.host,before)
         self.card.resize(400,340);self.app.processEvents()
         after=self.host.grab();new=capture_card(self.card,self.host,after)
-        morph=CardMorph(before,after,old,new,self.host)
+        morph=CardMorph(before,after,old,new,self.host,colour=background(self.host))
         self.assertEqual(self.render(morph,0),before.toImage().convertToFormat(QImage.Format.Format_ARGB32_Premultiplied))
         self.assertEqual(self.render(morph,1),after.toImage().convertToFormat(QImage.Format.Format_ARGB32_Premultiplied))
         self.assertEqual(morph.geometry(.5).height(),280)
@@ -37,9 +37,10 @@ class CardMorphTests(unittest.TestCase):
     def test_a_retarget_begins_from_the_current_visible_frame(self):
         before=self.host.grab();old=capture_card(self.card,self.host,before)
         self.card.resize(400,340);self.app.processEvents();after=self.host.grab();new=capture_card(self.card,self.host,after)
-        morph=CardMorph(before,after,old,new,self.host);middle=self.render(morph,.4)
+        colour=background(self.host)
+        morph=CardMorph(before,after,old,new,self.host,colour=colour);middle=self.render(morph,.4)
         pixels=QPixmap.fromImage(middle);held=morph.snapshot(pixels,.4)
-        retarget=CardMorph(pixels,before,held,old,self.host)
+        retarget=CardMorph(pixels,before,held,old,self.host,colour=colour)
         self.assertEqual(self.render(retarget,0),middle)
 
 

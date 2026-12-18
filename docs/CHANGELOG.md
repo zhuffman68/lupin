@@ -5,6 +5,38 @@ source for published downloads. A local version note or successful build does no
 mean that version has been published. Current test results and platform limits
 remain in [VERIFICATION.md](../VERIFICATION.md).
 
+## 1.0.11 · December 18, 2026
+
+[Release notes and installation](PATCH_1.0.11.md) · [Downloads](https://github.com/zhuffman68/lupin/releases/tag/v1.0.11)
+
+**Upgrade notes**
+
+- Removed Korean translation and both bundled models. The smaller app now has Prices, Training and Database tabs.
+- Added a weekly usage count, enabled by default. After a verified live read it sends only the week and a rotating code. Disable it in **Settings → General → Privacy**. [Details](USAGE_COUNT.md)
+- Lupin asks before quitting during update download or preparation. After upgrading, reconnect your display with **Start reading**.
+
+**Prices**
+
+- Compare the largest daily and weekly moves in **Top Movers**. Each ranked item has at least 15 reported sales on both dates and a change of at least 5,000 mesos.
+- Shared daily prices give new installations immediate history. **Refresh market** checks for a newer reference. Switch between daily references and **Reported sales** in History.
+- Browse the full returned **Where seen** list, filter by channel and remember Newest or Cheapest across launches. Click a listing for the last known shop position when the room and channel agree. Refresh can retry an expanded position. Initial results appear while the rest load.
+- Corrected rounded and fractional bundle prices such as Silver Ore. Standard variants are identified for ambiguous consumables including Red Potion, Blue Potion and Elixir.
+- Improved recognition of crafted items, short names, wide tooltips and right-edge equipment comparisons. Wayland capture can correct a misplaced overlay when matching monitors are distinguishable from Lupin's own visible panel.
+- Item cards show the watch star beside the name, a larger right-aligned value and a compact sale summary. Sources, Where seen and History use spare vertical space. Refresh feedback keeps cached rows visible.
+
+**Training**
+
+- Track item quantities and images alongside EXP and meso gains. The optional item overlay shows the latest pickup. History, CSV and the local Drop journal include saved pickups by map.
+- Faster sampling on supported displays and improved letter and movement recognition help follow rapid, repeated drops through party EXP and fading messages. Coverage interruptions and unconfirmed pickups are now tracked separately.
+- Updated the compact EXP and meso overlays, pace display and training panels. **Connection details** includes an optional local pickup replay that starts off.
+
+**Database and settings**
+
+- Drop pack 7 contains 201 monster–item relationships, including Darkwood catalysts, post-update throwing-star reports and Manhole Cover from regular Ligators. Its 99 historical samples are dated. Hover over a drop to compare reports.
+- **Settings → Updates → Drop reports** can download or import an English GMS Hub workbook. Optional daily checks leave changes pending for review.
+- Added verified Hearth and Hollow equipment, holiday rewards, Firefly Earrings and Aurora Stamp exchanges.
+- The narrow window uses the available desktop height. **Reset window size** restores the default. Refresh and tab animations respect Reduce motion.
+
 ## 1.0.9
 
 See [the patch record](PATCH_1.0.9.md) for downloads, installation and verification.

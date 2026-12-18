@@ -104,7 +104,7 @@ impl TooltipReader {
             let found=&value["tooltip"]["found"];
             if found.is_object() {
                 value["tooltip"]["found"]["alternatives"]=json!(self.alternatives.read(
-                    &tooltip_capture.frame,tooltip_capture.origin,found,marker_title));
+                    &tooltip_capture.frame,tooltip_capture.origin,found,marker_title,primary_header.is_some()));
             }
             value["tooltipRetried"]=json!(true);
         }

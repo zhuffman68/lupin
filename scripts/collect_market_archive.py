@@ -7,11 +7,7 @@ import subprocess
 import sys
 import time
 
-from price_lens.market_archive import (
-    MAX_PACKED, MarketDay, compact_latest, day_samples, decode_archive, encode_archive, utc_day,
-)
-from price_lens.sale_history import HISTORY_DAYS
-from price_lens.snapshot import parse_snapshot
+from price_lens.market_archive import MAX_PACKED, decode_archive, prepare_daily, utc_day
 
 
 def read_bounded(path):
@@ -20,17 +16,6 @@ def read_bounded(path):
     if len(data) > MAX_PACKED:
         raise ValueError('Market input is too large')
     return data
-
-
-def prepare_daily(document, previous, day, checked_at):
-    meta, rows = parse_snapshot(document, checked_at)
-    published = meta['published_at']
-    if utc_day(published) != day:
-        raise ValueError('MesoWatch has not published a snapshot for the collection date')
-    latest = compact_latest(document, meta, rows)
-    oldest = day - HISTORY_DAYS + 1
-    retained = tuple(entry for entry in previous.days if oldest <= entry.day < day) if previous else ()
-    return encode_archive(latest, (*retained, MarketDay(published, day_samples(rows, published))))
 
 
 def main():

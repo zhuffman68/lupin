@@ -172,3 +172,20 @@ class InventoryPixelsTests(unittest.TestCase):
                                (1,17,(235,203,76,0))):
             wrong=bright.copy();wrong[row,col]=colour
             self.assertFalse(same_cell(dim.tobytes(),wrong.tobytes(),32,32,shown,1))
+
+    def test_faded_rim_requires_a_coherent_exposed_shift_along_the_native_bevel(self):
+        plain=self.cell()
+        plain[0,:,:3]=(245,246,247);plain[1,:,:3]=(206,201,190)
+        dim=plain.copy();dim[0,:,:3]=(246,241,227);dim[1,:,:3]=(210,201,175)
+        faded=plain.copy();faded[0,:,:3]=(246,237,210);faded[1,:,:3]=(213,201,162)
+        visible=QRegion(QRect(0,0,32,32)).subtracted(QRegion(QRect(10,13,32,37)))
+        def check(a,b):
+            return same_cell(a.tobytes(),b.tobytes(),32,32,visible,1)
+        for a,b in ((plain,dim),(dim,faded),(faded,dim),(dim,plain)):
+            self.assertTrue(check(a,b))
+        isolated=plain.copy();isolated[0,14:17]=dim[0,14:17]
+        self.assertFalse(check(plain,isolated))
+        for row,column,colour in ((0,15,(246,245,240,255)),(1,15,(235,223,189,255)),
+                                  (5,4,(246,237,210,255)),(0,15,(246,237,210,120))):
+            changed=faded.copy();changed[row,column]=colour
+            self.assertFalse(check(dim,changed),(row,column))

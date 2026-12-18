@@ -1,0 +1,16 @@
+name = "lupin-usage-count"
+main = "worker.mjs"
+compatibility_date = "2026-07-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[triggers]
+crons = ["15 0 * * *"]
+
+[[d1_databases]]
+binding = "USAGE"
+database_name = "lupin-usage-count"
+database_id = "YOUR_D1_DATABASE_ID"

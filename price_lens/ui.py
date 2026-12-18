@@ -11,10 +11,11 @@ from PySide6.QtWidgets import (
 
 from .capture import PixelReader, pointer_in_shop
 from .reader_request import SubmittedRequest
-from .domain import DEFAULT_TTL, WORLD, compare, age_text
+from .domain import DEFAULT_TTL, WORLD, compare, age_text, key as identity_key, number
 from .service import PriceService
 from .price_status import reference_status
-from .market_lookup import market_lookup_reason
+from .market_lookup import market_lookup, market_lookup_reason
+from .item_identity import same_artwork
 from .overlay import Overlay
 from .hotkeys import HotkeyManager
 from .ui_components import display_labels, price_card, mesos
@@ -27,6 +28,7 @@ from .item_cards import item_caption,item_record,make_item_card,matches_item_car
 from .reference_details import EntryDetails
 from .motion import AnimatedTabs, CardArea, MotionLabel,StableScrollArea
 from .price_views import PriceViews
+from .movers_ui import TopMovers
 from .smooth_scroll import SmoothScrollArea
 from .fonts import interface_family
 from .branding import Brand
@@ -38,18 +40,15 @@ from .tooltip_names import name_key
 from .tooltip_association import TooltipAssociation,association_state
 from .tooltip_source import capture_title
 from .shop_dialog import ShopPriceEntry
-from .chat import ChatTranslation
-from .owned_capture import OwnedCapture
-from .translation_ui import TranslationPanel
-from .compose import KoreanComposer
-from .composer_ui import ComposerDialog
-from .composer_overlay import ComposerOverlayController
-from .overlay_layout import tracking_rows,writer_placement,corner_offset
+from .owned_capture import OwnedCapture, SharedDisplayCheck
+from .overlay_layout import PICKUP_KEY, tracking_rows
+from .pickup_art import PickupArtwork
 from .thumbnails import ThumbnailCache
 from .reference_media import ReferenceMedia
 from shiboken6 import isValid
 from .shortcut_defaults import load as load_shortcuts, label as shortcut_label
 from . import window_size
+from .refresh_ui import RefreshMotion
 from .capture_platform import uses_system_picker
 from .window_policy import NormalWindow, is_maximize_message
 from .tls import catalog_error_text
@@ -57,8 +56,8 @@ from .watchlist import Watchlist, WatchEncounters
 from .reference_service import ReferenceService
 from .reference_ui import DatabasePanel
 from .recent_items import RecentItems,ActiveCards
-from .overlay_notice import OverlayNotice
 from .update_service import UpdateService
+from .weekly_usage import WeeklyUsage
 from .update_ui import UpdateDialog
 from .settings_ui import SettingsDialog
 from .update_attention import UpdateSettingsButton
@@ -167,12 +166,15 @@ class LensWindow(QMainWindow):
         if hasattr(self.overlay,'painted'):self.overlay.painted.connect(self.on_overlay_painted)
         self.screens = sorted(QApplication.screens(), key=lambda screen: (screen.geometry().x(), screen.geometry().y()))
         self.owned_capture=OwnedCapture()
+        self.shared_display = SharedDisplayCheck()
         self.screen_index = None
         self.capture_starting = False
         self.capture_kind = "kde" if kde_capture else "portal"
         self.keep_capture = False
         self.closing = False
+        self.update_quit_prompt = None
         self.settings = QSettings("LocalTools", LEGACY_APP_NAME)
+        self.weekly_usage = WeeklyUsage(self.settings, self)
         self.watchlist = Watchlist(self.settings, self)
         self.watch_encounters = WatchEncounters()
         window_size.restore(self, self.settings)
@@ -187,14 +189,13 @@ class LensWindow(QMainWindow):
         self.exp_overlay = self.settings.value("exp-overlay", True, type=bool)
         self.meso_overlay = self.settings.value('meso-overlay',self.exp_overlay,type=bool)
         self.settings.setValue('meso-overlay',self.meso_overlay)
+        self.pickup_overlay = self.settings.value('pickup-overlay', False, type=bool)
         self.exp_display = self.settings.value("exp-display", "percent")
         if self.exp_display not in ("percent","raw","both"):self.exp_display = "percent"
         self.reduce_motion = self.settings.value("reduce-motion", False, type=bool)
         QApplication.instance().setProperty("reduceMotion", self.reduce_motion)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, False)
-        self.ttl = self.settings.value("cache-ttl", DEFAULT_TTL, type=int)
-        if self.ttl not in (300, 900, 1800, 3600):
-            self.ttl = DEFAULT_TTL
+        self.ttl = DEFAULT_TTL
         self.hotkey_sequence = shortcuts['prices']
         self.hotkey_description = self.settings.value("hotkey-description", "")
         self.hotkey_status = ""
@@ -204,16 +205,6 @@ class LensWindow(QMainWindow):
         self.hotkeys.activated.connect(self.on_hotkey)
         self.hotkeys.changed.connect(self.on_hotkey_changed)
         self.hotkeys.status.connect(self.on_hotkey_status)
-        self.chat_enabled=self.settings.value("korean-chat",False,type=bool)
-        self.chat=ChatTranslation(self.root,self)
-        self.chat.idle_seconds=max(30,min(1800,self.settings.value('korean-idle-seconds',180,type=int)))
-        self.chat.configure(self.settings.value('chat-scan-seconds',4.0,type=float),self.settings.value('chat-linger-seconds',1.5,type=float))
-        self.chat.changed.connect(self.on_chat_changed)
-        self.chat.status.connect(self.on_chat_status)
-        self.chat.frame_requested.connect(self.submit_chat_frame)
-        self.chat_hotkeys=HotkeyManager(self)
-        self.chat_hotkeys.activated.connect(self.translate_chat)
-        self.chat_sequence=shortcuts['chat']
         self.exp_sequence=shortcuts['exp']
         self.exp_hotkey_description=self.settings.value("exp-hotkey-description",self.exp_sequence)
         self.exp_hotkeys=HotkeyManager(self)
@@ -224,52 +215,24 @@ class LensWindow(QMainWindow):
         self.pending_exp_start=False
         self.hotkeys.action='toggle-prices'
         self.exp_hotkeys.action='toggle-exp'
-        self.chat_hotkeys.action='translate-text'
-        if self.hotkeys.portal:
-            self.hotkeys.actions={
-                'toggle-prices':{'key':self.hotkey_sequence,'description':'Pause or resume Lupin prices','activate':self.on_hotkey,'changed':self.on_hotkey_changed},
-                'toggle-exp':{'key':self.exp_sequence,'description':'Start, pause or resume EXP tracking','activate':self.on_exp_hotkey,'changed':self.on_exp_hotkey_changed},
-                'translate-text':{'key':self.chat_sequence,'description':'Translate Korean text in the Classic World window','activate':self.translate_chat,'changed':self.on_chat_hotkey_changed}}
-
-        self.chat_hotkey_description=shortcut_label(self.chat_sequence)
-        self.chat_hotkeys.changed.connect(self.on_chat_hotkey_changed)
-        self.chat_hotkeys.status.connect(self.on_chat_status)
-        self.composer=KoreanComposer(self.root,self)
-        self.write_notice=OverlayNotice();self.write_pending_identity=None
-        self.composer.copy_submitted.connect(self.on_translation_submitted)
-        self.composer.changed.connect(self.on_writer_changed)
-        self.composer.copied.connect(self.on_translation_copied)
-        self.composer_dialog=None
-        self.writer_overlay=ComposerOverlayController(self.composer,self.overlay,self)
-        self.writer_redraw_timer=QTimer(self);self.writer_redraw_timer.setSingleShot(True)
-        self.writer_redraw_timer.timeout.connect(self.redraw_writer_context)
-        self.writer_overlay.visibility_changed.connect(lambda:self.writer_redraw_timer.start(0) if not self.closing else None)
-        self.writer_overlay.fallback_requested.connect(self.open_native_composer)
-        self.write_sequence=shortcuts['write']
-        self.write_hotkey_description=self.settings.value('write-hotkey-description',self.write_sequence)
-        self.write_hotkeys=HotkeyManager(self);self.write_hotkeys.action='compose-korean'
-        self.write_activation_token=''
-        self.write_hotkeys.activation_token.connect(self.on_write_activation_token)
-        self.write_hotkeys.activated.connect(self.open_composer)
-        self.write_hotkeys.changed.connect(self.on_write_hotkey_changed)
-        self.write_hotkeys.status.connect(self.on_hotkey_status)
         if self.hotkeys.portal:
             # Portal callbacks run on its D-Bus thread. Emit Qt signals so every
             # feature action and description update arrives on the GUI thread.
-            for identity,manager in [('toggle-prices',self.hotkeys),('toggle-exp',self.exp_hotkeys),('translate-text',self.chat_hotkeys)]:
-                self.hotkeys.actions[identity]['activate']=manager.activated.emit
-                self.hotkeys.actions[identity]['changed']=manager.changed.emit
-            self.hotkeys.actions['compose-korean']={'key':self.write_sequence,'description':'Write English and copy a Korean translation',
-                'activate':self.write_hotkeys.activated.emit,'changed':self.write_hotkeys.changed.emit,'token':self.write_hotkeys.activation_token.emit}
+            self.hotkeys.actions={
+                'toggle-prices':{'key':self.hotkey_sequence,'description':'Pause or resume Lupin prices',
+                                 'activate':self.hotkeys.activated.emit,'changed':self.hotkeys.changed.emit},
+                'toggle-exp':{'key':self.exp_sequence,'description':'Start, pause or resume tracking',
+                              'activate':self.exp_hotkeys.activated.emit,'changed':self.exp_hotkeys.changed.emit},
+            }
         self.hover_enabled = self.settings.value("tooltip-prices", True, type=bool)
         self.tooltip_result = None
         self.service = PriceService(cache_path, self)
         self.image_cache=ReferenceMedia(data_directory()/'reference-images-v1',self)
+        self.pickup_artwork = PickupArtwork(self.image_cache, self)
         self.thumbnails=ThumbnailCache(Path(cache_path).parent/'item-thumbnails-v1',self,media=self.image_cache)
         self.reference=ReferenceService(data_directory()/'reference-v1.sqlite',self)
         self.reference.changed.connect(self.update_database_settings)
         self.service.refresh_snapshot = True
-        self.service.set_refresh_interval(self.ttl)
         self.reader = PixelReader(root, self)
         self.shop_browsing = getattr(self.reader, 'shop_browsing', None)
         if self.shop_browsing is None:
@@ -286,7 +249,6 @@ class LensWindow(QMainWindow):
             self.reader.npc_shop_changed.connect(self.on_npc_shop_changed)
         self.reader.exclude_regions=self.pickup_capture_exclusions
         self.reader.annotation_regions=self.annotation_exclusions
-        self.reader.writer_regions=self.writer_capture_exclusions
         self.reader.auto_enabled = self.auto_game_area
         self.reader.tooltip_enabled = self.hover_enabled and self.labels_enabled and self.prices_enabled
         self.reader.experience_enabled = self.exp_enabled
@@ -394,7 +356,8 @@ class LensWindow(QMainWindow):
         self.cards_stack.addWidget(self.recent_items)
         self.cards_stack.addStretch()
         self.scroll.setWidget(self.cards)
-        self.exp_panel = ExperiencePanel(data_directory()/"exp-sessions.sqlite",parent=self)
+        self.exp_panel = ExperiencePanel(data_directory()/"exp-sessions.sqlite", parent=self, pickup_media=self.image_cache)
+        self.exp_panel.journal_store=self.reference.store
         if hasattr(self.reader,'metrics'):self.exp_panel.metrics=self.reader.metrics
         if hasattr(self.reader,'pickup_status'):self.reader.pickup_status.connect(self.exp_panel.set_pickup_issue)
         self.exp_panel.tracking_epoch_changed.connect(lambda epoch:setattr(self.reader,'tracking_epoch',epoch))
@@ -409,15 +372,26 @@ class LensWindow(QMainWindow):
         self.exp_panel.meso_overlay_check.blockSignals(True)
         self.exp_panel.meso_overlay_check.setChecked(self.meso_overlay)
         self.exp_panel.meso_overlay_check.blockSignals(False)
+        self.exp_panel.pickup_overlay_check.setChecked(self.pickup_overlay)
+        self.exp_panel.pickup_overlay_changed.connect(self.set_pickup_overlay)
         self.tabs = AnimatedTabs()
         self.prices_page = QWidget()
         self.prices_page.setProperty('motionLayoutBoundary',True)
         prices_layout = QVBoxLayout(self.prices_page)
         prices_layout.setContentsMargins(0,0,0,0)
-        prices_layout.setSpacing(8)
+        prices_layout.setSpacing(0)
         self.card_views = {}
         self.tabs.addTab(self.prices_page, "Prices")
-        self.search_panel = PriceSearch(self,inline_detail=False)
+        self.movers_button = QPushButton('Top Movers')
+        self.movers_button.setObjectName('moversToggle')
+        self.movers_button.setCheckable(True)
+        self.regular_prices=QWidget()
+        regular_layout=QVBoxLayout(self.regular_prices)
+        regular_layout.setContentsMargins(0,0,0,0)
+        regular_layout.setSpacing(0)
+        self.search_panel = PriceSearch(self,inline_detail=False,movers_button=self.movers_button,
+                                       body_layout=regular_layout)
+        self.search_panel.market_refresh_requested.connect(self.refresh_market)
         self.recent_items.chosen.connect(self.search_panel.select_recent)
         self.recent_items.changed.connect(self.update_shop_thumbnails)
         self.recent_items.clear_button.clicked.connect(self.render)
@@ -430,36 +404,43 @@ class LensWindow(QMainWindow):
         self.search_panel.set_thumbnails(self.thumbnails)
         self.thumbnails.ready.connect(self.on_shop_thumbnail)
         self.search_panel.catalog_retry.connect(self.retry_catalog)
-        self.prices_layout=prices_layout
         prices_layout.addWidget(self.search_panel)
+        self.top_movers = TopMovers()
+        self.top_movers.set_thumbnails(self.thumbnails)
+        self.top_movers.chosen.connect(self.open_mover)
+        self.top_movers.images_changed.connect(self.update_shop_thumbnails)
         self.price_content=PriceViews(self.search_panel.detail_scroll,self.scroll)
         self.price_content.frame_target=self.selected_detail_frame
         self.onscreen_button=self.price_content.switch_button
+        regular_layout.addSpacing(8)
+        regular_layout.addWidget(self.price_content,1)
+        movers_page=QWidget()
+        movers_layout=QVBoxLayout(movers_page)
+        movers_layout.setContentsMargins(0,8,0,0)
+        movers_layout.addWidget(self.top_movers)
+        self.price_routes=AnimatedTabs()
+        self.price_routes.tabBar().hide()
+        self.price_routes.animation.setDuration(130)
+        self.price_routes.addTab(self.regular_prices,'Price results')
+        self.price_routes.addTab(movers_page,'Top Movers')
+        self.updating_price_layout=False
+        self.movers_button.toggled.connect(self.update_price_layout)
         self.price_content.view_changed.connect(self.update_price_layout)
+        self.price_content.movers_requested.connect(lambda:self.movers_button.setChecked(True))
         self.search_panel.query_changing.connect(self.price_content.select_detail)
-        prices_layout.addWidget(self.price_content,1)
+        self.search_panel.query_changing.connect(self.leave_movers)
+        prices_layout.addWidget(self.price_routes,1)
         self.search_panel.detail_changing.connect(self.price_content.begin)
         self.search_panel.active_changed.connect(self.update_price_layout)
         self.search_panel.reference_changed.connect(self.price_content.queue_refresh)
-        self.thumbnails.ready.connect(self.price_content.queue_refresh)
         self.search_panel.watched_items.visible_changed.connect(self.update_price_layout)
         self.search_tab_index=0
         self.exp_scroll = SmoothScrollArea()
         self.exp_scroll.setWidgetResizable(True)
         self.exp_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.exp_scroll.setWidget(self.exp_panel)
-        self.exp_tab_index = self.tabs.addTab(self.exp_scroll, "EXP/Meso Tracking")
+        self.exp_tab_index = self.tabs.addTab(self.exp_scroll, "Training")
         self.exp_panel.set_presentation_active(False)
-        self.translation_panel=TranslationPanel(self.chat_enabled,self,composer=self.composer,
-            compose_shortcut=self.write_hotkey_description,configure_compose=self.configure_write_hotkey,
-            scan_seconds=self.chat.scan_seconds,linger_seconds=self.chat.linger_seconds)
-        self.translation_panel.timing_changed.connect(self.set_chat_timing)
-        self.translation_panel.enabled_changed.connect(self.set_chat_enabled)
-        self.translation_panel.translate_requested.connect(self.translate_chat)
-        self.translation_panel.clear_requested.connect(self.chat.clear)
-        self.chat_check=self.translation_panel.enabled_check
-        self.chat_status_label=self.translation_panel.status_label
-        self.translation_tab_index=self.tabs.addTab(self.translation_panel,"Translation")
         self.database_panel=DatabasePanel(self.reference,data_directory()/'reference-images-v1',self,media=self.image_cache)
         self.database_panel.set_watchlist(self.watchlist)
         self.database_panel.set_market(self.service,self.ttl)
@@ -467,12 +448,14 @@ class LensWindow(QMainWindow):
         self.database_panel.return_requested.connect(lambda:self.tabs.setCurrentIndex(self.search_tab_index))
         self.database_tab_index=self.tabs.addTab(self.database_panel,'Database')
         self.reference_catalog_signature=None
+        self.standard_items = {}
         self.search_panel.set_reference(self.reference,self.database_panel.media,self.service)
         self.search_panel.reference_requested.connect(self.open_reference_entry)
         self.search_panel.reference_changed.connect(self.update_reference_context)
         self.reference.extra.updated.connect(self.on_card_reference_updated)
         self.reference.sources.updated.connect(self.on_card_reference_updated)
         self.image_cache.ready.connect(self.on_card_reference_image)
+        self.pickup_artwork.changed.connect(self.on_pickup_overlay_image)
         self.database_panel.external_demand=self.price_reference_demand
         self.reference.updated.connect(self.on_reference_data)
         self.tabs.currentChanged.connect(self.on_tab_changed)
@@ -481,7 +464,6 @@ class LensWindow(QMainWindow):
         self.shortcut_footer.setMinimumHeight(24)
         self.shortcut_footer.setAccessibleName('Current tab keyboard shortcut')
         layout.addWidget(self.shortcut_footer)
-        self.translation_panel.modes.currentChanged.connect(self.update_shortcut_footer)
         self.update_shortcut_footer()
         self.notice = label("");self.notice.hide()
         prices_layout.addWidget(self.notice)
@@ -506,6 +488,7 @@ class LensWindow(QMainWindow):
             QPushButton#quiet:hover { color: #ebc483; }
             QPushButton#ghost { background:transparent;border-color:transparent;color:#b4c0d0;padding:5px 8px; }
             QPushButton#ghost:hover { background:#273244;border-color:#3c4a60;color:#edcf9e; }
+            QPushButton#moversToggle:checked { background:#403525;border-color:#a68859;color:#f0d7a4; }
             QCheckBox { color: #b5bfcc; padding: 3px 0; }
             QCheckBox:hover, QCheckBox:checked { color:#f0deb9; }
             QCheckBox::indicator { width:16px;height:16px;border:1px solid #687991;border-radius:4px;background:#1b2534; }
@@ -554,8 +537,6 @@ class LensWindow(QMainWindow):
         self.watch_display_geometry()
         if QApplication.platformName() != "offscreen":
             QTimer.singleShot(700, self.initialize_hotkey)
-        if self.chat_enabled:
-            self.set_chat_enabled(True)
 
     def build_settings(self):
         self.settings_dialog = SettingsDialog(self)
@@ -569,6 +550,8 @@ class LensWindow(QMainWindow):
         self.settings_dialog.activateWindow()
 
     def update_update_status(self):
+        if self.update_quit_prompt is not None and not self.updates.installation_pending:
+            self.update_quit_prompt.reject()
         if not hasattr(self,'settings_button'):return
         self.settings_button.set_update_available(self.updates.offer)
         if hasattr(self,'tray'):self.tray.update()
@@ -590,25 +573,59 @@ class LensWindow(QMainWindow):
             self.keep_capture=resume and self.updates.target.name.startswith('linux-')
             self.close()
 
+    def confirm_update_quit(self):
+        if self.update_quit_prompt is not None:
+            self.update_quit_prompt.raise_()
+            self.update_quit_prompt.activateWindow()
+            return
+        prompt = QMessageBox(QMessageBox.Icon.Question, 'Update in progress',
+                             'Quitting Lupin will cancel this update.', parent=self)
+        keep = prompt.addButton('Keep updating', QMessageBox.ButtonRole.RejectRole)
+        cancel = prompt.addButton('Cancel update and quit', QMessageBox.ButtonRole.DestructiveRole)
+        prompt.setDefaultButton(keep)
+        prompt.setEscapeButton(keep)
+
+        def finish(_result):
+            self.update_quit_prompt = None
+            quit_selected = prompt.clickedButton() is cancel
+            prompt.deleteLater()
+            if quit_selected and not self.closing:
+                self.quit_now()
+
+        self.update_quit_prompt = prompt
+        prompt.finished.connect(finish)
+        prompt.open()
+
+    def quit_now(self):
+        # Installer IPC, system shutdown and confirmed user quits can proceed.
+        if self.updates.installation_pending:
+            self.updates.cancel()
+        self.close()
+
     def update_database_settings(self):
         if not hasattr(self,'database_update_button'):return
         reference=self.reference;state=reference.store.metadata();stamp=state.get('checked_at')
         self.database_update_button.setEnabled(not reference.busy)
+        self.database_update_button.motion.set_busy(reference.busy, failed=bool(
+            reference.error or reference.availability_error or reference.drop_error
+            or reference.drop_pack_error or getattr(reference,'sources_error','')))
         if reference.busy:message='Checking for updates…'
         elif reference.error:message='Update check unavailable · saved data kept'
         elif stamp:
             from datetime import datetime
             message=('Database updated' if reference.core_changed else 'Reference data is up to date')+' · checked '+datetime.fromtimestamp(stamp).strftime('%b %d, %H:%M')
         else:message='Not checked yet'
-        if reference.availability_error or reference.drop_error:message+=' · some source indexes unavailable'
+        if reference.availability_error or reference.drop_error or reference.sources_error:message+=' · some source indexes unavailable'
         if pack:=state.get('drop_pack'):
             message+=f"\nDrop pack r{pack['revision']} · {pack['published_on']}"
             if reference.drop_pack_error and not reference.busy:message+=' · saved copy kept'
+            elif not reference.busy and (getattr(reference,'remote_pack_revision',None) or pack['revision'])<pack['revision']:
+                message+=' · newer local copy'
         elif reference.drop_pack_error and not reference.busy:message+='\nDrop pack unavailable'
         self.database_update_status.setText(message)
 
     def configure_shortcuts(self,focus='prices'):
-        if focus not in ('prices','exp','chat','write'):focus='prices'
+        if focus not in ('prices','exp'):focus='prices'
         if self.hotkeys.portal:
             self.hotkey_enabled=True;self.settings.setValue('hotkey-enabled',True)
             self.initialize_hotkey();self.hotkeys.configure();return
@@ -616,17 +633,46 @@ class LensWindow(QMainWindow):
         edit_shortcuts(self,focus)
 
     def update_price_layout(self,*_):
-        if not hasattr(self,"onscreen_button"):return
-        watching=self.search_panel.watched_items.expanded
-        detail=bool(self.search_panel.selected or self.search_panel.pending_identity)
-        active=bool(self.search_panel.query.text().strip() or detail or self.search_panel.watch_focus)
-        if not self.rows and not detail and not self.search_panel.query.text().strip():active=False
-        count=len(self.rows)+bool(self.tooltip_result)
-        available=bool(count or self.recent_items.rows_by_id)
-        changed=self.price_content.apply(detail=detail,active=active,count=count,available=available)
-        if changed and hasattr(self,'database_panel'):self.update_reference_context()
-        self.update_shop_thumbnails()
-        if watching:self.update_watched_quotes()
+        if not hasattr(self,'price_routes') or self.updating_price_layout:return
+        self.updating_price_layout=True
+        try:
+            movers=self.movers_button.isChecked()
+            route_changed=self.price_routes.currentIndex()!=int(movers)
+            self.search_panel.movers_visible=movers
+            detail=bool(self.search_panel.selected or self.search_panel.pending_identity)
+            active=bool(self.search_panel.query.text().strip() or detail or self.search_panel.watch_focus)
+            if not self.rows and not detail and not self.search_panel.query.text().strip():active=False
+            count=len(self.rows)+bool(self.tooltip_result)
+            available=bool(count or self.recent_items.rows_by_id)
+            self.regular_prices.setProperty('suppressMotion',movers or route_changed)
+            changed=self.price_content.apply(detail=detail,active=active,count=count,available=available,
+                                             movers_return=self.search_panel.selection_source=='movers')
+            if route_changed:
+                self.search_panel.set_listing_active(not movers and self.tabs.currentIndex()==self.search_tab_index)
+            # Prepare the destination before its first frame. The outgoing page
+            # stays in the same viewport and holds its pixels through reversal.
+            self.update_movers_visibility()
+            self.price_routes.setCurrentIndex(int(movers))
+            self.regular_prices.setProperty('suppressMotion',movers)
+            if changed or route_changed:self.update_reference_context()
+            self.update_shop_thumbnails()
+            if self.search_panel.watched_items.expanded and not movers:self.update_watched_quotes()
+        finally:
+            self.updating_price_layout=False
+
+    def update_movers_visibility(self):
+        if hasattr(self, 'top_movers'):
+            self.top_movers.set_active(self.isVisible() and not self.isMinimized()
+                                       and self.tabs.currentIndex() == self.search_tab_index
+                                       and self.movers_button.isChecked())
+
+    def leave_movers(self):
+        with QSignalBlocker(self.movers_button):
+            self.movers_button.setChecked(False)
+
+    def open_mover(self, item):
+        self.leave_movers()
+        self.search_panel.select_item(item, 'movers')
 
     def update_watched_quotes(self):
         section=self.search_panel.watched_items
@@ -639,7 +685,8 @@ class LensWindow(QMainWindow):
     def update_shop_thumbnails(self):
         if not hasattr(self,'card_views'):return
         items=[]
-        if self.tabs.currentIndex()==0 and not self.scroll.isHidden() and self.catalog:
+        if (self.tabs.currentIndex()==0 and not self.movers_button.isChecked()
+                and not self.scroll.isHidden() and self.catalog):
             for card in self.card_views.values():
                 identity=card.property('gameItemId')
                 if identity:
@@ -650,17 +697,22 @@ class LensWindow(QMainWindow):
             # new history rows immediately, then observe any missing images.
             for item in recent:self.recent_items.set_image(item.game_id,self.thumbnails.image(item.game_id))
             items+=recent
+        items.extend(self.top_movers.visible_items())
         # Ambiguous visible names need their small exact-ID candidate images,
         # independently of price demand. The shared cache bounds downloads.
-        self.search_panel.set_screen_items(list(self.identity_candidates) + items)
+        candidates = list(self.identity_candidates)
+        standard = self.standard_reference_item(self.tooltip_result)
+        if standard and standard.cash and self.prices_active():
+            candidates = self.catalog.candidates(standard.name) + candidates
+        self.search_panel.set_screen_items(candidates + items)
 
     def on_shop_thumbnail(self,identity):
         image=self.thumbnails.image(identity)
-        self.recent_items.set_image(identity,image)
+        self.recent_items.set_image(identity,image,animate=True)
         for card in self.card_views.values():
-            if card.property('gameItemId')==identity:card.thumbnail.set_image(image)
-        if (not self.closing and self.catalog and self.prices_active()
-                and any(item.game_id == identity for item in self.identity_candidates)):
+            if card.property('gameItemId')==identity:card.thumbnail.set_image(image,animate=True)
+        if self.closing or not self.catalog or not self.prices_active():return
+        if any(item.game_id == identity for item in self.identity_candidates):
             pixels = self.reader.image.copy(self.reader.crop) if self.reader.crop else self.reader.image
             point=self.reader.pointer
             if point is not None and self.reader.crop:point=(point[0]-self.reader.crop.x(),point[1]-self.reader.crop.y())
@@ -668,19 +720,12 @@ class LensWindow(QMainWindow):
             if self.observations.refresh_identity(pixels,pointer=point,exclude=hidden):
                 self.request_prices()
                 self.render()
-
-    def on_chat_changed(self):
-        if self.closing:return
-        if hasattr(self,"translation_panel"):
-            self.translation_panel.set_cards(self.chat.history)
-            self.translation_panel.set_active(self.chat.active)
-        self.draw_labels(time.time(),time.time()-self.last_screen>3)
-
-    def on_chat_hotkey_changed(self,description):
-        description=shortcut_label(description)
-        self.chat_hotkey_description=description
-        self.settings.setValue("chat-hotkey-description",description)
-        self.update_shortcut_footer()
+                return
+        item = self.catalog.by_id.get(identity)
+        if item and item.cash and identity_key(item.name) in self.standard_items:
+            observations = self.rows + ([self.tooltip_result] if self.tooltip_result else [])
+            if any(identity_key(row.get('name') or '') == identity_key(item.name) for row in observations):
+                self.render()
 
     def on_exp_hotkey_changed(self,description):
         description=shortcut_label(description)
@@ -713,173 +758,13 @@ class LensWindow(QMainWindow):
             self.pending_exp_start=True;return
         self.exp_panel.start()
 
-    def configure_write_hotkey(self):self.configure_shortcuts('write')
-
-    def on_write_hotkey_changed(self,description):
-        description=shortcut_label(description)
-        self.write_hotkey_description=description;self.settings.setValue('write-hotkey-description',description)
-        if hasattr(self,'translation_panel') and hasattr(self.translation_panel,'writer'):self.translation_panel.writer.set_shortcut(description)
-        if self.composer_dialog:self.composer_dialog.editor.set_shortcut(description)
-        self.writer_overlay.shortcut=description
-        self.writer_overlay.sync()
-        self.update_shortcut_footer()
-
-    def open_composer(self):
-        if self.hotkey_dialog_open:return
-        token=self.write_activation_token;self.write_activation_token=''
-        placement=self.composer_placement()
-        if self.writer_overlay.open(placement,self.write_hotkey_description,self.reduce_motion,token):
-            if self.composer_dialog is not None and self.composer_dialog.isVisible():self.composer_dialog.reject()
-            return
-        self.open_native_composer(token)
-
-    def open_native_composer(self,token=''):
-        import os
-        if token and QApplication.platformName().startswith('wayland'):
-            # Qt's own Wayland activation code consumes this token. It applies
-            # only to our popup; no other window is inspected or activated.
-            os.environ['XDG_ACTIVATION_TOKEN']=token
-        if self.composer_dialog is None:
-            self.composer_dialog=ComposerDialog(self.composer,self.write_hotkey_description,self.configure_write_hotkey)
-            self.composer_dialog.setStyleSheet(self.styleSheet())
-        dialog=self.composer_dialog
-        if not dialog.isVisible():
-            screen=QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
-            area=screen.availableGeometry();dialog.move(area.center()-dialog.rect().center())
-        dialog.show();dialog.raise_();dialog.activateWindow()
-        dialog.editor.input.setFocus(Qt.FocusReason.ShortcutFocusReason)
-        if token:
-            def clear_token():
-                if os.environ.get('XDG_ACTIVATION_TOKEN')==token:os.environ.pop('XDG_ACTIVATION_TOKEN',None)
-            QTimer.singleShot(0,clear_token)
-
-    def composer_placement(self):
-        if (self.mode!='live' or self.screen_index is None or self.screen_index>=len(self.screens)
-                or self.reader.image.isNull() or time.time()-self.last_screen>3):return None
-        image=self.reader.image;screen=self.screens[self.screen_index];geometry=screen.geometry()
-        if (abs(image.width()-geometry.width()*screen.devicePixelRatio())>2
-                or abs(image.height()-geometry.height()*screen.devicePixelRatio())>2):return None
-        area=self.reader.game_area if self.reader.auto_active else self.reader.crop
-        if area is None:return None
-        sx,sy=geometry.width()/image.width(),geometry.height()/image.height()
-        bounds=[round(area.x()*sx),round(area.y()*sy),round(area.width()*sx),round(area.height()*sy)]
-        placed=writer_placement(bounds,getattr(self.reader,'game_footer',None),
-            [rect for rect,_ in getattr(self.reader,'game_guards',[])],scale_x=sx,scale_y=sy)
-        if placed:
-            placed['box'][0]+=geometry.x();placed['box'][1]+=geometry.y()
-        return placed
-
-    def redraw_writer_context(self):
-        if not self.closing:self.draw_labels(time.time(),time.time()-self.last_screen>3)
-
-    def writer_capture_exclusions(self):
-        if self.screen_index is None or self.reader.image.isNull():return []
-        rect=self.writer_overlay.rectangle()
-        if rect is None:return []
-        geometry=self.screens[self.screen_index].geometry()
-        sx,sy=self.reader.image.width()/geometry.width(),self.reader.image.height()/geometry.height()
-        rect=rect.translated(-geometry.x(),-geometry.y())
-        return [QRect(round(rect.x()*sx),round(rect.y()*sy),round(rect.width()*sx),round(rect.height()*sy))]
-
-    def on_write_activation_token(self,token):
-        if isinstance(token,str) and 0<len(token)<4096 and '\x00' not in token:self.write_activation_token=token
-
-    def on_translation_copied(self,*_):
-        if self.closing:return
-        self.write_pending_identity=None
-        self.write_notice.show('Copied to clipboard','Ctrl+V to paste the Korean text',identity=self.composer.identity)
-        self.draw_labels(time.time(),time.time()-self.last_screen>3)
-        QTimer.singleShot(2800,lambda:self.draw_labels(time.time(),time.time()-self.last_screen>3) if not self.closing else None)
-        if hasattr(self,'tray') and (self.mode!='live' or self.reader.game_area is None):self.tray.translation_copied()
-
-    def on_translation_submitted(self,identity):
-        if self.closing:return
-        self.write_pending_identity=identity
-        self.write_notice.show('Translating to Korean…','Preparing text for your clipboard',seconds=65,identity=identity,pending=True)
-        self.draw_labels(time.time(),time.time()-self.last_screen>3)
-
-    def on_writer_changed(self):
-        if self.closing:return
-        composer=self.composer
-        if self.write_notice.identity is not None and composer.identity!=self.write_notice.identity:
-            self.write_pending_identity=None;self.write_notice.clear()
-        elif self.write_pending_identity is None:return
-        elif composer.error:
-            self.write_pending_identity=None
-            self.write_notice.show('Translation could not be copied','Open the writer to review the message',seconds=3,warning=True,identity=composer.identity)
-        elif composer.copy_pending is None:
-            self.write_pending_identity=None;self.write_notice.clear()
-        else:return
-        self.draw_labels(time.time(),time.time()-self.last_screen>3)
-
-    def on_chat_status(self,message):
-        if hasattr(self,"translation_panel"):self.translation_panel.set_status(message)
-
-    def set_chat_timing(self,scan,linger):
-        self.chat.configure(scan,linger)
-        self.settings.setValue('chat-scan-seconds',self.chat.scan_seconds)
-        self.settings.setValue('chat-linger-seconds',self.chat.linger_seconds)
-        for widget,value in ((self.translation_panel.scan,self.chat.scan_seconds),
-                             (self.translation_panel.linger,self.chat.linger_seconds)):
-            with QSignalBlocker(widget):widget.setValue(value)
-        if hasattr(self,'settings_dialog'):self.settings_dialog.sync_translation()
-
-    def set_chat_enabled(self,enabled):
-        self.chat_enabled=enabled;self.settings.setValue("korean-chat",enabled)
-        with QSignalBlocker(self.chat_check):self.chat_check.setChecked(enabled)
-        self.translation_panel.translate_button.setEnabled(enabled)
-        if hasattr(self,'settings_dialog'):self.settings_dialog.sync_translation()
-        self.chat.enable(enabled)
-        if not enabled:
-            self.on_chat_status("Disabled · local models unloaded")
-
-
-    def translate_chat(self,*_):
-        if self.hotkey_dialog_open:return
-        if self.mode!='live' or self.reader.image.isNull():
-            self.chat.announce('Start reading and share a display first.');return
-        if not self.chat_enabled:
-            self.chat_check.setChecked(True)
-        self.chat.start_scan()
-
-    def submit_chat_frame(self):
-        if not self.chat.active:return
-        image=self.reader.image
-        if self.mode!="live" or image.isNull() or time.monotonic()-self.reader.last_frame>1:
-            self.chat.abort_scan("Start reading and share a display first. Translation needs a fresh game image.");return
-        region=self.reader.game_area if self.reader.auto_active else self.reader.crop
-        if region is None:
-            self.chat.abort_scan("Keep the Classic World status bar visible, or limit the reading area in Settings.");return
-        if self.screen_index is None:return
-        geometry=self.screens[self.screen_index].geometry()
-        dpr=self.screens[self.screen_index].devicePixelRatio()
-        if abs(image.width()-geometry.width()*dpr)>2 or abs(image.height()-geometry.height()*dpr)>2:
-            self.chat.abort_scan("Share the selected full display so translation cards can be positioned correctly.");return
-        sx,sy=image.width()/geometry.width(),image.height()/geometry.height()
-        exclude=[[round(x*sx),round(y*sy),round(w*sx),round(h*sy)] for x,y,w,h in getattr(self.overlay,'layout_boxes',[])]
-        exclude.extend(list(rect.getRect()) for rect in self.writer_capture_exclusions())
-        exclude.extend(list(rect.getRect()) for rect in self.owned_capture_exclusions())
-        contexts=[]
-        if self.shop_open and self.effective_shop_context() is not None:
-            offset=self.reader.crop.topLeft() if self.reader.crop else QPoint()
-            store=self.effective_shop_context().translated(offset).intersected(region).intersected(image.rect())
-            if not store.isEmpty():contexts.append({'role':'store','box':list(store.getRect()),'verified':True})
-        footer=getattr(self.reader,'game_footer' if self.reader.auto_active else 'manual_game_footer',None)
-        self.chat.request(image,region,exclude,contexts=contexts,hud=footer)
 
     def owned_capture_exclusions(self):
         image=self.reader.image
         if self.screen_index is None or image.isNull():return []
         geometry=self.screens[self.screen_index].geometry()
-        surfaces=[(self,(self.brand.wordmark,self.shortcuts_button))]
-        if self.composer_dialog is not None:
-            editor=self.composer_dialog.editor
-            surfaces.append((self.composer_dialog,(editor.title,editor.hint)))
-        regions=[]
-        for widget,anchors in surfaces:
-            rect=self.owned_capture.rectangle(image,widget,anchors,geometry)
-            if rect is not None:regions.append(rect)
-        return regions
+        rect=self.owned_capture.rectangle(image,self,(self.brand.wordmark,self.shortcuts_button),geometry)
+        return [rect] if rect is not None else []
 
     def pickup_capture_exclusions(self):
         image=self.reader.image
@@ -887,7 +772,6 @@ class LensWindow(QMainWindow):
         geometry=self.screens[self.screen_index].geometry()
         sx,sy=image.width()/geometry.width(),image.height()/geometry.height()
         regions=[QRect(round(x*sx),round(y*sy),round(w*sx),round(h*sy)) for x,y,w,h in getattr(self.overlay,'layout_boxes',[])]
-        regions.extend(self.writer_capture_exclusions())
         regions.extend(self.owned_capture_exclusions())
         offset=self.reader.crop.topLeft() if self.reader.crop else QPoint()
         for rect in (self.effective_shop_context(),self.shop_tooltip_rect):
@@ -926,7 +810,8 @@ class LensWindow(QMainWindow):
     def on_tab_changed(self, index):
         if hasattr(self,'exp_panel'):self.exp_panel.set_presentation_active(index==self.exp_tab_index)
         if hasattr(self,'database_panel'):self.database_panel.set_active(index==self.database_tab_index)
-        if hasattr(self,'search_panel'):self.search_panel.set_listing_active(index==self.search_tab_index)
+        if hasattr(self,'search_panel'):
+            self.search_panel.set_listing_active(index==self.search_tab_index and not self.movers_button.isChecked())
         self.update_reference_context()
         self.update_shortcut_footer()
         self.update_price_layout()
@@ -941,10 +826,12 @@ class LensWindow(QMainWindow):
         super().showEvent(event)
         self._ever_shown=True
         if hasattr(self,'exp_panel'):self.exp_panel.set_presentation_active(self.tabs.currentIndex()==self.exp_tab_index)
+        self.update_movers_visibility()
         if hasattr(self,'cards_layout'):QTimer.singleShot(0,self.render)
 
     def hideEvent(self,event):
         if hasattr(self,'exp_panel'):self.exp_panel.set_presentation_active(False)
+        if hasattr(self, 'top_movers'):self.top_movers.set_active(False)
         super().hideEvent(event)
 
     def moveEvent(self,event):
@@ -956,10 +843,6 @@ class LensWindow(QMainWindow):
         index = self.tabs.currentIndex()
         if index == self.exp_tab_index:
             chord, action = self.exp_hotkey_description, 'Start / pause / resume tracking'
-        elif index == self.translation_tab_index:
-            writing = self.translation_panel.modes.currentIndex() == 1
-            chord = self.write_hotkey_description if writing else self.chat_hotkey_description
-            action = 'Open Korean writer' if writing else 'Scan Korean text'
         elif index == self.database_tab_index:
             chord,action='Ctrl+F','Search database'
         else:
@@ -972,7 +855,9 @@ class LensWindow(QMainWindow):
     def update_reference_context(self):
         if not hasattr(self,'database_panel') or self.closing:return
         if self.tabs.currentIndex()==self.search_tab_index:
-            card=getattr(self.search_panel,'price_view',None) if self.search_panel.selected and not self.search_panel.detail_scroll.isHidden() else self.visible_description_card()
+            card=None
+            if not self.movers_button.isChecked():
+                card=getattr(self.search_panel,'price_view',None) if self.search_panel.selected and not self.search_panel.detail_scroll.isHidden() else self.visible_description_card()
             entry=card.source_entry() if isinstance(card,EntryDetails) and card.isVisible() else None
             self.reference.extra.select(entry);self.reference.sources.select(entry)
         self.database_panel.observe_media()
@@ -1001,7 +886,7 @@ class LensWindow(QMainWindow):
                 if isinstance(key[0],bool) and not card.isHidden() and hasattr(card,'update_data')}
 
     def price_reference_demand(self):
-        if self.tabs.currentIndex()!=self.search_tab_index or self.isMinimized():return []
+        if self.tabs.currentIndex()!=self.search_tab_index or self.isMinimized() or self.movers_button.isChecked():return []
         if self.search_panel.selected and not self.search_panel.detail_scroll.isHidden():return self.search_panel.reference_demand()
         card=self.visible_description_card()
         return card.visible_urls() if card and self.tabs.currentIndex()==self.search_tab_index and not self.isMinimized() else []
@@ -1061,14 +946,20 @@ class LensWindow(QMainWindow):
     def on_reference_data(self):
         if self.closing or not hasattr(self,'database_panel'):return
         self.reference.observe_market(self.catalog,getattr(self.service,'snapshot',None),notify=False)
+        standards = self.reference.store.standard_reference_items(self.catalog)
+        standards_changed = standards != self.standard_items
+        self.standard_items = standards
         state=self.reference.store.metadata();count=self.reference.store.released_counts()['items']
         signature=(id(self.catalog),state.get('manifest'),count)
         if signature!=self.reference_catalog_signature:
             self.reference_catalog_signature=signature;catalog=self.reference.store.catalog(self.catalog)
             self.search_panel.set_catalog(catalog,preserve=True);self.database_panel.set_catalog(catalog)
+            self.exp_panel.set_pickup_catalog(catalog)
+        self.top_movers.set_source(getattr(self.service,'snapshot',None), self.search_panel.catalog)
         self.search_panel.refresh_reference();self.update_reference_context()
         for card in self.card_views.values():
             if isinstance(card,EntryDetails) and not card.isHidden():card.refresh_drops()
+        if standards_changed:self.render()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -1099,6 +990,19 @@ class LensWindow(QMainWindow):
                 widget.blockSignals(True);widget.setChecked(enabled);widget.blockSignals(False)
         self.render()
 
+    def set_pickup_overlay(self, enabled):
+        self.pickup_overlay = enabled
+        self.settings.setValue('pickup-overlay', enabled)
+        for widget in (self.exp_panel.pickup_overlay_check, getattr(self, 'pickup_overlay_check', None)):
+            if widget is not None:
+                with QSignalBlocker(widget):
+                    widget.setChecked(enabled)
+        self.render()
+
+    def on_pickup_overlay_image(self):
+        if not self.closing:
+            self.draw_labels(time.time(), time.time() - self.last_screen > 3)
+
     def on_experience(self, result):
         if self.mode == "live" and self.exp_enabled:
             self.sync_tracking_context()
@@ -1119,9 +1023,12 @@ class LensWindow(QMainWindow):
         self.settings.setValue("reduce-motion",reduced)
         QApplication.instance().setProperty("reduceMotion",reduced)
         self.settings_button.sync_motion()
+        for indicator in self.findChildren(RefreshMotion):
+            indicator.sync()
         self.overlay.reduce_motion = reduced
         self.brand.sync()
         self.database_panel.sync_motion()
+        if reduced:self.price_routes.finish_slide()
         self.render()
 
     def set_minimize_to_tray(self, enabled):
@@ -1148,9 +1055,10 @@ class LensWindow(QMainWindow):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if (event.type() == QEvent.Type.WindowStateChange and self.isMinimized()
-                and hasattr(self, "tray")):
-            self.tray.schedule_minimize()
+        if event.type() == QEvent.Type.WindowStateChange:
+            self.update_movers_visibility()
+            if self.isMinimized() and hasattr(self, "tray"):
+                self.tray.schedule_minimize()
 
     def nativeEvent(self, event_type, message):
         if is_maximize_message(message):
@@ -1193,6 +1101,10 @@ class LensWindow(QMainWindow):
             stages=' · '.join(stage+' '+code for stage,code in failure['stages'])
             layout.addWidget(label(f"Last market failure: {failure['kind']} · exit {failure['exit_code']}"+
                                    ('\n'+stages if stages else ''),'font-size:10px;color:#98a3b1',True))
+        if hasattr(self.reader, 'pickup_replay'):
+            from .pickup_replay import add_replay_controls
+            add_replay_controls(dialog, layout, self.reader.pickup_replay,
+                                lambda: self.exp_panel.identity, self.reader.metrics)
         retry = QPushButton("Retry item names")
         retry.setEnabled(not self.catalog_loading)
         retry.clicked.connect(lambda: (self.retry_catalog(), dialog.reject()))
@@ -1207,7 +1119,7 @@ class LensWindow(QMainWindow):
         if self.hotkey_enabled:
             self.hotkeys.start(self.hotkey_sequence)
             if not self.hotkeys.portal:
-                self.exp_hotkeys.start(self.exp_sequence);self.chat_hotkeys.start(self.chat_sequence);self.write_hotkeys.start(self.write_sequence)
+                self.exp_hotkeys.start(self.exp_sequence)
 
     def on_hotkey(self):
         if not self.hotkey_dialog_open:
@@ -1309,7 +1221,7 @@ class LensWindow(QMainWindow):
         self.share.setEnabled(valid and not self.capture_starting)
         self.share.setText("Starting reading…" if self.capture_starting else "Pause reading" if self.mode == "live" else "Resume reading" if self.mode == "paused" and self.session_available else "Start reading")
         self.share.setToolTip('Choose a display first' if not valid else
-            'Pause or resume screen capture, prices, tracking and Korean scans. Manual search and Database remain available. The Prices shortcut only toggles pricing.')
+            'Pause or resume screen capture, prices and tracking. Manual search and Database remain available. The Prices shortcut only toggles pricing.')
         self.monitor.setEnabled(not self.capture_starting)
         self.monitor.setVisible(True)
         self.cancel_setup.setVisible(self.capture_starting)
@@ -1382,6 +1294,7 @@ class LensWindow(QMainWindow):
     def start_capture(self):
         if self.screen_index is None:
             return
+        self.shared_display.reset()
         self.settings.setValue("monitor-name", self.screens[self.screen_index].name())
         resume = self.mode == "paused" and self.session_available
         self.capture_starting = True
@@ -1401,6 +1314,39 @@ class LensWindow(QMainWindow):
             desktop = desktop.united(screen.geometry())
         self.reader.start(self.screens[self.screen_index].geometry(), desktop)
         self.render()
+
+    def align_shared_display(self):
+        # Wayland can return a monitor other than the one requested. The
+        # subscription tag only identifies the request, even at equal sizes.
+        stream = getattr(self.reader, 'stream', None)
+        if (self.mode != "live" or self.capture_kind != "portal" or self.capture_starting
+                or len(self.screens) < 2 or self.screen_index is None
+                or getattr(stream, 'workspace_cropped', None) is not False
+                or not uses_system_picker() or self.reader.crop is not None
+                or self.exp_panel.requested or self.closing or self.isMinimized()
+                or not self.isVisible() or not self.windowHandle() or not self.windowHandle().isExposed()):
+            self.shared_display.reset()
+            return
+        panel = self.screen()
+        selected = self.screens[self.screen_index]
+        if (panel not in self.screens or panel == selected
+                or panel.geometry().intersects(selected.geometry()) or self.monitor.view().isVisible()):
+            self.shared_display.reset()
+            return
+        if not self.shared_display.confirmed(self, selected, panel, self.reader.image,
+                                             self.reader.last_frame, time.monotonic()):
+            return
+        # Keep the approved portal stream. The normal dropdown callback
+        # explicitly ends sharing, so resubscribe in place and invalidate
+        # coordinates and in-flight reads from the old display generation.
+        self.screen_index = self.screens.index(panel)
+        with QSignalBlocker(self.monitor):
+            self.monitor.setCurrentIndex(self.screen_index)
+        self.reader.pointer = None
+        self.clear_tooltip()
+        self.shop_price_entry.clear()
+        self.observations.retire_source()
+        self.start_capture()
 
     def set_screen(self, index):
         previous = self.screen_index
@@ -1503,14 +1449,21 @@ class LensWindow(QMainWindow):
         self.hover_enabled = enabled
         self.settings.setValue("tooltip-prices", enabled)
         self.reader.tooltip_enabled = enabled and self.labels_enabled
-        self.reader.tooltip_rect = None
-        self.reader.tooltip_fingerprint = None
         self.reader.shop_fingerprint = None
-        self.tooltip_result = None
-        self.tooltip_context = None
-        self.reader.tooltip_title_proof = None
+        self.clear_tooltip()
         self.reader.image_sequence += 1
         self.render()
+
+    def clear_tooltip(self):
+        # Revoking the visible reference also revokes the scheduler's reason
+        # to skip an unchanged frame if the pointer returns to this item.
+        self.tooltip_result = None
+        self.tooltip_context = None
+        self.tooltip_reference.clear()
+        self.reader.tooltip_rect = None
+        self.reader.tooltip_fingerprint = None
+        self.reader.tooltip_association = None
+        self.reader.tooltip_title_proof = None
 
     def on_pointer(self, x, y):
         if self.screen_index is None:
@@ -1524,8 +1477,7 @@ class LensWindow(QMainWindow):
             held_link=(self.labels_enabled and self.mode=='live' and (self.tooltip_result or {}).get('pinned')
                        and self.tooltip_reference.current(pixels,None,exclude=self.annotation_exclusions()) is not None)
             if self.tooltip_result and not held_link:
-                self.tooltip_result = None
-                self.tooltip_context=None;self.tooltip_reference.clear()
+                self.clear_tooltip()
                 self.render()
             return
         point = (round((x - geometry.x()) * image.width() / geometry.width()),
@@ -1542,10 +1494,7 @@ class LensWindow(QMainWindow):
             if self.tooltip_context and not self.tooltip_context.contains_pointer(context_point):clear=True
             had_tooltip = bool(self.tooltip_result and clear)
             if clear:
-                self.tooltip_result = None
-                self.tooltip_context = None
-                self.reader.tooltip_title_proof = None
-                self.tooltip_reference.clear()
+                self.clear_tooltip()
             self.reader.pointer = point
             self.reader.image_sequence += 1
             if self.shop_description:
@@ -1594,10 +1543,6 @@ class LensWindow(QMainWindow):
         if entry is not None:hidden.append(entry)
         hidden.extend(self.observations.cursor_exclusions(point))
         hidden.extend(self.observations.native_exclusions(panel))
-        writer_regions = getattr(self.reader,'writer_regions',None)
-        if callable(writer_regions):
-            offset=self.reader.crop.topLeft() if self.reader.crop else QPoint()
-            hidden.extend(rect.translated(-offset) for rect in writer_regions())
         return hidden
 
     def shop_container_matches(self, image, panel=None):
@@ -1686,9 +1631,7 @@ class LensWindow(QMainWindow):
         proved_description=bool(self.tooltip_reference.context is not None or self.tooltip_reference.title is not None)
         held=self.tooltip_reference.current(pixels,pointer,exclude=self.annotation_exclusions()) if self.tooltip_result and proved_description else None
         if self.tooltip_result and proved_description and held is None:
-            self.tooltip_result=None;self.tooltip_context=None;self.tooltip_reference.clear()
-            self.reader.tooltip_title_proof=None
-            self.reader.tooltip_association=None;self.reader.tooltip_fingerprint=None
+            self.clear_tooltip()
             self.request_prices();cleared_tooltip=True
         moved_description=held is not None and held!=self.tooltip_result
         if held is not None:
@@ -1708,7 +1651,7 @@ class LensWindow(QMainWindow):
                 self.request_prices();self.draw_labels(time.time(),False)
                 self.update_capture_controls();self.render()
                 return
-            if entry_changed or cleared_tooltip or self.chat.has_overlay:self.draw_labels(time.time(),False)
+            if entry_changed or cleared_tooltip:self.draw_labels(time.time(),False)
             self.update_capture_controls()
             if was_starting or cleared_tooltip:self.render()
             return
@@ -1724,7 +1667,7 @@ class LensWindow(QMainWindow):
         if frame.retired:
             self.reader.request_rescan()
             self.request_prices()
-        if entry_changed or self.chat.has_overlay:self.draw_labels(time.time(),False)
+        if entry_changed:self.draw_labels(time.time(),False)
         self.update_capture_controls()
         if was_starting or cleared_tooltip or frame.changed:self.render()
 
@@ -1841,8 +1784,12 @@ class LensWindow(QMainWindow):
         raw_found=found
         found = found if eligible else None
         title_proof=None
+        title_current=False
+        bound_inventory=bool(state=='inventory-primary' and context is not None
+                             and context.header is not None and context.title is not None
+                             and context.title.semantic)
         if found:
-            found = self.tooltip_names.resolve(found,image,self.catalog)
+            found = self.tooltip_names.resolve(found,image,self.catalog,source_bound=bound_inventory)
             name = found.get("name")
             area = found.get("area") or {}
             read_point = read_pointer
@@ -1865,7 +1812,12 @@ class LensWindow(QMainWindow):
                     # reattached to the new inventory/equipment item.
                     near=bool(near and read_point is not None and popup.adjusted(-64,-64,64,64).contains(QPoint(*read_point)))
                 known = bool(name and (self.catalog is None or self.catalog.candidates(name, found.get("tier"))))
-                title_exclude=tuple(exclusions)+self.observations.cursor_exclusions(pointer)
+                cursor_masks=self.observations.cursor_exclusions(pointer)
+                # A freshly opened pane can occupy the previous cursor path.
+                # Use only the current hand here. The bound title proof also
+                # checks its captured hand and every exposed stroke. Shop and
+                # generic comparisons keep the full cursor trail.
+                title_exclude=tuple(exclusions)+(cursor_masks[:1] if bound_inventory else cursor_masks)
                 if context is not None and state=='inventory-primary':
                     # The association checks the cell/header/frame and its
                     # source-bound title raster together. Do not independently
@@ -1881,8 +1833,13 @@ class LensWindow(QMainWindow):
                 if not known and near and not moved and not result.get('tooltipRetried') and hasattr(self.reader,'retry_tooltip'):
                     source_bound=state=='inventory-primary'
                     if not source_bound or title_current:
-                        self.reader.retry_tooltip(name_key(found,image),source_bound=source_bound)
-                if not (known and title_current and box.width() >= 40 and box.height() >= 8
+                        self.reader.retry_tooltip(name_key(found,image,source_bound=bound_inventory),
+                                                  source_bound=source_bound)
+                # A tight marker-free crop can be narrower than the usual
+                # 40px title. Require an independently bound exact catalog ID.
+                short_title=(bound_inventory and 20<=box.width()<40 and name and self.catalog
+                             and len(self.catalog.names.get(identity_key(name), ()))==1)
+                if not (known and title_current and (box.width() >= 40 or short_title) and box.height() >= 8
                         and (pinned or near and not found.get('pinned')) and (pinned or not moved)):
                     found = None
                 else:
@@ -1927,6 +1884,10 @@ class LensWindow(QMainWindow):
             if metrics is not None:metrics.record('description.retained')
         if found:
             self.reader.tooltip_rect=QRect(*(found['area'][key] for key in ('x','y','width','height')))
+        elif source_context is not None and not title_current:
+            # A blocked first presentation cannot mark the captured title as
+            # reusable. Let the next fresh frame retry after the mask clears.
+            self.reader.tooltip_fingerprint=None
         if found and separate_header:self.observations.shop_tooltip_from_shop=False
         previous_description=self.shop_description
         read_point=read_pointer
@@ -1950,7 +1911,6 @@ class LensWindow(QMainWindow):
 
     def observe_native_availability(self,result,image,latest,*,rows=(),description=None,association=None):
         """Promote fresh, exact native item identities after independent pixel guards."""
-        from .domain import key as identity_key
         reader=self.reader;now=time.monotonic();stamp=result.get('atMs')
         if (self.mode!='live' or self.closing or not self.catalog or not getattr(reader,'auto_active',False)
                 or getattr(reader,'live_source',False) is not True or reader.crop is not None
@@ -2064,7 +2024,6 @@ class LensWindow(QMainWindow):
         self.catalog_loading = False
         self.catalog_error = ""
         self.on_reference_data()
-        self.composer.set_names(catalog.items)
         if catalog.warning:
             self.last_diagnostic = catalog.warning
         self.request_prices()
@@ -2110,6 +2069,7 @@ class LensWindow(QMainWindow):
             self.reference.observe_market(self.catalog,getattr(self.service,'snapshot',None))
             self.database_panel.update_market()
             snapshot=getattr(self.service,'snapshot',None)
+            self.top_movers.set_source(snapshot, self.search_panel.catalog)
             generation=(snapshot.meta or {}).get('checked_at') if snapshot else None
             if self.catalog and generation is not None and generation!=self.quote_generation:
                 self.quote_generation=generation
@@ -2151,8 +2111,6 @@ class LensWindow(QMainWindow):
         self.render()
 
     def update_price_status(self):
-        if not self.catalog:
-            return
         observations = self.rows + ([self.tooltip_result] if self.tooltip_result else [])
         failed = any((item := self.item_for(row))
                      and item.game_id in self.errors for row in observations)
@@ -2160,29 +2118,30 @@ class LensWindow(QMainWindow):
         updater=getattr(self.service,'snapshot_updater',None)
         source_old=bool(updater and updater.source_old())
         warning=bool(updater and (updater.error or source_old))
-        self.search_panel.set_market_status(snapshot if updater and (updater.busy or warning) else '',warning)
+        self.search_panel.set_market_status(snapshot, warning)
+        button = self.search_panel.market_refresh
+        if not updater or not getattr(updater,'enabled',True):
+            button.motion.reset()
+        else:
+            button.motion.set_busy(getattr(updater,'busy',False),failed=bool(updater.error))
+        button.setEnabled(bool(updater and updater.can_refresh()))
+        wait = updater.manual_wait() if updater else 0
+        button.setToolTip(f'Check again in {wait} seconds.' if wait else 'Check MesoWatch for a newer reference for all items.')
         self.status_label.setText("Some market references are unavailable; cached prices are kept." if failed else snapshot or "Market references cached locally")
 
     def tick(self):
+        self.align_shared_display()
         self.update_price_status()
         self.sync_tracking_context()
+        self.weekly_usage.consider(self.mode == 'live' and getattr(self.reader, 'tracking_ready', False))
         self.render()
         if self.tabs.currentIndex() == self.search_tab_index:
             self.search_panel.render()
         if self.mode in ("live", "screenshot") or self.tabs.currentIndex() == self.search_tab_index:
             self.request_prices()
 
-    def set_ttl(self, value):
-        self.ttl = value
-        self.settings.setValue("cache-ttl", value)
-        self.search_panel.ttl = value
-        self.database_panel.ttl=value;self.database_panel.update_market()
-        self.service.set_refresh_interval(value)
-        if self.tabs.currentIndex() == self.search_tab_index:
-            panel = self.search_panel
-            self.service.set_manual(panel.selected)
-        self.request_prices()
-        self.render()
+    def refresh_market(self):
+        self.service.refresh_market()
 
     def quote_for(self, item):
         quote = self.quotes.get(item.game_id) if item else None
@@ -2190,6 +2149,27 @@ class LensWindow(QMainWindow):
                 and quote.condition == "clean" and quote.per_set == item.per_set):
             return quote
         return None
+
+    def standard_reference_item(self, row):
+        if not row or '_item_id' in row:
+            return None
+        return self.standard_items.get(identity_key(row.get('name') or ''))
+
+    def screen_quote(self, item, row):
+        """Keep a standard price hint separate from the observed item's identity."""
+        if item:
+            return self.quote_for(item), None
+        standard = self.standard_reference_item(row)
+        if standard is None:
+            return None, None
+        if standard.cash and not same_artwork(self.catalog.candidates(standard.name), self.thumbnails.image):
+            return None, None
+        result = market_lookup(self.service, standard)
+        quote = result.quote
+        if (result.reason == 'priced' and quote and number(quote.price) and quote.game_id == standard.game_id
+                and quote.world == WORLD and quote.condition == 'clean' and quote.per_set == standard.per_set):
+            return quote, standard
+        return None, None
 
     def empty_card(self):
         frame = QFrame()
@@ -2275,11 +2255,14 @@ class LensWindow(QMainWindow):
         # Keep the UI small at rest. Rebuild only when content/state changes or
         # the five-second age bucket changes; screen frames never rebuild cards.
         visible=[]
+        references=[]
         for row,hovered in cached_rows:
             item=self.item_for(row)
-            quote=self.quote_for(item);price=row.get('price') or {}
+            quote, standard = self.screen_quote(item, row)
+            references.append((item, quote, standard))
+            price=row.get('price') or {}
             visible.append((hovered,item.game_id if item else row.get('name'),row.get('tier'),
-                            price.get('quantity'),price.get('mesos'),quote,
+                            price.get('quantity'),price.get('mesos'),quote,standard,
                             bool(item and item.game_id in self.errors),
                             quote.cache_valid(now,self.ttl) if quote else False,
                             quote.fresh(now,self.ttl) if quote else False,
@@ -2318,9 +2301,7 @@ class LensWindow(QMainWindow):
             detail_replacements={key:card for key,card in self.card_views.items()
                                  if key not in desired and isinstance(card,EntryDetails) and card.entry.kind=='items'}
             occurrences={}
-            for index, (row, hovered) in enumerate(cached_rows):
-                item = self.item_for(row)
-                quote = self.quote_for(item)
+            for (row, hovered), (item, quote, standard) in zip(cached_rows, references):
                 identity=(hovered,item.game_id if item else row.get('name'))
                 occurrence=occurrences.get(identity,0);occurrences[identity]=occurrence+1
                 key=(*identity,occurrence)
@@ -2331,6 +2312,7 @@ class LensWindow(QMainWindow):
                                   lookup_state=self.service.state_for() if item else "",
                                   lookup_reason=self.lookup_reason_for(item),
                                   open_source=self.open_source)
+                if standard:data['standard'] = standard
                 used.add(key)
                 detailed=bool(hovered and item)
                 if detailed:data['context_name']=item_caption(item)
@@ -2361,6 +2343,7 @@ class LensWindow(QMainWindow):
                             self.card_views[key]=card
                         else:
                             card=self.card_views[key]=make_item_card(self.search_panel,item,record,automatic=True,**data)
+                            card.tabs.bind_viewport(self.scroll.viewport())
                             card.detail_height=card.tabs.height()
                             card.tabs.height_changed.connect(lambda card=card:self.detail_card_resized(card))
                     else:
@@ -2408,8 +2391,8 @@ class LensWindow(QMainWindow):
 
     def draw_labels(self, now, screen_old):
         self.overlay.capture_at=getattr(self.reader,'last_price_capture_at',0)
-        self.writer_overlay.context(self.composer_placement(),reduced=self.reduce_motion)
         if self.screen_index is None:
+            self.pickup_artwork.for_item(None)
             self.watch_encounters.apply([], self.watchlist.ids)
             self.overlay.update([0, 0, 1, 1], [], hover_enabled=False)
             return
@@ -2423,8 +2406,6 @@ class LensWindow(QMainWindow):
         screen_matches = (not image.isNull() and abs(image.width() - geometry.width() * dpr) <= 2
                           and abs(image.height() - geometry.height() * dpr) <= 2)
         game_visible = not self.reader.auto_active or self.reader.game_area is not None
-        writer_rect=self.writer_overlay.rectangle()
-        writer_rects=[writer_rect.translated(-geometry.x(),-geometry.y())] if writer_rect is not None else []
         if self.prices_enabled and self.labels_enabled and self.mode == "live" and not screen_old and screen_matches and self.catalog and game_visible:
             sx, sy = geometry.width() / image.width(), geometry.height() / image.height()
             crop = self.reader.crop
@@ -2437,8 +2418,8 @@ class LensWindow(QMainWindow):
                     continue
                 area = row["area"]
                 item = self.item_for(row)
-                quote = self.quote_for(item)
-                state = self.service.state_for() if item else ""
+                quote, standard = self.screen_quote(item, row)
+                state = self.service.state_for() if item or standard else ""
                 status = reference_status(quote, state, now, self.ttl)
                 price = row.get("price") or {}
                 verdict = compare(item, price.get("quantity"), price.get("mesos"), quote, now, self.ttl)
@@ -2448,7 +2429,10 @@ class LensWindow(QMainWindow):
                 presentation_held=bool(presentation and not row.get('price'))
                 if presentation_held:
                     verdict=compare(item,presentation.get('quantity'),presentation.get('mesos'),quote,now,self.ttl)
-                if quote and quote.price is not None and quote.fresh(now, self.ttl):
+                if standard:
+                    ready_price = ready_price or quote.fresh(now, self.ttl)
+                    text = f"FM {mesos(quote.price)} • standard variant • {status}"
+                elif quote and quote.price is not None and quote.fresh(now, self.ttl):
                     ready_price = True
                     suffix = ("" if row.get('nameOnly') else "listing covered" if row.get("listing_old") and not presentation_held
                               else "listing price unclear" if verdict.label == "Unreadable" else "")
@@ -2483,10 +2467,9 @@ class LensWindow(QMainWindow):
         if self.prices_enabled and self.labels_enabled and self.hover_enabled and self.tooltip_result and self.mode == "live" and not screen_old and screen_matches and self.catalog and game_visible:
             found = self.tooltip_result
             area = found["area"]
-            name = found.get("name")
             item = self.item_for(found)
-            quote = self.quote_for(item)
-            state = self.service.state_for() if item else ""
+            quote, standard = self.screen_quote(item, found)
+            state = self.service.state_for() if item or standard else ""
             status = reference_status(quote, state, now, self.ttl)
             sx, sy = geometry.width() / image.width(), geometry.height() / image.height()
             crop = self.reader.crop
@@ -2494,7 +2477,8 @@ class LensWindow(QMainWindow):
             if quote and quote.price is not None:
                 fresh = quote.fresh(now, self.ttl)
                 ready_price = ready_price or fresh
-                text = f"FM {mesos(quote.price)} mesos • {status}"
+                variant = ' • standard variant' if standard else ''
+                text = f"FM {mesos(quote.price)} mesos{variant} • {status}"
                 if fresh and quote.sample_count < 5:
                     text += " • few reports"
             else:
@@ -2502,15 +2486,17 @@ class LensWindow(QMainWindow):
                 if quote and state in ("queued", "refreshing"):
                     text += " • " + state
                 fresh = False
-            # Unreadable/unknown candidates are common on ordinary scenery.
-            # Draw a hover reference only after identifying a catalog item.
+            # An accepted hover can display an exact price or a qualified
+            # standard reference. Only exact identities participate in watch alerts.
             point = found.get("_pointer")
-            if item and point is not None:
+            reference = item or standard
+            if reference and point is not None:
                 region = self.reader.game_area if self.reader.auto_active else self.reader.crop or image.rect()
-                annotations.append({"name": item.name, "key": item.game_id,
-                                    "kind": "item", "item_id": item.game_id,
-                                    "content_id":[item.game_id,quote.price if quote else None],
-                                    "text": text, "color": COLORS["blue" if fresh else "muted"],
+                key = item.game_id if item else f'standard:{standard.game_id}'
+                annotations.append({"name": reference.name, "key": key,
+                                    "kind": "item", "item_id": item.game_id if item else None,
+                                    "content_id":[key,quote.price if quote else None],
+                                    "text": text, "color": COLORS["blue" if item and fresh else "muted"],
                                     "x": round((area["x"] + ox) * sx),
                                     "y": max(7, round((area["y"] + oy) * sy) - 40),
                                     "follow_pointer": [geometry.x() + round(point[0] * sx), geometry.y() + round(point[1] * sy)],
@@ -2564,31 +2550,25 @@ class LensWindow(QMainWindow):
                     annotations[-1].pop('follow_pointer');annotations[-1].pop('pointer_region')
                     annotations[-1]['bounds']=[round(region.x()*sx),round(region.y()*sy),
                                                 round(region.width()*sx),round(region.height()*sy)]
-        if self.exp_enabled and self.exp_panel.connected and (self.exp_overlay or self.meso_overlay) and self.mode == "live" and game_visible and screen_matches and not screen_old:
-            rows=[row for row in self.exp_panel.overlay_rows()
-                  if self.exp_overlay and row['key']=='experience' or self.meso_overlay and row['key']=='meso-gain']
+        visible_tracking = {'experience': self.exp_overlay, 'meso-gain': self.meso_overlay,
+                            PICKUP_KEY: self.pickup_overlay}
+        pickup_label = None
+        if self.exp_enabled and self.exp_panel.connected and any(visible_tracking.values()) and self.mode == "live" and game_visible and screen_matches and not screen_old:
             area = getattr(self.reader,'tracking_area',None) or (self.reader.game_area if self.reader.auto_active else self.reader.crop)
             if area:
                 sx,sy=geometry.width()/image.width(),geometry.height()/image.height()
                 bounds=[round(area.x()*sx),round(area.y()*sy),round(area.width()*sx),round(area.height()*sy)]
                 guard_name='game_guards' if self.reader.auto_active else 'manual_game_guards'
                 guards=[rect for rect,_ in getattr(self.reader,guard_name,[])]
-                annotations=tracking_rows(rows,bounds,guards,scale_x=sx,scale_y=sy)+annotations
-        if self.chat_enabled and self.mode=="live" and game_visible and screen_matches and not screen_old:
-            area=self.reader.game_area if self.reader.auto_active else self.reader.crop
-            if area:
-                sx,sy=geometry.width()/image.width(),geometry.height()/image.height()
-                bounds=[round(area.x()*sx),round(area.y()*sy),round(area.width()*sx),round(area.height()*sy)]
-                # Shop and EXP references paint above a manually requested chat card.
-                annotations=self.chat.annotations(image,sx,sy,bounds,occupied=annotations,rectangles=writer_rects)+annotations
-        if self.mode=='live' and game_visible and screen_matches and not screen_old:
-            area=self.reader.game_area if self.reader.auto_active else self.reader.crop
-            if area:
-                sx,sy=geometry.width()/image.width(),geometry.height()/image.height()
-                bounds=[round(area.x()*sx),round(area.y()*sy),round(area.width()*sx),round(area.height()*sy)]
-                notice=self.write_notice.row(bounds,bottom_offset=corner_offset(bounds,annotations,writer_rects),
-                    blocked=self.writer_overlay.presented,placement=self.composer_placement(),origin=[geometry.x(),geometry.y()])
-                if notice:annotations.append(notice)
+                rows = [row for row in self.exp_panel.overlay_rows(include_pickups=self.pickup_overlay)
+                        if visible_tracking[row['key']]]
+                tracking = tracking_rows(rows, bounds, guards, scale_x=sx, scale_y=sy)
+                pickup_label = next((row for row in tracking if row['key'] == PICKUP_KEY), None)
+                annotations = tracking + annotations
+        item_id = pickup_label['item_id'] if pickup_label and not pickup_label['pickup_compact'] else None
+        icon = self.pickup_artwork.for_item(item_id)
+        if pickup_label is not None:
+            pickup_label['item_icon'] = icon
         self.watch_encounters.apply(annotations, self.watchlist.ids, page=self.shop_rows.page_revision)
         self.overlay.shop_viewport_epoch = self.shop_browsing.epoch
         self.overlay.shop_viewport_pending = self.shop_browsing.pending
@@ -2655,29 +2635,32 @@ class LensWindow(QMainWindow):
             self.render()
 
     def about(self):
-        QMessageBox.information(self, APP_NAME, "Reads OS-shared pixels and draws this independent window.\n\nNo game hooks, memory, files, messages, input or packet access. Screenshots remain local. Only item names/IDs go to public price sources.\n\nOCR: Minerva (MIT), pinned at 7e1aa7d. OCR model: ocrs, CC BY-SA 4.0. Catalog: OSMS Data Explorer. Prices: MesoWatch Classic World full-market snapshot.\n\n24h median with at least 5 samples, otherwise the site's longer window. These are reported prices, not guaranteed trades. Equipment is assumed unscrolled, as requested. Its actual stats are not assessed.\n\nThe full market refreshes on launch and at the selected interval through a short-lived system web view, then closes that helper. No browser installation is required. Individual price lookups are not used. Expired data has no deal rating; latest reports over 24h old also have no rating.\n\nPrices and requests are cached locally. No telemetry or screenshot uploads.")
+        QMessageBox.information(self, APP_NAME, "Reads OS-shared pixels and draws this independent window.\n\nNo game hooks, memory, files, messages, input or packet access. Screenshots remain local.\n\nOCR: Minerva (MIT), pinned at 7e1aa7d. OCR model: ocrs, CC BY-SA 4.0. Catalog: OSMS Data Explorer. Prices: MesoWatch Classic World. Equipment uses the unscrolled reference.\n\nLupin downloads a shared daily market archive. Refresh market checks MesoWatch for a newer all-item reference. Search and overlays read the saved prices. Deal colors require enough recent sales.\n\nThe weekly usage count sends the week and a rotating random code after a live read of Classic World. Turn it off under Settings → General → Privacy.")
 
     def closeEvent(self, event):
         if self.closing:
             event.accept()
             return
+        if self.updates.installation_pending and not QApplication.instance().isSavingSession():
+            event.ignore()
+            self.confirm_update_quit()
+            return
         self.closing = True
-        self.writer_redraw_timer.stop()
+        if self.update_quit_prompt is not None:
+            self.update_quit_prompt.reject()
         window_size.save(self, self.settings)
         self.timer.stop()
+        self.weekly_usage.close()
         self.updates.close()
+        self.pickup_artwork.for_item(None)
         self.exp_panel.close_session()
         self.hotkeys.close()
         self.exp_hotkeys.close()
-        self.chat_hotkeys.close()
-        self.write_hotkeys.close()
-        if self.composer_dialog:self.composer_dialog.close();self.composer_dialog.deleteLater()
-        self.writer_overlay.close()
-        self.composer.close()
-        self.chat.close()
         self.reader.close(keep_stream=self.keep_capture)
+        self.top_movers.close()
         self.service.close()
         self.thumbnails.close()
+        self.settings_dialog.workbook.job.close()
         self.reference.close();self.database_panel.close()
         self.overlay.close()
         if hasattr(self, "tray"):

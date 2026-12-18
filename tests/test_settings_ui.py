@@ -5,7 +5,6 @@ from unittest.mock import patch
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest,QSignalSpy
-from PySide6.QtWidgets import QPushButton
 
 import test_ui_context as fixtures
 
@@ -29,7 +28,7 @@ class SettingsUiTests(unittest.TestCase):
     def test_opening_preferences_is_modeless_and_starts_no_reading_or_jobs(self):
         w = self.w
         initial = w.service.catalog_starts
-        with patch.object(w.chat, 'enable') as enable, patch.object(w.reference, 'start') as database, \
+        with patch.object(w.reference, 'start') as database, \
                 patch.object(w.updates, 'check') as check:
             w.open_settings()
             self.app.processEvents()
@@ -39,34 +38,11 @@ class SettingsUiTests(unittest.TestCase):
             self.assertEqual(w.reader.starts, 0)
             self.assertFalse(w.exp_panel.requested)
             self.assertEqual(w.service.catalog_starts, initial)
-            enable.assert_not_called()
             database.assert_not_called()
             check.assert_not_called()
             self.dialog.done_button.click()
             self.assertFalse(self.dialog.isVisible())
             self.assertFalse(w.closing)
-
-    def test_translation_controls_sync_both_ways_without_restarting_the_worker(self):
-        w, d = self.w, self.dialog
-        with patch.object(w.chat, 'enable') as enable, patch.object(w.chat, 'start_scan') as scan:
-            d.chat_check.setChecked(True)
-            self.assertTrue(w.chat_check.isChecked())
-            self.assertTrue(w.translation_panel.translate_button.isEnabled())
-            enable.assert_called_once_with(True)
-            w.chat_check.setChecked(False)
-            self.assertFalse(d.chat_check.isChecked())
-            self.assertFalse(w.translation_panel.translate_button.isEnabled())
-            self.assertEqual(enable.call_count, 2)
-            scan.assert_not_called()
-        with patch.object(w.chat, 'configure', wraps=w.chat.configure) as configure:
-            d.scan.setValue(7.5)
-            self.assertEqual(w.translation_panel.scan.value(), 7.5)
-            self.assertEqual(w.settings.values['chat-scan-seconds'], 7.5)
-            self.assertEqual(configure.call_count, 1)
-            w.translation_panel.linger.setValue(2.5)
-            self.assertEqual(d.linger.value(), 2.5)
-            self.assertEqual(w.settings.values['chat-linger-seconds'], 2.5)
-            self.assertEqual(configure.call_count, 2)
 
     def test_overlay_preferences_stay_independent_and_keep_hover_choice(self):
         w = self.w
@@ -80,23 +56,30 @@ class SettingsUiTests(unittest.TestCase):
         self.assertTrue(w.meso_overlay_check.isChecked())
         w.meso_overlay_check.setChecked(False)
         self.assertFalse(w.exp_panel.meso_overlay_check.isChecked())
+        self.assertFalse(w.pickup_overlay_check.isChecked())
+        w.exp_panel.pickup_overlay_check.setChecked(True)
+        self.assertTrue(w.pickup_overlay_check.isChecked())
+        self.assertTrue(w.settings.values['pickup-overlay'])
+        w.pickup_overlay_check.setChecked(False)
+        self.assertFalse(w.exp_panel.pickup_overlay_check.isChecked())
+        self.assertFalse(w.exp_overlay_check.isChecked())
+        self.assertFalse(w.meso_overlay_check.isChecked())
         self.assertFalse(w.exp_panel.requested)
 
-    def test_market_interval_and_update_interval_apply_to_separate_timers(self):
+    def test_update_interval_is_independent_of_the_daily_market_schedule(self):
         w = self.w
         with patch.object(w.updates, 'configure') as configure:
             w.update_panel.interval.setValue(120)
-            w.ttl_combo.setCurrentIndex(w.ttl_combo.findData(1800))
-            self.assertEqual(w.service.interval, 1800)
             self.assertEqual(w.settings.values['update-interval-minutes'], 120)
             w.update_panel.periodic.setChecked(False)
             self.assertFalse(w.update_panel.interval.isEnabled())
             self.assertEqual(w.settings.values['update-interval-minutes'], 0)
-            self.assertEqual(w.service.interval, 1800)
+            self.assertFalse(hasattr(w, 'ttl_combo'))
             self.assertEqual(configure.call_count, 2)
 
     def test_compact_pages_fit_without_scroll_and_short_windows_keep_controls_accessible(self):
         w, d = self.w, self.dialog
+        self.assertEqual(list(d.pages), ['General', 'Prices', 'Tracking', 'Updates'])
         w.set_reduce_motion(True)
         w.show()
         d.show()
@@ -134,17 +117,6 @@ class SettingsUiTests(unittest.TestCase):
             crop.assert_called_once_with()
             self.assertFalse(d.isVisible())
 
-    def test_translation_links_open_the_right_main_page_without_enabling_reading(self):
-        d, w = self.dialog, self.w
-        d.show()
-        writer = next(b for b in d.findChildren(QPushButton) if b.text() == 'Open Korean writer')
-        writer.click()
-        self.assertFalse(d.isVisible())
-        self.assertEqual(w.tabs.currentIndex(), w.translation_tab_index)
-        self.assertEqual(w.translation_panel.modes.currentIndex(), 1)
-        self.assertFalse(w.chat_enabled)
-        self.assertEqual(w.reader.starts, 0)
-
     def test_shortcut_summary_follows_an_edited_chord(self):
         self.w.hotkeys.changed.emit('Meta+F6')
         self.assertIn('F6', self.dialog.shortcut_summary.text())
@@ -160,7 +132,7 @@ class SettingsUiTests(unittest.TestCase):
         w.update_panel.refresh()
         d.resize(460, 660)
         d.show()
-        d.tabs.setCurrentIndex(4)
+        d.tabs.setCurrentWidget(d.pages['Updates'][0])
         self.app.processEvents()
         self.assertTrue(w.update_panel.install.isVisible())
         self.assertTrue(w.update_panel.cancel.isVisible())

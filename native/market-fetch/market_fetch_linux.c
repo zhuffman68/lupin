@@ -15,7 +15,7 @@
 
 static GtkWidget *window;
 static WebKitWebView *view;
-static gboolean finished, evaluating;
+static gboolean finished, evaluating, progressive;
 static int exit_code = 1;
 static char *listing_query;
 
@@ -50,6 +50,8 @@ static void evaluated(GObject *object, GAsyncResult *result, gpointer unused) {
             finish(12, "The market returned an invalid document.");
         } else if (fwrite(json, 1, length, stdout) != length || fputc('\n', stdout) == EOF || fflush(stdout)) {
             finish(13, "The market document could not be delivered.");
+        } else if (progressive && g_str_has_prefix(json, "{\"preview\":")) {
+            progressive = FALSE;
         } else finish(0, NULL);
     }
     g_free(json);
@@ -90,18 +92,25 @@ static WebKitWebView *new_window(WebKitWebView *sender, WebKitNavigationAction *
 
 int main(int argc, char **argv) {
     gboolean self_test = FALSE;
-    const char *listing_item = NULL;
+    const char *listing_item = NULL, *seller = NULL;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--self-test")) self_test = TRUE;
         else if (!strcmp(argv[i], "--listing-item") && i + 1 < argc) {
             listing_item=argv[++i];
             if (!valid_listing_item(listing_item)) return 2;
         }
+        else if (!strcmp(argv[i], "--preview-rows")) progressive=TRUE;
+        else if (!strcmp(argv[i], "--shop-seller") && i+1<argc) {
+            seller=argv[++i];
+            if (!valid_shop_seller(seller)) return 2;
+        }
         else if (!strcmp(argv[i], "--version")) { puts("Lupin market helper 1 (WebKitGTK)"); return 0; }
         else if (!strcmp(argv[i], "--profile") && i + 1 < argc) i++; /* GTK uses an ephemeral context. */
         else { fputs("Unknown market helper argument.\n", stderr); return 2; }
     }
-    if (listing_item) listing_query=g_strconcat("JSON.stringify(",LISTING_SCRIPT_HEAD,listing_item,LISTING_SCRIPT_TAIL,")",NULL);
+    if ((seller && listing_item) || (progressive && !listing_item)) return 2;
+    if (seller) listing_query=g_strconcat("JSON.stringify(",SHOP_HEAD,seller,SHOP_TAIL,")",NULL);
+    if (listing_item) listing_query=g_strconcat(progressive?"window.__lupinProgressive=true;JSON.stringify(":"JSON.stringify(",LISTING_SCRIPT_HEAD,listing_item,LISTING_SCRIPT_TAIL,")",NULL);
     (void)setpriority(PRIO_PROCESS, 0, 10);
     if (!gtk_init_check(NULL, NULL)) {
         fputs("A desktop connection is required for the market reader.\n", stderr);
@@ -116,15 +125,21 @@ int main(int argc, char **argv) {
     g_signal_connect(view, "permission-request", G_CALLBACK(permission), NULL);
     g_signal_connect(view, "create", G_CALLBACK(new_window), NULL);
     window = gtk_offscreen_window_new();
-    gtk_window_set_default_size(GTK_WINDOW(window), 800, 600);
+    gtk_window_set_default_size(GTK_WINDOW(window), listing_query ? 1600 : 800, listing_query ? 1024 : 600);
     gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
     gtk_widget_show_all(window); /* Offscreen container: no visible desktop window. */
     g_unix_signal_add(SIGTERM, cancelled, NULL);
     g_unix_signal_add(SIGINT, cancelled, NULL);
     g_timeout_add(200, poll_document, NULL);
     g_timeout_add_seconds(20, timed_out, NULL);
-    if (self_test) webkit_web_view_load_html(view, listing_item ? LISTING_SELF_TEST : SELF_TEST, "about:blank");
-    else webkit_web_view_load_uri(view, MARKET_URL);
+    if (self_test) webkit_web_view_load_html(view, seller ? SHOP_SELF_TEST : listing_item ? LISTING_SELF_TEST : SELF_TEST, "about:blank");
+    else if (listing_query) {
+        gchar *key = g_uri_escape_string(seller ? seller : listing_item, NULL, FALSE);
+        gchar *url = g_strconcat(MARKET_URL, seller ? "?shop=" : "?item=", key, NULL);
+        webkit_web_view_load_uri(view, url);
+        g_free(url);
+        g_free(key);
+    } else webkit_web_view_load_uri(view, MARKET_URL);
     gtk_main();
     g_free(listing_query);
     return exit_code;

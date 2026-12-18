@@ -17,7 +17,10 @@ def reference_status(quote, state, now, ttl):
     if state == "retry":
         return f"{age} • retry later"
     if not quote.cache_valid(now, ttl):
-        if quote.published_at is not None and now >= quote.published_at + MAX_SNAPSHOT_AGE:
+        publication_deadline = quote.valid_until
+        if publication_deadline is None and quote.published_at is not None:
+            publication_deadline = quote.published_at + MAX_SNAPSHOT_AGE
+        if publication_deadline is not None and now >= publication_deadline:
             return f"{age} • source snapshot old"
         return f"{age} • refresh needed"
     if quote.price is not None and not quote.fresh(now, ttl):

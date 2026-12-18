@@ -4,6 +4,7 @@ import math
 import unittest
 
 from price_lens.mesos import PickupTracker
+from price_lens.domain import Catalog
 
 
 def line(amount, y=156, *, visual=None):
@@ -18,9 +19,21 @@ def anchor(label, y=156, *, visual=None):
                 visualKey=visual or f'anchor-pixels-{label}')
 
 
+def experience(y, *, party=False):
+    kind = 'party_exp' if party else 'exp'
+    return dict(anchor(kind, y), kind=kind, key=f'{kind}:12')
+
+
 def unknown(visual, y=156):
     return dict(key=f'visual:{visual}', mesos=None, kind='unknown',
                 rect=dict(x=350, y=y, width=200, height=10), visualKey=visual)
+
+
+def loot(name, quantity, y=156, *, category='etc', visual=None):
+    return dict(key=f'item:{category}:{name.casefold()}:{quantity}', mesos=None, kind='item',
+                rect=dict(x=350, y=y, width=200, height=10),
+                visualKey=visual or f'{name}:{quantity}',
+                item=dict(name=name, category=category, quantity=quantity))
 
 
 def packet(*rows, partial=False):
@@ -64,6 +77,57 @@ class PickupArrivalTests(unittest.TestCase):
         self.sample(1.8, line(29))
         self.assertEqual(self.tracker.gain, 29)
 
+    def test_unreadable_replacement_can_be_promoted_by_a_clear_bottom_row(self):
+        self.sample(.2, line(1000))
+        self.sample(.4, unknown('meso-pixels-29'), partial=True)
+        self.sample(.6, unknown('meso-pixels-29'), partial=True)
+        self.sample(.8, line(29))
+        self.assertEqual(self.tracker.gain, 0)
+        self.sample(1, line(29))
+        self.sample(1.2, line(29))
+        self.assertEqual(self.tracker.gain, 29)
+
+    def test_spelling_or_amount_change_in_the_same_pixels_cannot_create_an_arrival(self):
+        self.sample(.2, line(29, visual='unchanged'))
+        self.sample(.4, line(20, visual='unchanged'))
+        self.sample(.6, line(20, visual='unchanged'))
+        self.assertEqual(self.tracker.gain, 0)
+
+    def test_confirmed_items_share_arrival_proof_and_keep_independent_counts(self):
+        self.tracker.set_catalog(Catalog({'items': [
+            {'id': 4000001, 'name': 'Green Mushroom Cap'},
+            {'id': 2000103, 'name': 'Green Mushroom Drink'},
+            {'id': 4000002, 'name': 'Bronze Ore'},
+            {'id': 4000003, 'name': 'Bronze Ore Fragment'},
+        ]}))
+        self.sample(.2, loot('Bronze Ore', 10))  # Present before tracking.
+        self.sample(.4, loot('Bronze Ore', 10, 142), loot('Green Mushroo...', 2))
+        self.sample(.6, loot('Bronze Ore', 10, 128), loot('Green Mushroo...', 2, 142), loot('Green Mushroo...', 2))
+        self.sample(.8, loot('Bronze Ore', 10, 128), loot('Green Mushroo...', 2, 142), loot('Green Mushroo...', 2))
+        self.assertEqual(self.tracker.gain, 0)
+        self.assertEqual(self.tracker.item_count, 4)
+        self.assertEqual(self.tracker.items['etc', 'green mushroom cap'].quantity, 4)
+        first = self.tracker.checkpoint()
+        self.assertEqual(first['item_quantity'], 4)
+        self.assertEqual(first['items_picked_up'], [{'name': 'Green Mushroom Cap', 'category': 'etc', 'quantity': 4}])
+        self.assertIsNone(self.tracker.checkpoint()['items_picked_up'])
+        self.assertEqual(self.tracker.item_count, 4)
+        self.assertEqual(self.tracker.canonical_item(self.tracker.parse(packet(loot('Bronze Ore...', 1)))[0].item).name,
+                         'Bronze Ore...')
+
+    def test_item_quantities_need_agreement_and_legacy_anchors_remain_readable(self):
+        self.sample(.2)
+        self.sample(.4, loot('Bronze Ore', 9, visual='receipt'))
+        self.sample(.6, loot('Bronze Ore', 3, visual='receipt'))
+        self.assertEqual(self.tracker.item_count, 0)
+        self.sample(.8, loot('Bronze Ore', 3, visual='receipt'))
+        self.assertEqual(self.tracker.item_count, 3)
+        self.sample(1, loot('Bronze Ore', 3, 142, visual='receipt'), anchor('legacy'))
+        self.sample(1.2, loot('Bronze Ore', 3, 142, visual='receipt'), anchor('legacy'))
+        self.assertEqual(self.tracker.item_count, 3)
+        for invalid in (True, -3, '3', 2_147_483_648):
+            self.assertIsNone(self.tracker.parse(packet(loot('Bronze Ore', invalid))))
+
     def test_unrecognized_bottom_does_not_authorize_a_whole_partial_replacement(self):
         self.sample(.2, line(10))
         self.sample(.4, line(29, 142), unknown('unclassified-bottom'), partial=True)
@@ -90,6 +154,242 @@ class PickupArrivalTests(unittest.TestCase):
         self.assertEqual(self.tracker.gain, 29)
         self.sample(1.2, anchor('baseline', 142), line(29))
         self.assertEqual(self.tracker.gain, 29)
+
+    def test_an_omitted_item_can_resolve_between_proven_new_burst_rows(self):
+        old = loot('Squishy Liquid', 1)
+        scrolled = loot('Squishy Liquid', 1, 128)
+        late = loot('Blue Potion', 3, 142, category='use')
+        self.sample(.2, old)
+        self.sample(.4, scrolled, line(29), partial=True)
+        self.sample(.6, scrolled, late, line(29))
+        self.assertEqual(self.tracker.item_count, 0)
+        self.sample(.8, scrolled, late, line(29))
+        self.sample(1, scrolled, late, line(29))
+        self.assertEqual(self.tracker.item_count, 3)
+        self.assertEqual(self.tracker.gain, 29)
+        self.assertEqual(self.tracker.last_item.name, 'Blue Potion')
+
+    def test_interior_hole_in_nominally_complete_burst_keeps_scroll_proof(self):
+        # A missed band leaves no OCR work to flag as partial. Keep the
+        # uniquely matched former bottom until the middle receipt resolves.
+        self.sample(.15, line(100))
+        self.sample(.30, line(100, 128), line(20))
+        self.sample(.45, line(100, 128), line(20))
+        self.assertEqual(self.tracker.gain, 20)
+        burst = (line(100, 128), line(50, 142), line(20))
+        self.sample(.60, *burst)
+        self.assertEqual(self.tracker.gain, 20)
+        self.sample(.75, *burst)
+        self.sample(.90, *burst)
+        self.assertEqual(self.tracker.gain, 70)
+
+    def test_missing_middle_band_preserves_an_earlier_unconfirmed_item(self):
+        self.sample(.15, line(100))
+        self.sample(.30, line(100, 142), loot('Blue Potion', 2, category='use'))
+        self.sample(.45, line(100, 128), line(20))
+        self.assertEqual(self.tracker.item_count, 0)
+        self.sample(.60, line(100, 128), loot('Blue Potion', 2, 142, category='use'), line(20))
+        self.assertEqual(self.tracker.item_count, 2)
+        self.assertEqual(self.tracker.gain, 20)
+
+    def test_a_hole_in_a_seeded_or_stationary_log_supplies_no_birth_proof(self):
+        self.sample(.15, line(100, 128), line(20))
+        for at in (.30, .45, .60):
+            self.sample(at, line(100, 128), line(50, 142), line(20))
+        self.assertEqual(self.tracker.gain, 0)
+        self.sample(.75, line(100, 128), line(20))
+        for at in (.90, 1.05):
+            self.sample(at, line(100, 128), line(50, 142), line(20))
+        self.assertEqual(self.tracker.gain, 0)
+
+    def test_gapped_scroll_still_updates_the_stationary_quantity_guard(self):
+        self.sample(.15, line(100))
+        for at in (.30, .45):
+            self.sample(at, line(100, 128), loot('Blue Potion', 1, category='use'))
+        for at in (.60, .75):
+            self.sample(at, loot('Blue Potion', 7, category='use'))
+        self.assertEqual(self.tracker.item_count, 1)
+
+    def test_repeated_exp_rows_cannot_hold_a_full_log_still_over_a_new_receipt(self):
+        for party, receipt in ((False, line(50, 142)), (True, loot('Bronze Ore', 2, 142))):
+            with self.subTest(party=party):
+                self.tracker.reset(0)
+                old = [experience(y, party=party and i % 2) for i, y in enumerate(range(86, 157, 14))]
+                self.sample(.15, *old)
+                # A two-row scroll recreates most old EXP slots. The outlines
+                # can move vertically by one pixel with different glyphs.
+                burst = (experience(87), *old[1:4], receipt, old[-1])
+                self.sample(.30, *burst)
+                self.assertEqual((self.tracker.gain, self.tracker.item_count), (0, 0))
+                self.sample(.45, *burst)
+                self.sample(.60, *burst)
+                self.assertEqual((self.tracker.gain, self.tracker.item_count),
+                                 (0, 2) if party else (50, 0))
+
+    def test_repeated_exp_does_not_recredit_a_revealed_old_row_or_change_quantity(self):
+        exp = [experience(y) for y in range(86, 157, 14)]
+        self.sample(.15, *exp[:4], loot('Blue Potion', 1, 142, category='use'), exp[-1])
+        for at in (.30, .45, .60):
+            self.sample(at, *exp[:4], loot('Blue Potion', 7, 142, category='use'), exp[-1])
+        self.assertEqual(self.tracker.item_count, 0)
+        self.tracker.reset(0)
+        self.sample(.15, *exp[:4], unknown('unknown', 142), exp[-1], partial=True)
+        for at in (.30, .45, .60):
+            self.sample(at, *exp[:4], line(50, 142), exp[-1])
+        self.assertEqual(self.tracker.gain, 0)
+
+    def test_fresh_pending_receipt_beats_stale_exp_pair_after_partial_read(self):
+        awards = (experience(142), experience(156, party=True))
+        self.sample(.15, *awards)
+        self.sample(.30, unknown('fading-exp', 128), unknown('fading-party', 142),
+                    line(34), partial=True)
+        self.assertEqual(self.tracker.gain, 0)
+        self.sample(.45, line(34, 128), *awards)
+        self.assertEqual(self.tracker.gain, 34)
+        self.sample(.60, line(34, 128), *awards)
+        self.assertEqual(self.tracker.gain, 34)
+
+    def test_new_burst_after_only_a_top_row_survives_the_fade(self):
+        def native(row, contrast):
+            return dict(row, rect=dict(row["rect"], height=11), inkContrast=contrast)
+
+        def fade():
+            self.tracker.reset(0)
+            self.sample(.15, experience(142), experience(156))
+            self.sample(.30, native(unknown("one", 142), 107), native(unknown("two"), 106),
+                        partial=True)
+            self.sample(.45, native(loot("Ligator Skin", 1, 86), 94))
+            self.sample(.60, native(unknown("fading", 86), 91), partial=True)
+
+        fresh = [native(line(70, 128), 244), native(line(67, 142), 243),
+                 native(loot("Ligator Skin", 1), 243)]
+        fade()
+        self.sample(.75, *fresh)
+        self.assertEqual((self.tracker.gain, self.tracker.item_count), (0, 0))
+        self.sample(.90, *fresh)
+        self.sample(1.05, *fresh)
+        self.assertEqual((self.tracker.gain, self.tracker.item_count), (137, 1))
+
+        for name, burst, at in (
+                ("dim", [dict(row, inkContrast=120) for row in fresh], .75),
+                ("expired", fresh, 1.95),
+                ("missing", fresh[::2], .75),
+                ("misaligned", [fresh[0], native(line(67, 142), 234),
+                                 dict(fresh[-1], rect=dict(fresh[-1]["rect"], x=340))], .75),
+                ("no stroke", [line(70, 128), line(67, 142), loot("Ligator Skin", 1)], .75)):
+            with self.subTest(name=name):
+                fade()
+                self.sample(at, *burst)
+                self.sample(at+.15, *burst)
+                self.assertEqual((self.tracker.gain, self.tracker.item_count), (0, 0))
+
+        fade()
+        self.tracker.ingest(dict(covered=True), .70)
+        self.sample(.75, *fresh)
+        self.sample(.90, *fresh)
+        self.assertEqual((self.tracker.gain, self.tracker.item_count), (0, 0))
+
+    def test_invalid_native_ink_cannot_authorize_an_arrival(self):
+        row = line(21)
+        self.assertIsNone(PickupTracker.parse(packet(dict(row, inkContrast=250))))
+        row["rect"]["height"] = 11
+        for invalid in (True, -1, 256, 1.5, "240"):
+            self.assertIsNone(PickupTracker.parse(packet(dict(row, inkContrast=invalid))))
+
+    def test_stale_exp_pair_cannot_mask_receipt_over_a_confirmed_exp_slot(self):
+        awards = (experience(142), experience(156, party=True))
+        self.sample(.15, experience(114), experience(128, party=True), *awards)
+        self.sample(.45, unknown('fading-party', 128), experience(142), partial=True)
+        self.sample(.60, unknown('scenery', 86), partial=True)
+        self.sample(.75, line(12, 128), *awards)
+        self.assertEqual(self.tracker.gain, 0)
+        self.sample(.90, line(12, 128), *awards)
+        self.assertEqual(self.tracker.gain, 12)
+        self.sample(1.05, line(12, 128), *awards)
+        self.assertEqual(self.tracker.gain, 12)
+
+    def test_stale_exp_pair_never_proves_a_hidden_seeded_or_expired_receipt(self):
+        awards = (experience(142), experience(156, party=True))
+        for above, reveal in (((), .75), ((line(12, 128),), .75),
+                              ((experience(128, party=True),), 1.9)):
+            with self.subTest(above=above, reveal=reveal):
+                self.tracker.reset(0)
+                self.sample(.15, *above, *awards)
+                self.sample(.60, unknown('scenery', 86), partial=True)
+                for at in (reveal, reveal+.15):
+                    self.sample(at, line(12, 128), *awards)
+                self.assertEqual(self.tracker.gain, 0)
+
+    def test_stale_exp_tail_cannot_credit_two_quantities_in_an_unchanged_slot(self):
+        awards = (experience(142), experience(156, party=True))
+        self.sample(.15, experience(114), experience(128, party=True), *awards)
+        self.sample(.30, unknown('scenery', 86), partial=True)
+        for at in (.45, .60):
+            self.sample(at, loot('Blue Potion', 1, 128, category='use'), *awards, partial=True)
+        self.assertEqual(self.tracker.item_count, 1)
+        self.sample(.75, unknown('scenery', 100), partial=True)
+        for at in (.90, 1.05):
+            self.sample(at, loot('Blue Potion', 7, 128, category='use'), *awards)
+        self.assertEqual(self.tracker.item_count, 1)
+
+    def test_fast_scroll_checks_conflicting_slots_before_matching_duplicate_names(self):
+        self.sample(.2, anchor('exp-12', 100), line(49, 114), anchor('exp-26', 128),
+                    loot('Horny Mushroom Cap', 1, 142), loot('Squishy Liquid', 1))
+        self.sample(.4, anchor('exp-12', 86), line(49, 100), anchor('exp-26', 114),
+                    loot('Horny Mushroom Cap', 1, 128), loot('Squishy Liquid', 1, 142),
+                    loot('Arrows for Crossbows', 17, category='use'))
+        # Six slots stay occupied after a burst. Matching the duplicate Squishy
+        # Liquid would project the known arrows onto the 28-meso line.
+        burst = (loot('Arrows for Crossbows', 17, 86, category='use'), line(14, 100),
+                 loot('Squishy Liquid', 1, 114), line(28, 128),
+                 loot('Blue Potion', 1, 142, category='use'), loot('Green Mushroom Cap', 1))
+        self.sample(.78, *burst)
+        self.assertEqual(self.tracker.item_count, 17)
+        self.sample(.92, *burst)
+        self.assertEqual(self.tracker.item_count, 20)
+        self.assertEqual(self.tracker.gain, 42)
+
+    def test_a_late_old_item_above_the_scrolled_baseline_remains_seeded(self):
+        old = loot('Bronze Ore', 1)
+        scrolled = loot('Bronze Ore', 1, 142)
+        hidden = loot('Blue Potion', 3, 128, category='use')
+        self.sample(.2, old)
+        self.sample(.4, scrolled, line(29), partial=True)
+        self.sample(.6, hidden, scrolled, line(29))
+        self.sample(.8, hidden, scrolled, line(29))
+        self.assertEqual(self.tracker.item_count, 0)
+        self.assertEqual(self.tracker.gain, 29)
+
+    def test_changed_quantity_of_the_same_stationary_item_cannot_prove_a_second_pickup(self):
+        self.sample(.2)
+        self.sample(.4, loot('Blue Potion', 1, category='use'))
+        self.sample(.6, loot('Blue Potion', 1, category='use'))
+        self.sample(.8, loot('Blue Potion', 7, category='use'))
+        self.sample(1, loot('Blue Potion', 7, category='use'))
+        self.assertEqual(self.tracker.item_count, 1)
+        self.assertEqual(self.tracker.last_item.quantity, 1)
+
+    def test_same_item_with_a_new_quantity_counts_when_an_anchor_proves_scroll(self):
+        older = loot('Blue Potion', 1, category='use')
+        first = loot('Blue Potion', 1, 142, category='use')
+        second = loot('Blue Potion', 7, category='use')
+        self.sample(.2)
+        self.sample(.4, older)
+        self.sample(.6, older)
+        self.sample(.8, first, second)
+        self.sample(1, first, second)
+        self.assertEqual(self.tracker.item_count, 8)
+
+    def test_exact_and_uniquely_clipped_names_confirm_the_same_receipt(self):
+        self.tracker.set_catalog(Catalog({'items': [
+            {'id': 4000001, 'name': 'Green Mushroom Cap'},
+            {'id': 2000103, 'name': 'Green Mushroom Drink'},
+        ]}))
+        self.sample(.2)
+        self.sample(.4, loot('Green Mushroo...', 2))
+        self.sample(.6, loot('Green Mushroom Cap', 2))
+        self.assertEqual(self.tracker.item_count, 2)
+        self.assertEqual(self.tracker.last_item.name, 'Green Mushroom Cap')
 
     def test_seeded_unknown_amount_is_never_retroactively_credited(self):
         self.sample(.2, unknown('meso-pixels-29'), partial=True)

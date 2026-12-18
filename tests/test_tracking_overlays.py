@@ -5,7 +5,7 @@ from PySide6.QtCore import QRect,Qt,QPoint
 from PySide6.QtGui import QImage,QPainter
 from PySide6.QtWidgets import QApplication
 from price_lens.annotations import AnnotationWindow
-from price_lens.overlay_layout import tracking_rows
+from price_lens.overlay_layout import PICKUP_HEIGHT, PICKUP_KEY, tracking_rows
 from price_lens.platform_paths import reader_binary
 import test_game_area as fixtures
 
@@ -14,9 +14,13 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def rows():
     return [dict(key='experience',kind='tracking',name='EXP · Character · Lv. 30',text='+1.20%',color='#e4bd7b',clock='01:20',
-                 metrics=[('Gained','+1.20%'),('Per minute','+0.90%'),('Per hour','+54.0%')],footer='Level 31 · ETA 1h 20m',basis='',progress='24.10%',status=''),
+                 metrics=[('Gained','+1.20%'),('Per minute','+0.90%'),('Per hour','+54.0%')],footer='ETA 1h 20m',raw_hour='+54,000 EXP/hr',basis='',progress='24.10%',status=''),
             dict(key='meso-gain',kind='tracking',name='Meso gained',text='1,200',clock='01:20',color='#b7d4a9',
                  metrics=[('Picked up','+1,200'),('Per minute','+900'),('Per hour','+54,000')],footer='Last pickup: +29',status='Watching pickup messages')]
+
+
+def pickup(total='24', name='Blue Potion', quantity='×1'):
+    return dict(key=PICKUP_KEY, kind='pickup', name=name, text=total, quantity=quantity, receipt_id=['use', name])
 
 
 class TrackingOverlayTests(unittest.TestCase):
@@ -39,19 +43,88 @@ class TrackingOverlayTests(unittest.TestCase):
                     self.assertTrue(all(not box.intersects(QRect(405,820,36,37)) for box in boxes))
         finally:window.close();window.deleteLater()
 
-    def test_leaving_both_mode_clears_the_extra_line_in_the_reused_compact_card(self):
+    def test_pickup_strip_preserves_both_tracking_card_positions_and_falls_back_to_total(self):
+        window = AnnotationWindow(start_listener=False)
+        try:
+            bounds = [40, 60, 1280, 720]
+            for lane in (160, 200, 243, 244, 276):
+                guard = QRect(bounds[0] + lane + 12, 726, 36, 37)
+                plain = tracking_rows(rows(), bounds, [guard])
+                supplied = tracking_rows([pickup(), *rows()], bounds, [guard])
+                self.assertEqual(supplied[1:], plain)
+                self.assertEqual(supplied[0]['pickup_compact'], lane < 244)
+                window.read_command(json.dumps(dict(geometry=[0, 0, 1400, 840], rows=supplied, reduce_motion=True)))
+                strip, exp, meso = [window.label_rect(row, QPoint()) for row in window.rows]
+                self.assertEqual(strip.height(), PICKUP_HEIGHT)
+                self.assertEqual(strip.width(), 120 if lane < 244 else exp.width())
+                self.assertEqual(strip.bottom() + 3, exp.top())
+                self.assertEqual(exp.bottom() + 3, meso.top())
+                self.assertFalse(strip.intersects(guard))
+            self.assertEqual(tracking_rows([pickup(), *rows()], [40, 60, 320, 135])[0]['key'], 'experience')
+        finally:
+            window.close()
+            window.deleteLater()
+
+    def test_pickup_repeats_roll_numbers_and_interrupted_names_keep_the_current_fade(self):
+        window = AnnotationWindow(start_listener=False)
+        try:
+            def send(row, reduced=False):
+                supplied = tracking_rows([row], [0, 0, 800, 800], [QRect(288, 744, 36, 37)])
+                window.read_command(json.dumps(dict(geometry=[0, 0, 800, 800], rows=supplied, reduce_motion=reduced)))
+                return window.rows[0]
+
+            row = send(pickup(), reduced=True)
+            box = window.label_rect(row, QPoint())
+            same = pickup('26', quantity='×2')
+            self.assertIs(send(same), row)
+            self.assertIsNone(row['_pickup_transition'])
+            self.assertEqual(set(row['_roll_animations']), {'text', 'quantity'})
+            total_roll = row['_roll_animations']['text']
+            total_roll.setCurrentTime(50)
+            send(same)
+            self.assertIs(row['_roll_animations']['text'], total_roll)
+            self.assertEqual(total_roll.currentTime(), 50)
+
+            next_pickup = pickup('27', 'Red Potion')
+            send(next_pickup)
+            self.assertNotIn('quantity', row['_roll_animations'])
+            crossfade = row['_pickup_transition']
+            crossfade.setCurrentTime(80)
+            layers = window.pickup_layers(row)
+            self.assertEqual([(layer['name'], weight) for layer, weight in layers],
+                             [('Blue Potion', .5), ('Red Potion', .5)])
+            send({**next_pickup, 'item_icon': ''})
+            self.assertIs(row['_pickup_transition'], crossfade)
+            long_name = 'One-Handed Axe Attack Scroll: Intermediate'
+            last = pickup('1,234', long_name, '×1,207')
+            send(last)
+            self.assertEqual(window.pickup_layers(row), layers)
+            self.assertEqual(window.label_rect(row, QPoint()), box)
+            row['_pickup_transition'].setCurrentTime(160)
+            self.assertEqual(window.pickup_layers(row)[0][0]['name'], long_name)
+            send(last, reduced=True)
+            self.assertIsNone(row['_pickup_transition'])
+            self.assertEqual(row['_roll_animations'], {})
+            self.assertFalse(window.grab().isNull())
+        finally:
+            window.close()
+            window.deleteLater()
+
+    def test_reused_card_clears_optional_raw_total_and_rate_after_mode_changes(self):
         window=AnnotationWindow(start_listener=False)
         try:
-            for secondary in ('+1,200 EXP · 900 EXP/min',''):
-                supplied=rows()[:1]
-                if secondary:supplied[0]['secondary']=secondary
-                placed=tracking_rows(supplied,[120,90,1366,768],[QRect(405,820,36,37)])
+            for mode in ('both','percent','raw'):
+                row=rows()[0]
+                if mode=='both':row['raw_gain']='+1,200 EXP'
+                if mode=='raw':row.pop('raw_hour')
+                placed=tracking_rows([row],[120,90,1366,768],[QRect(405,820,36,37)])
                 window.read_command(json.dumps(dict(geometry=[0,0,1920,1080],rows=placed,reduce_motion=True)))
-                self.assertEqual(window.rows[0].get('secondary'),secondary)
-                self.assertEqual('1,200' in window.rows[0]['_rolls']['detail'].text,bool(secondary))
-                self.assertEqual(window.rows[0]['_rolls']['context'].text,'01:20')
-                self.assertLessEqual(window.rows[0]['_height'],60)
-                self.assertNotIn('secondary',window.rows[0]['_rolls'])
+                card=window.rows[0]
+                self.assertEqual(card['_rolls']['header'].text,row.get('raw_gain',''))
+                self.assertEqual(card['_rolls']['raw_hour'].text,row.get('raw_hour',''))
+                self.assertEqual(card['_rolls']['detail'].text,'ETA 1h 20m')
+                self.assertEqual(card['_rolls']['context'].text,'01:20')
+                self.assertLessEqual(card['_height'],60)
         finally:window.close();window.deleteLater()
 
     def test_large_totals_share_a_unit_column_without_overlap(self):
@@ -81,7 +154,7 @@ class TrackingOverlayTests(unittest.TestCase):
             self.assertEqual(window.tracking_values(supplied)['unit'],'')
         finally:window.close();window.deleteLater()
 
-    def test_bold_headings_begin_after_the_rate_plus_sign_without_moving_totals(self):
+    def test_headings_and_exp_footer_align_at_compact_widths(self):
         from PySide6.QtGui import QFontMetrics
         window=AnnotationWindow(start_listener=False)
         try:
@@ -91,12 +164,18 @@ class TrackingOverlayTests(unittest.TestCase):
                 for row in window.rows:
                     box=window.label_rect(row,QPoint());columns=window.tracking_columns(row,box)
                     rate_left=box.left()+6
-                    plus_width=QFontMetrics(window.name_font).horizontalAdvance('+')
-                    self.assertGreater(columns['heading'].left(),rate_left+plus_width)
+                    self.assertEqual(columns['heading'].left(),rate_left)
                     self.assertLess(columns['heading'].right(),columns['context'].left())
                     self.assertEqual(columns['gain'].top(),box.top()+14)
                     self.assertEqual(columns['unit'].top(),box.top()+14)
                     self.assertEqual(columns['context'].top(),box.top()+1)
+                    self.assertEqual(columns['detail'].top(),box.top()+43)
+                    if row['key']=='experience':
+                        self.assertEqual(columns['detail'].right(),columns['unit'].right())
+                        self.assertEqual(columns['raw_hour'].left(),rate_left)
+                        self.assertLess(columns['raw_hour'].right(),columns['detail'].left())
+                        width_needed=QFontMetrics(window.name_font).horizontalAdvance(row['raw_hour'])
+                        self.assertGreaterEqual(columns['raw_hour'].width(),width_needed)
             row=rows()[0];row['compact_note']='Paused'
             self.assertEqual(window.tracking_values(row)['basis'],'Paused')
         finally:window.close();window.deleteLater()
@@ -116,7 +195,7 @@ class TrackingOverlayTests(unittest.TestCase):
                 bounds=[area[k] for k in ('x','y','width','height')]
                 guards=[QRect(*(g[k] for k in ('x','y','width','height'))) for g in initial['gameGuards']]
                 old=[dict(row,x=74,y=900,anchor='bottom_left',bounds=bounds,left_offset=i*304,bottom_offset=0,tracking_width=296,tracking_height=132) for i,row in enumerate(rows())]
-                new=tracking_rows(rows(),bounds,guards)
+                new=tracking_rows([pickup(), *rows()],bounds,guards)
                 paths=[]
                 for name,supplied in (('old',old),('new',new)):
                     overlay=AnnotationWindow(start_listener=False)

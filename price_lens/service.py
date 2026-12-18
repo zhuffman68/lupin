@@ -2,7 +2,7 @@
 from concurrent.futures import CancelledError,ThreadPoolExecutor
 from PySide6.QtCore import QObject,Qt,QTimer,Signal,Slot
 from .data import Cache,load_catalog,cached_catalog
-from .domain import DEFAULT_TTL,Quote
+from .domain import Quote
 from .http_json import RequestToken,request_scope
 from .snapshot import SnapshotStore
 from .snapshot_updater import SnapshotUpdater
@@ -22,7 +22,7 @@ class PriceService(QObject):
     def __init__(self,cache_path,parent=None):
         super().__init__(parent)
         self.cache=Cache(cache_path);self.snapshot=SnapshotStore(self.cache)
-        self.snapshot_updater=None;self.refresh_snapshot=False;self.interval=DEFAULT_TTL
+        self.snapshot_updater=None;self.refresh_snapshot=False
         self.listings=ListingService(self.cache,self,market_busy=lambda:bool(self.snapshot_updater and self.snapshot_updater.busy))
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='lupin-catalog')
         self.closed=False;self.catalog_pending=False;self.catalog_retries=0;self.catalog_token=None
@@ -75,22 +75,20 @@ class PriceService(QObject):
                 and previous.items==catalog.items and getattr(previous,'warning',None)==getattr(catalog,'warning',None)):return
         self.current_catalog=catalog;self.catalog_ready.emit(catalog)
 
-    def set_refresh_interval(self,seconds):
-        self.interval=max(300,min(3600,int(seconds)))
-        if self.snapshot_updater:self.snapshot_updater.set_interval(self.interval)
-
     def set_snapshot_enabled(self,enabled):
         self.refresh_snapshot=bool(enabled)
         if self.closed:return
         if self.snapshot_updater is None:
             self.snapshot_updater=SnapshotUpdater(self.snapshot,self)
-            self.snapshot_updater.set_interval(self.interval)
             self.snapshot_updater.updated.connect(self._snapshot_updated)
             self.snapshot_updater.changed.connect(self.state_changed.emit)
         self.snapshot_updater.set_enabled(enabled)
 
     def snapshot_summary(self):
         return self.snapshot_updater.summary() if self.snapshot_updater else ''
+
+    def refresh_market(self):
+        return bool(self.snapshot_updater and self.snapshot_updater.refresh())
 
     def _snapshot_updated(self):
         self.observe(self._screen_demand)
@@ -139,8 +137,7 @@ class PriceService(QObject):
 
     def state_for(self):
         updater=self.snapshot_updater
-        if updater and updater.busy:return 'refreshing'
-        if updater and updater.error:return 'retry'
+        if updater and updater.operation == 'manual':return 'refreshing'
         return ''
 
     def close(self):

@@ -2,20 +2,24 @@
 from PySide6.QtCore import QPoint,QSize, QTimer
 from PySide6.QtWidgets import QApplication
 
-DEFAULT_SIZE = QSize(520, 840)
-DEFAULT_FRACTIONS = (DEFAULT_SIZE.width()/1920, DEFAULT_SIZE.height()/1080)
+DEFAULT_SIZE = QSize(520, 1048)  # Reference size on a bare 1920 × 1080 desktop.
+FRAME_RESERVE = 32
+OLD_DEFAULT = (520/1920, 840/1080)
 
 
-def relative_size(screen,fractions=DEFAULT_FRACTIONS):
+def relative_size(screen,fractions=None):
     # QScreen uses logical coordinates on both platforms: the OS applies DPI
     # once, rather than scaling the application size for a second time.
     geometry=screen.geometry()
+    if fractions is None:
+        return QSize(round(geometry.width()*DEFAULT_SIZE.width()/1920),
+                     max(1,screen.availableGeometry().height()-FRAME_RESERVE))
     return QSize(round(geometry.width()*fractions[0]),round(geometry.height()*fractions[1]))
 
 
 def valid_fractions(value):
     return (isinstance(value,(list,tuple)) and len(value)==2
-            and all(type(n) in (int,float) and .05<=n<=.94 for n in value))
+            and all(type(n) in (int,float) and .05<=n<=1 for n in value))
 
 
 def fills_work_area(size, screen):
@@ -35,8 +39,13 @@ def restore(window, settings):
     window.setMinimumSize(min(460, cap.width()), min(560, cap.height()))
     saved = settings.value('window-size', None)
     fractions=settings.value('window-size-fractions',None)
-    if valid_fractions(fractions):desired=relative_size(screen,fractions)
-    elif isinstance(saved,QSize) and saved.isValid() and saved not in (QSize(509,829),QSize(509,835)):
+    if valid_fractions(fractions):
+        desired=relative_size(screen,fractions)
+        old_default=all(abs(a-b)<.001 for a,b in zip(fractions,OLD_DEFAULT))
+        fit=settings.value('window-fit-height',None)
+        if fit in (True,'true') or (fit is None and old_default):
+            desired.setHeight(cap.height())
+    elif isinstance(saved,QSize) and saved.isValid() and saved not in (QSize(509,829),QSize(509,835),QSize(520,840)):
         desired=saved
     else:desired=relative_size(screen)
     size = desired.expandedTo(window.minimumSize()).boundedTo(cap)
@@ -57,6 +66,18 @@ def restore(window, settings):
     window._size_timer.timeout.connect(lambda: save(window, settings))
 
 
+def reset(window):
+    """Restore the full usable height on the current screen, preserving the side."""
+    screen = window.screen()
+    area = screen.availableGeometry()
+    size = relative_size(screen).expandedTo(window.minimumSize())
+    size.setWidth(min(size.width(), max(1, area.width()-24)))
+    x = min(max(window.x(), area.left()), area.right()+1-size.width())
+    window.resize(size)
+    window.move(x,area.top())
+    remember(window)
+
+
 def remember(window):
     if not hasattr(window, '_size_timer') or window.isMaximized() or window.isMinimized() or window.isFullScreen():
         return
@@ -72,6 +93,7 @@ def save(window, settings):
     if size is None or fills_work_area(size, window.screen()):return
     settings.setValue('window-size', size)
     if window.screen():
+        settings.setValue('window-fit-height', size.height() == relative_size(window.screen()).height())
         geometry=window.screen().availableGeometry();position=getattr(window,'_normal_position',window.pos())
         settings.setValue('window-position-fractions',[
             max(0,min(1,(position.x()-geometry.x())/max(1,geometry.width()-size.width()))),

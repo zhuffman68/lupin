@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import unittest
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect,Qt
 from PySide6.QtGui import QColor,QFont,QFontDatabase,QImage,QPainter
 from PySide6.QtWidgets import QApplication
 
@@ -114,6 +114,49 @@ class InventoryTooltipReaderTests(unittest.TestCase):
                     proof=TooltipAssociation.from_result(result,image,pointer=(1378,152))
                     self.assertIsNotNone(proof);self.assertTrue(proof.matches(image,(1378,152)))
 
+    def test_right_edge_inventory_description_uses_the_visible_native_rim(self):
+        from price_lens.tooltip_association import TooltipAssociation
+        name = 'One-Handed Axe Attack Scroll: Intermediate'
+        pointer = (1378, 152)
+        cases = (
+            (self.frame(primary=False, comparison_rect=(901,180,600,250), tab=1,
+                        single_name=name), 'single', name, [1]),
+            (self.frame(primary_rect=(1026,180,236,270), comparison_rect=(1265,180,236,240)),
+             'primary-left', 'Emerald Staff', [0,1]),
+        )
+        for image,layout,title,trims in cases:
+            with self.subTest(layout=layout):
+                result=self.read(image,inventory_only=True,retry=False)[0]
+                association=result['tooltipAssociation']
+                self.assertEqual(association['layout'],layout)
+                self.assertEqual(association['frameRightTrims'],trims)
+                self.assertEqual(result['tooltip']['found']['name'],title)
+                proof=TooltipAssociation.from_result(result,image,pointer)
+                self.assertIsNotNone(proof)
+                self.assertTrue(proof.matches(image,pointer))
+
+                # Full-display capture still verifies the game's actual crop.
+                # Incidental pixels on the desktop cannot supply the outer rim.
+                display=QImage(1580,900,image.format());display.fill(QColor('white'))
+                painter=QPainter(display);painter.drawImage(0,0,image);painter.end()
+                self.assertIsNone(TooltipAssociation.from_result(result,display,pointer))
+                on_display={**result,'gameArea':dict(x=0,y=0,width=1500,height=900)}
+                self.assertIsNotNone(TooltipAssociation.from_result(on_display,display,pointer))
+
+                # A rim masked by the app's own label remains unknown.
+                box=proof.comparison if proof.comparison is not None else proof.panel
+                right=QRect(box.right(),box.y()+18,1,box.height()-28)
+                self.assertFalse(proof.matches(image,pointer,exclude=(right,)))
+
+    def test_right_edge_without_a_visible_middle_stroke_cannot_price_a_comparison(self):
+        for right in (1502,1503):
+            with self.subTest(right=right):
+                image=self.frame(primary_rect=(right-475,180,236,270),
+                                 comparison_rect=(right-236,180,236,240))
+                result=self.read(image,inventory_only=True,retry=False)[0]
+                self.assertEqual(result['tooltip'],'none')
+                self.assertNotEqual(result['tooltipAssociation']['state'],'inventory-primary')
+
     def test_arbitrary_vertical_offsets_and_incomplete_wide_pairs_remain_unbound(self):
         for offset in (8,30):
             with self.subTest(offset=offset):
@@ -138,6 +181,38 @@ class InventoryTooltipReaderTests(unittest.TestCase):
             self.assertEqual(result['tooltip']['found']['name'],'One-Handed Axe Attack Scroll: Intermediate')
         self.assertFalse(first['tooltipCacheHit'])
         self.assertTrue(cached['tooltipCacheHit'])
+
+    def test_wide_native_panes_use_the_frame_near_the_cell_and_not_the_closest_title(self):
+        from price_lens.tooltip_association import TooltipAssociation
+        scroll='One-Handed Axe Attack Scroll: Intermediate'
+        cases=(
+            (self.frame(primary=False,tab=1,shop=True,comparison_rect=(675,180,824,250),
+                        single_name='One-Handed Axe Attack Scroll:    Intermediate'),2,scroll,'single'),
+            (self.frame(primary_rect=(466,180,824,270),comparison_rect=(1293,180,206,240),
+                        shop=True),1,'Emerald Staff','primary-left'),
+            # A separately framed popup far from the cell does not become an
+            # inventory comparison just because it enters the wider search.
+            (self.frame(primary_rect=(270,205,236,220),shop=True),1,'Mithril Pole Arm','single'),
+        )
+        for frame,scale,name,layout in cases:
+            with self.subTest(scale=scale,name=name):
+                image=frame.scaled(frame.width()*scale,frame.height()*scale,
+                    Qt.AspectRatioMode.IgnoreAspectRatio,Qt.TransformationMode.SmoothTransformation)
+                pointer=(1378*scale,152*scale)
+                first,steady=self.read([image,image],pointer=pointer,inventory_only=True,retry=False)
+                for result in (first,steady):
+                    self.assertEqual(result['tooltipAssociation']['layout'],layout)
+                    self.assertEqual(result['tooltip']['found']['name'],name)
+                    proof=TooltipAssociation.from_result(result,image,pointer)
+                    self.assertIsNotNone(proof);self.assertTrue(proof.matches(image,pointer))
+                self.assertTrue(steady['tooltipCacheHit'])
+
+    def test_hidden_selected_tab_cannot_make_the_equipped_member_of_a_wide_pair_priceable(self):
+        frame=self.frame(primary_rect=(466,180,824,270),comparison_rect=(1293,180,206,240),tab=1)
+        painter=QPainter(frame);painter.fillRect(1332,113,29,17,QColor('white'));painter.end()
+        rejected=self.read(frame,retry=False)[0]
+        self.assertEqual(rejected['tooltipAssociation']['state'],'rejected')
+        self.assertEqual(rejected['tooltip'],'none')
 
     def test_wide_scrolls_bind_without_retry_on_use_tab_at_multiple_scales(self):
         from price_lens.tooltip_association import TooltipAssociation
@@ -226,6 +301,57 @@ class InventoryTooltipReaderTests(unittest.TestCase):
         proof=TooltipAssociation.read(result['tooltipAssociation'],result['tooltip']['found'],image,pointer=(1378,152))
         self.assertIsNotNone(proof);self.assertTrue(proof.matches(image,(1378,152)))
 
+    def test_contiguous_shop_labels_leave_enough_current_rail_above_and_below(self):
+        from price_lens.tooltip_association import TooltipAssociation
+        # Four stacked labels hide the middle of the left rail. The actual
+        # name and cap stay exposed. A covered or broken rail still fails.
+        image=self.frame(primary=False,comparison_rect=(1263,180,236,205),
+                         shop=True,single_name='Axe Pole Arm')
+        masks=[QRect(1036,209+i*40,234,40) for i in range(4)]
+        painter=QPainter(image)
+        for mask in masks:painter.fillRect(mask,QColor('#171c26'))
+        painter.end()
+        result=self.read(image,inventory_only=True,retry=False,annotations=masks)[0]
+        self.assertEqual(result['tooltipAssociation']['state'],'inventory-primary')
+        found=result['tooltip']['found']
+        self.assertEqual(found['name'],'Axe Pole Arm')
+        proof=TooltipAssociation.read(result['tooltipAssociation'],found,image,
+                                      pointer=(1378,152),exclude=masks)
+        self.assertIsNotNone(proof)
+        self.assertTrue(proof.matches(image,(1378,152),exclude=masks))
+        for cover in (QRect(1263,180,3,205),QRect(1263,180,3,200)):
+            blocked=[*masks,cover]
+            self.assertFalse(proof.matches(image,(1378,152),exclude=blocked))
+            self.assertEqual(self.read(image,inventory_only=True,retry=False,annotations=blocked)[0]['tooltip'],'none')
+        changed=image.copy()
+        painter=QPainter(changed);painter.fillRect(1263,188,3,21,QColor('#171c26'));painter.end()
+        self.assertFalse(proof.matches(changed,(1378,152),exclude=masks))
+
+    def test_masked_rail_stops_at_a_verified_bottom_above_a_scenery_edge(self):
+        from price_lens.tooltip_association import TooltipAssociation
+        image=self.frame(primary=False,comparison_rect=(1263,180,236,205),
+                         shop=True,single_name='Axe Pole Arm')
+        masks=[QRect(1036,209+i*40,234,40) for i in range(4)]
+        p=QPainter(image)
+        for mask in masks:p.fillRect(mask,QColor('#171c26'))
+        # One vertical contrast edge continues behind the window.
+        p.fillRect(1496,385,3,100,QColor(30,30,70))
+        p.fillRect(1497,385,1,100,QColor(190,190,205))
+        p.end()
+        closed=image.copy()
+        p=QPainter(closed)
+        p.fillRect(1263,384,236,3,QColor(30,30,70))
+        p.fillRect(1263,385,236,1,QColor(190,190,205))
+        p.end()
+        open_end,complete=self.read([image,closed],inventory_only=True,retry=False,annotations=masks)
+        self.assertEqual(open_end['tooltip'],'none')
+        self.assertEqual(complete['tooltip']['found']['name'],'Axe Pole Arm')
+        self.assertEqual(complete['tooltipAssociation']['panel']['height'],207)
+        proof=TooltipAssociation.read(complete['tooltipAssociation'],complete['tooltip']['found'],
+                                      closed,pointer=(1378,152),exclude=masks)
+        self.assertIsNotNone(proof)
+        self.assertTrue(proof.matches(closed,(1378,152),exclude=masks))
+
     def test_owned_labels_do_not_erase_the_native_border_or_supply_an_item_title(self):
         from PySide6.QtCore import QRect
         from price_lens.tooltip_association import TooltipAssociation
@@ -298,6 +424,42 @@ class InventoryTooltipReaderTests(unittest.TestCase):
                     self.assertTrue(proof.matches(plain,pointer),proof.failure_reason(plain,pointer))
                     self.assertTrue(proof.matches(flash,pointer),proof.failure_reason(flash,pointer))
 
+    def test_peak_tab_flash_and_faint_outline_keep_a_wide_consumable_bound(self):
+        from price_lens.tooltip_association import TooltipAssociation
+        font=QFont(self.font);font.setPixelSize(16)
+        name='One-Handed Axe Attack Scroll: Intermediate'
+        for scale in (.75,1,1.25,1.5,2):
+            with self.subTest(scale=scale):
+                right=1484 if scale<1 else 1499
+                fixture=self.frame(primary=False,tab=1,shop=True,
+                    comparison_rect=(right-824,180,824,250),single_name='')
+                painter=QPainter(fixture);painter.setFont(font);painter.setPen(QColor(240,240,240))
+                painter.drawText(right-824+17,203,name);painter.end()
+                frames=[]
+                for phase,outer,inner in (
+                        (0,(245,246,247),(206,201,190)),
+                        (.92,(246,241,227),(210,201,175)),
+                        (.89,(246,237,210),(213,201,162))):
+                    painted=fixture.copy();painter=QPainter(painted)
+                    painter.setOpacity(phase);painter.fillRect(1332,113,29,17,QColor('white'))
+                    painter.fillRect(1431,113,29,17,QColor('white'))
+                    painter.setOpacity(1);painter.fillRect(1372,137,32,1,QColor(*outer))
+                    painter.fillRect(1372,138,32,1,QColor(*inner));painter.end()
+                    frames.append(painted.scaled(round(painted.width()*scale),round(painted.height()*scale),
+                        Qt.AspectRatioMode.IgnoreAspectRatio,Qt.TransformationMode.SmoothTransformation))
+                pointer=(round(1378*scale),round(152*scale))
+                # Start at peak white on a fresh native reader. Then retain
+                # both independently exported proofs through the other phases.
+                for captured,result in zip(frames[1:],self.read(frames[1:],pointer=pointer,
+                        inventory_only=True,retry=False)):
+                    self.assertEqual(result['tooltipAssociation']['sourceTab'],1)
+                    self.assertEqual(result['tooltip']['found']['name'],name)
+                    proof=TooltipAssociation.from_result(result,captured,pointer)
+                    self.assertIsNotNone(proof)
+                    for current in frames:
+                        self.assertTrue(proof.matches(current,pointer),proof.failure_reason(current,pointer))
+                self.assertFalse(proof.matches(frames[0],(pointer[0]+round(36*scale),pointer[1])))
+
     def test_owner_line_is_separate_from_the_primary_item_title(self):
         image=self.frame(shop=True);p=QPainter(image);p.setFont(self.font)
         p.fillRect(1028,184,228,54,QColor(30,30,70))
@@ -310,6 +472,54 @@ class InventoryTooltipReaderTests(unittest.TestCase):
         self.assertEqual(result['tooltip']['found']['name'],'Emerald Staff')
         self.assertEqual(result['tooltipAssociation']['panel']['y'],180)
         self.assertGreaterEqual(result['tooltip']['found']['area']['y'],215)
+
+    def crafted(self, *, paired=True, marker="clear", owner_left=1090, name="Emerald Staff"):
+        frame=self.frame(primary=paired,shop=True)
+        x=1024 if paired else 1263
+        p=QPainter(frame);p.setFont(self.font)
+        p.fillRect(x+4,184,228,57,QColor(30,30,70))
+        p.setPen(QColor(225,180,50));p.drawText(x+owner_left-1024,203,"Owner's")
+        if marker!="absent":
+            for y in range(5):
+                for dx in range(3 if marker=="partial" else 5):
+                    if abs(dx-2)+abs(y-2)<=2:p.fillRect(x+9+dx,219+y,1,1,QColor(85,204,255))
+        if marker=="warm":
+            p.fillRect(x+4,219,3,5,QColor(100,55,80))
+        p.setPen(QColor(240,240,240));p.drawText(x+17,227,name);p.end()
+        return frame
+
+    def test_crafted_primary_uses_its_own_marker_even_when_comparison_has_a_clearer_one(self):
+        from price_lens.tooltip_association import TooltipAssociation
+        for marker, owner_left in (("partial",1041),("partial",1090),("warm",1090),
+                                   ("clear",1090),("absent",1117)):
+            with self.subTest(marker=marker,owner_left=owner_left):
+                image=self.crafted(marker=marker,owner_left=owner_left)
+                result=self.read(image,inventory_only=True,retry=False)[0]
+                self.assertEqual(result['tooltipAssociation']['layout'],'primary-left')
+                self.assertIsInstance(result['tooltip'],dict)
+                title=result['tooltip']['found']
+                self.assertEqual(title['name'],'Emerald Staff')
+                self.assertGreaterEqual(title['area']['y'],213)
+                proof=TooltipAssociation.from_result(result,image,(1378,152))
+                self.assertIsNotNone(proof)
+                self.assertTrue(proof.matches(image,(1378,152)))
+
+    def test_warm_transparency_beside_an_inventory_marker_needs_a_native_frame(self):
+        from price_lens.tooltip_association import TooltipAssociation
+        image=self.crafted(paired=False,marker="warm")
+        result=self.read(image,inventory_only=True,retry=False)[0]
+        self.assertEqual(result['tooltipAssociation']['state'],'inventory-primary')
+        self.assertEqual(result['tooltip']['found']['name'],'Emerald Staff')
+        proof=TooltipAssociation.from_result(result,image,(1378,152))
+        self.assertIsNotNone(proof)
+        self.assertTrue(proof.matches(image,(1378,152)))
+        broken=image.copy()
+        p=QPainter(broken);p.fillRect(1263,180,236,3,QColor(30,30,70));p.end()
+        self.assertEqual(self.read(broken,inventory_only=True,retry=False)[0]['tooltip'],'none')
+
+    def test_unreadable_crafted_title_never_prices_owner_or_equipped_comparison(self):
+        image=self.crafted(marker="partial",name="")
+        self.assertEqual(self.read(image,inventory_only=True,retry=True)[0]['tooltip'],'none')
 
     def test_single_inventory_items_have_current_slot_and_frame_proofs(self):
         image=self.frame(primary=False,shop=True);result=self.read(image)[0]

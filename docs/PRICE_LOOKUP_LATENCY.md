@@ -1,12 +1,12 @@
 # Price latency
 
-## Current behavior: v0.13.2
+## Current pricing
 
-Prices are local reads from a single MesoWatch full-market snapshot. It refreshes on launch and at the selected 5/15/30/60-minute interval. Individual price API requests, provider-ID lookups, early per-item refresh and their worker queues have been removed. Missing items remain unpriced.
+Prices are local reads from a single MesoWatch full-market snapshot. Lupin checks the shared archive on launch and daily. Refresh market checks for a newer all-item reference with a cooldown. Missing items remain unpriced.
 
 Saved data appears immediately. A successful full refresh replaces the generation atomically; failed updates retain the original check/publication/report ages. Expired data has no deal colors. The larger card's latest observed-sale time is separate from the median reference and snapshot publication.
 
-The updater now uses a small native system-web-view helper: WebKitGTK on Linux and the production WebView2 runtime on Windows. It exits after each update and needs no installed browser application or DevTools connection. A live Linux refresh downloaded and validated 1,917 rows (1,333 positive prices) in 2.322 seconds. This background work does not delay a saved item lookup. Timings vary with the network and machine load.
+Direct market reads use a short-lived native helper with WebKitGTK on Linux or the production WebView2 runtime on Windows. An earlier live Linux measurement validated 1,917 rows (1,333 positive prices) in 2.322 seconds. Saved lookups run independently of that background work.
 
 The helper pipe is limited to one UTF-8 JSON object of at most 8 MiB. Its own deadline is 20 seconds; the parent permits 25 seconds, then terminates it and escalates after 800 ms. Cancelled or late output cannot replace the saved generation. A self-test loads local HTML without network access.
 

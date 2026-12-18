@@ -2,12 +2,9 @@
 
 Started 2026-11-13 from committed release `ad213e2` (1.0.5).
 
-The user approved the complete read-only audit's recommendations, including
-storage cleanup or relocation to `/mnt/sda1`. Commit source before cleanup.
-Do not publish or replace the installed application as part of this pass without
-the appropriate release/install step. Preserve the existing capture session,
-screen-only boundary, exact identity/current-pixel proofs, both model bundles,
-recordings, and unrelated workloads.
+This is a historical engineering record. The baseline included translation
+models that were subsequently retired for 1.0.11. Current behavior and
+package contents are described in the architecture and release notes.
 
 ## Baseline
 
@@ -382,7 +379,7 @@ inherited diagnostic-export paths so test runs cannot write to host diagnostics.
 ### Storage and runtime
 
 After committed checkpoint `604a7fd`, **19.83 GiB / 326 paths** were hash-verified
-and moved to `/mnt/sda1/lupin-archive/2026-11-13-performance/`. Original paths now
+and moved to the separate development archive. Original paths now
 point there; live-source compatibility links preserve old evidence scripts.
 Another **885.2 MiB** of verified obsolete update packages and **24.3 MiB** of
 retired app-only browser cache were purged. The manifest, purge record and restore
@@ -501,8 +498,9 @@ live text, digits, models, images, controls and nested animation. Real widgets
 retain input/focus. All images, connections and own-widget event filters are
 released when the slide finishes or hides. This adds no idle frame loop.
 Watched expansion still moves a fixed content canvas over 220 ms; it has not
-been replaced with an instant swap. A sighting response now creates one virtual
-viewport with at most 100 lightweight records, instead of a row widget tree.
+been replaced with an instant swap. The sighting test used one painted
+viewport with 100 lightweight records. The current viewport supports the
+[full listing table](MARKET_LISTINGS.md) and one expanded position view.
 Visible age digits/fades retain shared 160/110 ms clocks.
 
 The private xcb/software-rendered check uses a real Qt event loop, copied local

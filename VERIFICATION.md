@@ -1,4 +1,1244 @@
-# Verification — 2026-11-22
+# Lupin verification
+
+## Weekly counter release coverage — 2026-12-18
+
+The latest GitHub release was v1.0.9. Its tag matched the local commit
+42a3c5bb8cfbeb865938ed13c9e51278cd46d5d6 and contained no weekly check-in
+client. The 1.0.10 preview uses the live recognition guard. The aggregate
+D1 query completed with zero rows written. Private counts and identifiers
+are excluded from this record.
+
+## Item cards and refresh preview launch — 2026-12-18
+
+The staged Linux 1.0.10 preview matched the checkout and both tested helper
+binaries. Qt reported the Prices window visible and exposed, with the new
+RefreshButton and drop pack 7 loaded. No sharing session was running before
+launch. Screen reading and Training started idle.
+
+## 1.0.11 release scope — 2026-12-18
+
+Version 1.0.10 was a local preview and package revision. The next public
+release after 1.0.9 is 1.0.11. It upgrades both the public installation and
+the higher local package revision. The pinned reader passed 100 release
+tests on Linux musl. The Windows x64 reader and both market helpers built.
+The [release verification report](https://github.com/zhuffman68/lupin/releases/download/v1.0.11/VERIFICATION-1.0.11.md)
+records final package checks and limits. The signed update requires
+reconnecting display sharing. Older entries below describe their dated builds.
+
+## Item header and refresh feedback — 2026-12-18
+
+Isolated Linux fixtures covered the 460- and 520-pixel windows, long
+equipment and scroll names, offers, set pricing, low-volume warnings,
+missing references and a ten-digit market value. A 320-row cached Bronze
+Ore listing kept a 336-pixel viewport in the 520-pixel window during
+idle, refresh and simulated failure. A failed check preserved the rows.
+Tests exercised the 150 ms delay, 900 ms rotation, brief check and
+warning, quiet fast completion, hidden and minimized windows, reduced
+motion, chart retention and shop selection changes. Opaque summary
+composition passed the existing pixel checks during tab slides.
+
+Full Python discovery passed 1,625 tests with three skips. Its wrapper
+reported an expired temporary GVFS mount after the test process exited
+successfully. Cleanup was completed after that mount disappeared. The
+staged Linux runtime passed the offline self-test and 226 focused checks
+with one skip, including the final toolbar and app-check changes. These
+were local UI and replay checks. No OS screen share, Windows session,
+installation or publication was used.
+
+## Drop reports preview launch — 2026-12-18
+
+The Linux 1.0.10 preview matched the checkout and tested helper binaries.
+Qt reported a visible Prices window, active drop pack revision 7 and the
+Drop reports control. Screen reading and Training started idle. There
+was no previous sharing session to transfer.
+
+## Listings and training preview launch — 2026-12-18
+
+The Linux 1.0.10 preview matched the checkout and both staged helpers
+matched the tested binaries. Qt reported the Prices tab visible and
+exposed at 524 × 979. No previous sharing session was running. Reading,
+Training and pickup recording were idle on launch.
+
+## Drop pack 7, workbook review and compact cards — 2026-12-18
+
+The public comparison ran locally against OSMS's December 17 catalog
+and Classic Maple Wiki's two JSON exports. The same comparison using
+the saved, verified catalog files and downloaded exports produced no
+unmatched pack identities or sample differences. Against r6, the reviewed
+file added 32 direct relationships and removed none. All 99 measurements
+matched the dated kill/drop counts. The read-only GitHub workflow was
+parsed locally. It has not run on GitHub.
+
+An audit on a temporary copy of the saved catalog and release evidence
+produced the following distinct monster–item pairs. The private notes and
+workbook were never copied into the app or shared data pack.
+
+| Enabled sources | Pairs |
+| --- | ---: |
+| Previous local data | 1,528 |
+| Same sources with r7 | 1,532 |
+| r7 alone, retaining the same catalog and availability proofs | 201 |
+| r7 and December 18 GMS Hub workbook with those proofs | 1,509 |
+
+The additional local relationships were Darkwood's four crafting catalysts.
+81 of 89 released monsters had a reported drop. Four missing entries were
+invulnerable. A known drop does not establish a complete pool.
+
+Lupin's HTTPS transport successfully retrieved the public English workbook.
+A bare URL request had returned HTTP 403. The validated workbook contained
+1,468 reports across 74 monsters and matched the saved December 11 import.
+An isolated Linux runtime used temporary copies, a live Qt event loop and
+the downloaded file. Applying it changed the open Green Mushroom view from
+11 to 32 entries without reopening the card. The real history copy yielded
+1,163 item units in 58 item/map groups. The journal did not modify reports.
+The 460-pixel layout check covered a long scroll, a named ring, a set,
+a missing quote and a cached Bronze Ore quote. A short title without an offer
+put the detail tabs at y=77 in the card. The watch button remained in the
+header. Tests checked stable summary pixels, resizing and selection.
+
+Full Python discovery passed 1,620 tests with three skips. The staged
+Linux runtime passed 213 focused tests and the offline self-test. The
+final workbook dialog sizing and instructions were checked with the
+real import and 44 follow-up tests. The running desktop instance was
+left in place. Windows and a public deployment were outside this pass.
+
+## Responsive listings and intermediate pickup samples — 2026-12-18
+
+In an isolated 520 × 979 Prices fixture, the Where seen page used 308
+logical pixels compared with its previous 180. The list itself had 247
+pixels beneath fixed controls. A generated marker arriving after 2.25
+seconds on an older offer passed the native WebKitGTK check at both
+180- and 360-pixel map widths. With a cached Bronze Ore snapshot the
+eligibility check changed from 15 to 267 of 333 offers. This only measures
+which offers can request positions. Live pin coverage remains unmeasured.
+
+A synthetic 1920 × 1080 capture produced a 675,328-byte intermediate
+packet for a 640 × 255 log plus its verification tiles, compared with
+8,294,400 bytes for the whole RGBA display. Packing, unpacking and
+extracting the test identity and guards averaged 3.18 ms of CPU time
+across 240 inputs. This excludes acquisition, actual IPC and neural OCR.
+The local socket test checked a nonzero workspace offset, separate full
+and pickup deliveries, and switching back without opening a new session.
+A slow polling harness left partial display packets in the socket, so
+the server correctly skipped extra samples. With Qt's regular event
+loop, a 50 ms synthetic source and a 16 ms synthetic source each
+delivered 50 full frames and 50 intermediate samples in order over
+about five seconds at 1080p. These local transport tests exclude the
+OS capture backend. Actual delivery may be lower under load.
+
+Both original-cadence Linux worker replays delivered every sample, with
+962 mesos and 45 units over 486 frames and 574 mesos and 31 units over
+230 frames. Neither run had an interruption. A separate bright-scene replay
+returned 419 mesos and 33 units. The two final one-frame receipts in the
+first two clips still lack confirmation. The final ledger was also checked
+against the captured worker replies after the last motion refinement.
+
+| Altered older rows in recorded clips | Expected receipt events | Missed | Extra |
+| --- | ---: | ---: | ---: |
+| First 96 variations | 4,224 | 5 | 0 |
+| Additional 300 variations | 13,200 | 12 | 0 |
+| Further 180 variations | 7,920 | 13 | 0 |
+
+These are deterministic variations of the same two recordings, used during
+development. Each remaining miss lacked a second qualifying literal in the
+scoring window. Removing entire frames remains harder. With 10% random
+frame loss the ledger credited 36,466 of 36,864 mesos and 1,566 of 1,824
+item units. With 20% loss it credited 35,458 and 1,476. Neither set had
+extras. In independent generated sequences, all 4,340 stationary cases
+and all 1,000 clean burst cases passed. There were 17 missed events of
+6,632 and zero extras in 1,000 perturbed bursts. These results cannot
+guarantee a live total or wallet agreement.
+
+The full Python suite ran 1,613 tests with three skips and no failures
+before the final motion guard and transport ordering changes. The
+staged Linux runtime passed its offline self-test and 238 focused
+tests with one skip, including the final guards and pending-packet test. All 100 Rust tests passed. Both Windows binaries
+cross-compiled. No live Windows capture or new gameplay was used.
+
+## Shop positions and pickups preview launch — 2026-12-17
+
+The staged Linux 1.0.10 window reported visible and exposed on Prices.
+The previous UI and sharing helper were already closed. Reading, Training
+and the optional pickup replay remained off. This was a launch check only.
+
+## Shop positions and pickup replay — 2026-12-17
+
+Where seen now opens only a position or a short status below the listing.
+The Linux WebKitGTK fixture exercised a position with no merchandise and a
+generated JPEG. Pixel checks placed its marker at (70, 34) and (155, 28)
+in 180- and 360-pixel panels. Qt tests covered both sorts, saved preference,
+channel filters, unavailable and conflicting locations, old pins, late
+responses, cancellation and animated expansion. A separate two-process
+check confirmed that Cheapest persisted across launches. The compact rendering
+check used a 195-pixel list with no horizontal overflow. These local checks
+cannot establish live position coverage or current seller availability.
+
+The same two saved swamp clips ran through both the preceding Linux preview
+reader and the new one. Mean native processing time over the combined 716
+crops was 7.22 ms before and 5.38 ms after. Individual inferences can still
+exceed 100 ms. This is a single comparative replay on a shared computer.
+It excludes screen transport and does not establish live end-to-end latency.
+
+| Original-cadence Qt replay | Delivered | Mesos | Item units | Interruptions |
+| --- | ---: | ---: | ---: | ---: |
+| 84.904 seconds | 486/486 | 962 | 45 | 0 |
+| 40.039 seconds | 230/230 | 574 | 31 | 0 |
+
+The actual worker, queue and Training panel used recorded log pixels with
+fixture readiness and same-frame character proofs. The manually marked
+totals visible at least twice matched. The first clip ended on 11 mesos
+and the second on one Jr. Necki Skin. Both appeared only once and were
+correctly left unconfirmed. Masking a 223-pixel left margin and a 79-pixel
+top margin together preserved both totals in direct replay. The first
+masked clip reported two interruptions because an empty exposed area could
+not prove the obscured top was blank.
+
+Across 96 deterministic variants that hide or corrupt older lines, the two
+versions missed 45 and 14 of 4,224 expected receipt events respectively.
+The remaining 14 comprised four meso and ten item events. Neither version
+credited extras in this test. These are repeated variants of two clips.
+Deleting 10% of whole frames in 48 simulations still recovered only
+36,466 of 36,864 mesos and 1,566 of 1,824 item units. With 20% loss the
+new totals were 35,458 and 1,476. Stacks of arrows can leave the screen
+before a second surviving frame. The tests establish neither complete
+live pickup coverage nor agreement with a player's wallet.
+
+Local checks covered replay opt-in, wrong-character rejection, epoch
+changes, expiry, byte bounds and private ZIP export. The staged Linux
+runtime passed its offline self-test and 183 focused checks with one
+skip. Rust passed 98 tests. Full Python discovery passed 1,598 tests
+and skipped three. The Windows reader and market helper both cross-compiled.
+Windows execution, a fresh live training comparison and verification of
+an actual seller pin remain untested in this revision. The running preview
+and its session stayed open. No install or publication was performed.
+
+## Free Market preview launch — 2026-12-17
+
+The staged Linux preview opened on Prices on the centre display with the
+seller lookup and filter controls loaded. The overlay helper was ready.
+No existing sharing session was present. Reading and Training stayed idle.
+The launch check did not request an item or seller.
+
+## Free Market browsing — 2026-12-17
+
+The isolated Linux helper emitted 30 early rows for Firewood at 9.62 s
+and returned all 314 at 10.27 s. For Leather the timings were 7.17 s and
+7.77 s for 340 rows. In the Qt view, Iron Ore showed 30 rows at 7.45 s
+and 321 at 8.43 s. Diamond Ore showed 30 at 7.53 s and 148 at 7.86 s.
+These are early and final results within each cold request. They do not
+measure a reduction in total page load time. The short-lived helper
+exits after each request.
+
+Bronze Ore exposed a decimal price printed as 5.4 each for seven items
+with no structured price. After supporting that format, the first 30 rows
+appeared at 10.15 s and all 311 at 11.02 s. Selecting a seller loaded five
+reported items in 3.98 s. The list and shop agreed on FM 2 and disagreed
+on channels 18 and 26. The card warned about the conflict and hid the pin.
+Prices, sellers and availability change between visits.
+
+The seller page sometimes reported an older visit than the item list.
+Live lookups verified merchandise, stale report handling and conflicts.
+A local WebKitGTK fixture used an explicit marker and generated JPEG.
+Pixel checks found the marker at the expected positions in 180- and
+360-pixel viewports. No live pin was matched to a seller in-game. Narrow
+and wide panel checks covered expansion, clipping, scrolling and conflicts.
+
+The isolated full suite ran 1,588 tests with three skips and no failures
+before the last refinements. All 93 focused checks passed after those
+changes. The staged Linux runtime passed its offline self-test and the
+14 shop tests with checkout test utilities. Both helpers built. Native
+Windows capture and WebView2 execution were not tested in this pass.
+
+## Shop sightings preview launch — 2026-12-16
+
+The staged Linux preview opened on Prices on the centre display. The
+market helper matched the tested bundle-price build. The updated error
+messages were loaded and the overlay helper was ready. Reading and
+Training were idle at launch. No fresh item lookup was requested.
+
+## Silver Ore bundle prices — 2026-12-15
+
+The rebuilt Linux helper loaded all 314 Silver Ore offers on a fresh
+page and returned 30 days of sale history. Every price passed whole-number
+validation. All rows matched in order after a temporary SQLite round trip.
+The site's count changed between this check and the earlier 313-row
+diagnosis. The tests left the user's cached results untouched.
+
+Eight isolated WebKitGTK cases covered a valid rounded bundle, a conflicting
+amount, malformed grouping, an empty amount cell, a fractional single item,
+a fractional per-set price, a mismatched item and an incomplete table.
+Only the valid bundle was accepted. The rejected tables returned the
+expected reason without any partial seller list. The Windows helper
+cross-compiled with the same script. Native Windows execution is unverified.
+
+All 78 focused market and rendering tests passed. The full isolated
+Python suite ran 1,578 tests with three skips and no failures. The
+narrow-panel check kept the warning visible without horizontal scrolling.
+The staged Linux runtime passed the offline OCR and overlay checks and
+the bundled WebKitGTK fixture. The local preview was staged only.
+
+## Silver Ore shop table — 2026-12-15
+
+The saved Silver Ingot lookup had 88 listings. The subsequent Silver Ore
+lookup saved 30 history days and a table error. The original HTTP status
+was not recorded. An isolated WebKitGTK diagnostic reproduced one invalid
+row out of 313 Silver Ore offers. The page, selected item and live-item
+requests all returned HTTP 200. A bundle's structured per-item price was
+fractional, so the whole-number check rejected it. No HTTP 429 occurred
+in either diagnostic run.
+
+An isolated prototype used the displayed whole amount only for a positive
+fractional item price in a bundle when the two differed by at most half a
+meso. All 313 rows in the second lookup passed the parser and a compact
+document round trip. A local fixture reproduced the original failure and
+verified recovery, disagreement rejection and single-item rejection. The
+prototype did not change the app, the user's price cache or the preview.
+
+## Where seen preview launch — 2026-12-14
+
+The staged Linux preview opened on Prices on the centre display with
+`where-to-buy-v1` loaded and the overlay helper ready. No active sharing
+session remained to reuse. Reading and Training stayed idle. The launch
+check did not perform a new shop lookup.
+
+## Where seen and the public item page — 2026-12-14
+
+The isolated Linux helper loaded the Firewood item page. An independent
+comparison in that same view checked the displayed table against the
+projected rows, by position. All 315 rows matched on seller, room, channel,
+price, quantity, time, copies and manual marker. Of these, 29 had no channel,
+83 showed multiple copies, one grouped nearby prices and 44 had the manual
+marker. All rows retained their order after an isolated SQLite save and
+reload. The scrolling widget painted four rows at each end of the test
+viewport. The response also contained 30 days of sale history.
+
+The initial comparison included copy and manual badges as part of the
+price text. The final comparison isolated the displayed number and checked
+the badges separately. This is a same-page comparison, with no verification
+that a seller was still present in-game. The checked Firewood run took
+19 seconds while the regression suite was active. A separate Work Gloves
+lookup returned 194 offers. Timings and counts varied across page loads.
+
+All 64 focused listing, card motion and rendering tests passed, including
+a local WebKitGTK page with multiple batches. The Windows helper
+cross-compiled. A physical Windows WebView2 run remains unverified.
+
+The isolated full Python suite ran 1,575 tests with three skips and no
+failures. A forced timeout on an existing 315-row fixture preserved every
+row, order, original timestamps and the retry cooldown on disk. The staged
+Linux preview matched the working Python tree, passed the offline OCR, media
+and overlay checks and returned both rows of the bundled shop fixture.
+The already open paused preview and live sharing helper were left intact.
+
+## Firewood display comparison — 2026-12-14
+
+At 11:58:55 NST the visible MesoWatch Firewood page showed more recent
+sightings than the local response checked at 11:52:52. Two sellers
+present on both lists matched on channel, FM room and asking price.
+The site showed “now” and “3m” for them. The corresponding cached
+observations were 752 and 662 seconds old at comparison time. All 18
+recent, fully located Lupin rows came from the shop feed. The site's
+room-first display differs from Lupin's channel-first order. These
+were different observation times. No specific missing shop was verified.
+
+## Shop sighting age check — 2026-12-14
+
+A read-only replay of the cached Firewood response showed two feed
+sightings 128 and 144 seconds old when the lookup completed. The item
+snapshot was 52 minutes old and the separate feed about five seconds
+old. The rows used the individual sighting times. None of the 235
+saved shop-feed rows examined carried a removal flag. That sample
+cannot establish whether the shops were still present or whether the
+reported channels were correct. The 13 focused parser, cache failure
+and age update tests passed. No lookup or display logic changed.
+
+## Display preview launch — 2026-12-14
+
+The Linux preview opened on Prices with the current display check loaded
+and the annotation helper ready. The staged Python sources matched the
+working tree and the native reader matched the tested release binary.
+The panel was placed beside the game area on the selected centre display.
+There was no active share to reuse. Reading and Training remained idle,
+so this launch did not exercise live portal realignment.
+
+## Equal-resolution display alignment — 2026-12-13
+
+With three 1920 × 1080 outputs, Prices showed four current listings while
+the label canvas was mapped at x = 3840. The shared image contained Lupin
+on the centre monitor at x = 1920. The OS pointer at (3065, 351) matched
+the visible cursor at local (1145, 351). The right monitor would reject it.
+
+The live preview was transitioned to the centre display with the same
+sharing helper. Once the Lupin panel was beside the game, the shared image
+showed four aligned labels. The later tray state was Paused and was left
+alone. Inventory hover was checked by coordinate replay, with no game input.
+
+The automatic check was tested separately. A saved frame, replayed with two
+distinct capture timestamps and simulated monitor metadata, matched all
+three controls at the same position. It corrected the selection once without
+ending the share. Isolated tests covered stale and partial readings, missing
+metadata, full-workspace crops, throttling, manual selection, Training and
+the pointer conversion. All 213 related tests passed. A focused 35-test run
+also passed with the explicit pointer assertion. The live preview used the
+earlier helper and a corrected saved setting. Automatic realignment still
+needs a live run with the new helper. No package or release changed.
+
+## Pickup continuity and confirmation — 2026-12-12
+
+The same manually reviewed swamp strips were replayed through the local
+native worker, capture admission and Training panel. Capture readiness and
+character proof were fixtures. The second pass delivered the same images
+at a controlled ten frames per second. This exercises the queue under load
+without creating extra sightings. It does not measure desktop capture speed.
+
+| Recorded sample | Confirmable arrivals | At original timing | At 100 ms per crop | Unconfirmed at end |
+| --- | ---: | --- | --- | --- |
+| Party EXP | 64 | 486/486 crops, 962 mesos, 45 units | 486/486 crops, 962 mesos, 45 units | 11 mesos |
+| Swamp | 24 | 230/230 crops, 574 mesos, 31 units | 230/230 crops, 574 mesos, 31 units | 1 Jr. Necki Skin |
+
+Both final pickups appeared just once. Closing the ledger produced one
+unconfirmed reading per log. Replaying the original readings now produces
+zero interruptions where the earlier release candidate recorded 34 warnings.
+The original candidate already had the correct confirmed totals on these
+two unmodified recordings. The November 180-crop control still yielded
+419 mesos and 33 item units.
+
+Direct native replay recovered the fading +36 at frame 239 and both +63
+lines at frame 153 of the second sample. The earlier reader had read one
+as +83 in that frame. A separate damaged-digit test rejected a truncated
++63 that could previously become +6. Fading visual matches never supplied
+a literal observation. Two 630-frame compositing runs each matched 17 of
+18 scenarios. Both held the first +63 on an ambiguous initial frame.
+Starting from a verified empty log recovered the full 7,346 mesos in each
+bright-background test.
+
+| Controlled disruption | Outcome |
+| --- | --- |
+| 4,340 stationary stacks with missing, dim or misread rows | No new credits |
+| 1,000 clean bursts with repeated receipts and EXP | All 6,691 arrivals counted |
+| 1,000 bursts with 15% of older rows randomly disturbed | 51 of 6,632 arrivals missed, no extra credits |
+| 96 replays masking dim rows for two to four frames at a time | 4,179 of 4,224 arrivals counted, no extra credits |
+| 714 starts at different points in the recordings | 25 of 2,017 opportunities missed, no extra credits |
+| 714 stationary holds including a delivery interruption | No extra credits |
+
+An independent set of 1,000 clean bursts matched all 6,590 receipts.
+Another 5,600 generated bursts varied line intensity and older-row loss.
+None generated extra credits. These tests reuse controlled cases and
+overlapping windows. Their ratios cannot predict live accuracy.
+
+Dropping 10% of entire intermediate observations at random in 48 runs
+retained 36,466 of 36,864 mesos and 1,566 of 1,824 item units. Dropping
+20% retained 35,403 mesos and 1,474 units. Both sets had zero unmatched
+credits. Losing one of two observations of a bundle can exclude every unit
+in it. Screen reading cannot recover receipts hidden between captures.
+
+All 97 native tests passed. The isolated Python suite ran 1,565 tests with
+three skips and no failures. The staged Linux runtime passed the OCR, media
+and overlay self-test. After the local preview handoff, Training was visible,
+tracking was stopped and the same sharing helper was delivering live frames.
+A fresh live training run and Windows screen capture have not been verified
+in this pass. The installed package, earlier records and releases were unchanged.
+
+## Inventory prices and crafted items — 2026-12-12
+
+The original saved Gold Nordic Helm was a passing control. In replays with
+a dark warm patch or a partially covered title dot, the old reader could
+lose the name or follow the equipped panel's higher title row. A generated
+comparison even returned the maker instead of Emerald Staff. Five controlled
+cases failed before the patch. All passed with the new reader. The ordinary
+and covered-title controls still reject a missing primary when necessary.
+
+A second reproduction moved through the future title rectangle before
+hovering a Red Potion or Emerald Staff. With the old code both native replies
+could identify the item yet no card appeared during a 1.7-second hold. Both
+appeared after one submission in the revised isolated test. A prior price
+fading over the new title now releases its layout and allows a fresh read.
+Zeco also displays with its independently verified 32-pixel glyph rectangle.
+
+The real native reader, Python admission and offscreen annotation painter
+matched all 26 archived inventory checks, two Overall Armor DEX Scroll checks
+and 20 controlled variations of archived Gold Nordic Helm and Zeco panels.
+The latter included previous pointer paths, equipped comparisons, weak
+markers, warm backgrounds and hidden titles. No wrong-item card appeared.
+These runs used controlled market and artwork responses and both automatic
+and manual reading modes.
+
+A separate 144-frame placement check exposed a masked-border failure in the
+12 frames with inventory above the right side of a shop. Using reconstructed
+shop-label rectangles, the earlier reader bound none of those 12. The
+revised reader and offscreen painter showed the correct Axe Pole Arm in
+all 12, including the three where scenery extended one rail below the panel.
+The complete placement replay then painted the expected Axe Pole Arm on
+144/144 frames from 12 placements, four pointer locations and three cursor
+phases. Mask boxes were reconstructed for the overlapping right pane and
+lower middle positions. The median first correct draw was 102 ms in this
+replay, which reuses a single item and includes no live capture delays.
+Additional generated cases reject missing and contradictory rails. These
+tests use saved images, with no movement or input sent to the game.
+
+The hand test checked 111 unobstructed 1× samples and rejected 33 other or
+obstructed samples. Composing these hand phases over the saved helmet at
+four offsets yielded 36 of 36 accepted same-item transitions, up from 18.
+All 36 deliberately changed icons were rejected. The 90 Rust tests passed.
+The isolated Python suite ran 1,542 tests with three skips and no failures.
+The staged runtime passed its offline OCR, media and overlay self-test.
+The Inventory preview opened on Prices with live frames from the original
+sharing helper. Training stayed stopped. No package or release was changed.
+
+These tests do not reproduce the user's exact current item, live compositor
+or a physical Windows session. A standalone item with its entire title
+marker missing can still remain unbound. Fully hidden names stay unpriced.
+
+## Murky Swamp pickup replays — 2026-12-12
+
+This earlier checkpoint predates the interruption counter above.
+Two samples used only the 640 × 255 pickup strips already submitted to the
+running preview's worker. A frame-by-frame manual tally excluded receipts
+visible on the initial frame. The previous preview binary and ledger were
+replayed from a cold start. The revised code was also replayed at the original
+timestamps through PickupFrames, PickupWorker, capture admission and the
+Training panel. Identity and capture readiness were supplied by fixtures.
+The local item catalog came from an isolated copy.
+
+| Sample | Crops delivered | Previous mesos | Confirmable mesos | Revised mesos | Previous item units | Confirmable units | Revised units |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Party EXP, 84.9 s | 486/486 | 499 | 962 | 962 | 2 | 45 | 45 |
+| Swamp, 40.0 s | 230/230 | 153 | 574 | 574 | 3 | 31 | 31 |
+
+The first sample ended on a single observation of 11 additional mesos and the
+second on a single Jr. Necki Skin. Both stayed uncredited. The two consecutive
+63-meso drops, 25 arrows for bows and 18 crossbow arrows were counted correctly.
+That earlier ledger recorded 21 and 13 uncertain transitions respectively.
+An uncertain transition does not establish that a pickup was missed. These
+samples cannot establish what disappeared between captures or was fully hidden.
+An earlier 180-crop replay retained 419 mesos and 33 item units.
+
+Replaying the two timed traces through the same ledger as the Inventory
+preview reproduced all 34 gap increments. All came from unmatched nonempty
+views. Of these, 32 contained only unknown rows and two contained only EXP
+or party EXP. The increments included runs of up to three consecutive frames.
+Neither trace had a known obstruction or a gap longer than 1.5 seconds.
+This breakdown applies only to these traces. Saved history stores a total.
+
+Visual inspection of the 34 flagged crops found an example at 41.94 s in
+the party replay. The +36 line was recognized on frames 235–238 and credited
+on 236. In frame 239 the fading line was still legible by eye. Reconstructing
+the native ink mask showed that four of the 401 foreground pixels had fallen
+outside the color threshold, all in the last 17 columns. That frame returned
+an unknown row and raised the gap count from eight to nine. The running
+total stayed at 503. The second replay also recorded consecutive gaps on a
+single +39 EXP message, then recognized that same message again.
+
+A separate stress test removed a random tenth of the intermediate **readings**
+from each timed trace in 50 trials per sample, preserving the original times
+and first and last observations. This tested the ledger after recognition.
+It credited 74,995 of 76,800 confirmable mesos and 3,399 of 3,800 item units
+across those trials with no unmatched extra credits. Losing either sighting
+of the short 25-arrow receipt accounted for 325 missed units. This is a
+deliberate loss scenario using two logs. Live accuracy can vary.
+
+All 90 native tests and 105 focused Python tests passed in isolation. The
+full Python suite ran 1,527 tests with three skips and no failures. The
+Manjaro preview switched to the Training tab and received live frames from
+the original sharing helper. The previous session was saved. No new session
+was started by the handoff. The installed package and public releases were
+unchanged. Live pickup totals with the revised preview and native Windows
+capture have not been independently verified.
+
+## Local 1.0.10 build without translation
+
+The preview ran from the staged Linux package and opened with Prices, Training
+and Database. Its Prices and Training shortcuts and Database search footer
+passed the UI tests. The staged runtime imported NumPy, and it contained no
+Korean workers, models or translation-specific inference wheels.
+
+| Package | 1.0.9 download | 1.0.10 download |
+| --- | ---: | ---: |
+| Arch / Manjaro | 429.57 MiB | 125.81 MiB |
+| Debian / Ubuntu | 402.17 MiB | 105.74 MiB |
+| Windows Setup | 390.79 MiB | 93.82 MiB |
+
+The Arch package's installed size fell from 831.07 MiB to 375.99 MiB. Isolated
+pacman and dpkg transactions upgraded from 1.0.9 with dependency checks bypassed
+in the test roots. Both removed the old payload, passed file verification, and
+removed the program while preserving a per-user marker. The staged Linux
+self-test passed actual OCR, Qt media and annotation IPC. All 34 focused tests
+passed with the packaged runtime. The source suite ran 1,504 tests with three
+skips and no failures. All 39 packaging-tool tests passed.
+
+In an isolated Wine prefix, Setup upgraded from 1.0.9, removed the legacy
+translation modules, model folders and wheels, and preserved user data. The
+packaged Windows self-test passed OCR and annotation IPC. The uninstall removed
+the program directory and retained the user marker. Wine used the existing
+WebView2 bypass for installer testing. The live Linux preview opened with
+reading idle because there was no active share at handoff.
+
+## Top Movers thresholds — 2026-12-11
+
+Using the December 10 11:00 UTC and December 11 12:00 UTC cached market
+publications, the new ranking compared 293 items and filled both ten-row lists.
+Green Pilfer fell below the 15-report minimum and Pig’s Head fell below the
+5,000-meso floor. Sai stayed eligible with 24 and 63 reports and a 125,000-meso
+gain. Weekly had no seven-day baseline in the live archive. A fixture checks
+the exact 15-report and ±5,000-meso boundaries in both Daily and Weekly.
+The 68-test market and Prices integration run and the 25-test row and
+navigation run passed. An isolated 460 × 840 window rendered both median
+prices and report counts, with no horizontal scroll. The narrow delegate test
+also checks full-length values and accessible labels. The full isolated source
+suite ran 1,515 tests with three skips and no failures.
+
+The local Prices preview reopened directly to Daily Gainers from a staged
+copy matching the current source. It displayed ten eligible rows and saw drop
+pack revision 6. Screen reading was idle at launch.
+
+## Manhole Cover source — 2026-12-11
+
+Before revision 6, Manhole Cover had no matching drop, box or acquisition rows.
+The installed build opened an isolated Database view with the new report and
+showed Ligator in Item Sources and Manhole Cover in the level-31 Ligator's
+Drops. The row reads Player observed and links the report for The Swamp of
+Despair II. The duplicate level-21 party quest Ligator had no matching row.
+The stored rate was unknown. The local user database then adopted revision 6.
+All 76 focused database tests passed.
+
+## Hearth and Hollow throwing-star sources — 2026-12-11
+
+The active catalog was the December 9 OSMS generation. The local drop pack was
+revision 4 and the live community endpoint returned HTTP 403 when checked.
+Revision 5 adds four patch-era star reports and six earlier Classic World
+relationships. A copy of the local database gained four distinct pairs and lost
+none. The prior pairs were already present in personal report supplements.
+
+The installed runtime loaded all ten pack rows in a database copy without
+private supplements and returned matching items and monsters with unknown rates.
+It then applied revision 5 to the local per-user database. In an isolated app
+window, the installed Database tab showed the four new entries on both Item
+Sources and Monster Drops, with the report labels, dates and matching links.
+The 76 focused reference tests passed. The full isolated source suite ran
+1,513 tests with three skips and no failures.
+
+The installed importer validated and saved the December 11 GMS Hub workbook
+with 1,468 reports across 74 monsters. Reopening the store with that supplement
+raised combined coverage from 1,399 to 1,527 distinct pairs. No previously
+displayed pair vanished. The open preview retains the workbook it loaded at
+startup. Its pack lookups read revision 5 from SQLite.
+
+## Prices motion polish — 2026-12-11
+
+In isolated Linux GUI tests, the 460- and 520-pixel Prices views kept the
+expanded watchlist and lower panels aligned during a full-body slide and rapid
+reversal. The 73 focused tests also covered search return, filter geometry,
+ranking selection and the History source switch. Thumbnail checks covered
+intermediate painted pixels and an immediate result for hidden or reduced-motion
+views.
+
+The full run had 1,509 passes, three skips and one Training thumbnail assertion
+that expected fully visible artwork on arrival. The fixture now advances the
+fade before checking the final pixels and opens Training History through its
+normal row click. The 132-test focused rerun passed against the final fixture
+and the same application code.
+
+The 125.83 MiB Manjaro package upgraded an isolated pacman root from 1.0.9-1
+to 1.0.10-2. Package verification reported 5,979 files with no changes. The
+bundled OCR, Qt media, TLS and independent annotation checks passed. The same
+package then installed via pacman on the desktop. The staged 1.0.10 Prices
+preview opened on Prices with reading idle.
+
+## Translation package footprint — Lupin 1.0.9
+
+Regular files in the staged Arch package total 831.05 MiB. The Korean OCR and
+translation bundles account for 306.20 MiB, and their dedicated Python wheels
+account for 147.48 MiB. The installed Arch wheel records and model files gave
+the same subtotal. The staged Windows payload has the same models and 107.41
+MiB of dedicated wheels out of 652.11 MiB total. Shared dependencies such as
+NumPy, Python and Qt remain in the base app size.
+
+The standalone Arch translation subset compressed to 302.83 MiB with the
+release zstd settings. The v1.0.9 Arch download is 429.57 MiB. Compressing the
+subset separately estimates its contribution to the download.
+
+## Hearth and Hollow catalog coverage — 2026-12-09 patch
+
+The preview's local database matches the December 9 OSMS manifest and its item
+payload hash. All seven announced equipment records have the correct required
+level and base attack or defense. Applying reviewed pack revision 4 to a copy
+of the live database made all 45 checked items searchable: seven equipment
+pieces, 14 Road Home rewards, 17 Happyville items and seven Cash Shop items.
+The check also verified Heavenpiercer in the Prices catalog, the Darkwood and
+Firefly Earrings link in both directions, and the box, furniture and exchange
+sources. The January Winter Box quest and unverified King Clang variant stayed
+unlisted. Official drop and reward links leave rates unknown.
+
+The 90 focused reference tests passed, including exact identity and catalog
+date checks, same-revision migration, and reuse of the bundled revision when
+the shared pack is older. The full isolated Linux suite ran 1,671 tests with
+three skips and no failures. The local source preview opened the Firefly
+Earrings Database card with revision 4. Screen sharing expired before the new
+preview subscribed, leaving reading idle. Database and Prices search use the
+catalog independently of capture.
+
+## Shared market pricing — 2026-12-09
+
+The default-branch collector created the data-only prerelease in
+[GitHub Actions run 48417427470](https://github.com/zhuffman68/lupin/actions/runs/48417427470).
+Its first archive is 81,274 bytes with one shared date from the 22:00:52 UTC
+publication. The normal `SnapshotUpdater` downloaded and imported it into an
+empty temporary cache. The import contained 2,219 exact market rows, including
+1,783 priced items. An item's archived point matched its imported reference.
+GitHub's stable latest-release endpoint still selected v1.0.9. A separate
+collector fixture on the public branch code confirmed the same-date skip and
+the projected field allowlist.
+
+A synthetic archive with 30 dates and 1,800 daily prices was 670,647 bytes.
+On this Linux test host its import took 188 ms and the selected item's 30-day
+history read took 30 ms. Both paths run off the GUI thread.
+
+The first real Daily and Weekly rankings need two shared dates one day apart
+or seven days apart, respectively. Test fixtures cover both comparisons and
+missing dates, retention, the manual-refresh cooldown, cached lookup, backup
+asset recovery and replacing today's chart point without inserting a saved date.
+
+The isolated Linux suite ran 1,667 tests with three skips and no failures.
+After preserving the legacy quote serialization, all 33 targeted pricing
+tests passed. The previous public client also read a cache saved by the new
+client in a separate temporary checkout.
+
+The desktop source preview opened on Prices and responded to app-local
+activation. Its normal cache held the shared date and all 1,783 price
+references after launch.
+
+The first scheduled collection succeeded on December 10. The public archive
+was 92,091 bytes with valid references from
+December 9 at 22:00:52 UTC and December 10 at 11:00:52 UTC. The preview's
+December 11 00:30 UTC check saved the same two dates. Running the actual
+ranking against its cached released catalog compared 662 items and filled
+both Daily lists. Weekly is waiting for an archived date seven days earlier.
+[Workflow run](https://github.com/zhuffman68/lupin/actions/runs/48536364330)
+
+## Item History ranges — 2026-12-09
+
+The 75 focused Linux tests passed under isolated Xvfb with Qt offscreen.
+They cover a centered point for an item with one older sale, date gaps,
+keyboard inspection, the appearance of range controls as reports arrive, and
+continued visibility as recent reports age out. Navigation and Top Movers
+checks exercise opening the shared item card from a ranked row.
+The full isolated Linux suite ran 1,677 tests with three skips and no failures.
+
+## Top Movers — 2026-12-09
+
+Saved-data tests exercise 24h and 7d rankings, both directions, sale
+count and age requirements, unit and name mismatches, checkpoint gaps and
+retention. The Prices tests cover same-publication startup, selecting a ranked
+item, returning to search and clearing a search with reduced motion.
+
+An isolated 460 × 840 fixture fits all ten rows without scrolling. The source
+preview opened directly to Top Movers without capture and recorded its first
+live checkpoint from the normal refresh. The checkpoint contained 872
+qualifying quotes from the 11:30 UTC publication. The live view is collecting
+the first daily and weekly baselines.
+
+The final isolated Linux suite ran 1,676 tests with three skips and no
+failures. The targeted price and navigation suite passed all 52 tests.
+
+## Pickup text over moving scenery — 2026-12-07
+
+Two 144-frame controlled replays composited known notices over panning
+scenery. Both contain 274 mesos and five item units. With the wider notice
+inset, the earlier reader recorded 216 mesos and three items. With faster
+pans and a six-pixel inset, it recorded 200 mesos and two items. The rebuilt
+reader recorded 274 mesos and five items in each and reported no arrival
+gaps. Each timed replay delivered all 161 jobs through the normal queue
+and Training panel, including the initial and final repeated frames. The
+original recorded clips still matched 274 / 5, 258 / 10 and 419 / 33. The
+419-meso reference also passed through that queue with 197 jobs delivered.
+The controlled Qt fixture counted one item and 29 mesos through a pan and
+reversal, with no gains before or after the notices.
+
+The full isolated Linux suite ran 1,671 tests with three skips during
+implementation. After the final scene-margin change, the 116 focused
+Python tests and 87 Rust tests passed. The source preview reopened on
+Training with the rebuilt reader available. Its previous desktop sharing
+connection closed during the reload. No new live subway pickups were
+available during this check.
+
+## Pickup completeness check — 2026-12-07
+
+The new synthetic scenery case returned empty with the earlier reader even
+though the notifications were visible. The current reader found one Green
+Mushroom and 29 mesos, with zero gains during the blank portions.
+
+Two OBS segments replayed through native OCR and the arrival ledger matched
+their manually counted post-start receipts exactly. The 168-frame segment
+credited 274 mesos and five items. The 152-frame segment credited 258 mesos
+and ten items. The initial receipts were seeded. The 180-frame annotated
+reference clip credited 419 mesos and 33 item units through the ordinary
+queue, pickup worker and Training panel. All 197 submitted jobs, including
+seed and final repeated frames, were delivered. The same receipts composited
+over busy scenery with overlapping foreground details remained an undercount
+case. These results establish coverage for the recorded clips and the new
+fixture. The live share supplied no new pickups during this check.
+
+The isolated Linux suite ran 1,670 tests with three skips before the final
+check for clear gaps around a recovered row. After that check was added, all
+115 focused Python tests and 85 Rust tests passed, and the replays above
+matched the same totals. The open source preview resolves the rebuilt reader
+on its next pickup worker start.
+
+## Pickup notices inset from the game edge — 2026-12-07
+
+An existing share supplied a 21-second, 121-crop swamp sample. All 121 crops
+returned empty with the previous reader despite visible notices. On the same
+sample, the rebuilt reader and the normal Training pipeline credited 337 mesos
+and four item units, including Pie Flour and Jr. Necki Skin. The replay admitted
+all 121 crops and one seed with fixture character proof. Faded rows still caused
+intermittent missed reads. The earlier 180-crop clip retained its independently
+annotated totals of 419 mesos and 33 item units.
+
+The previous reader failed the added 16-pixel gutter fixture. The rebuilt
+reader recovered both item and meso arrivals in that fixture. All 42 focused
+Python checks and 85 Rust checks passed. The full isolated Linux suite ran
+1,669 tests with three skips and no failures. The running preview and sharing
+socket were preserved while the pickup subprocess reloaded and read fresh
+crops. The report referred to the subway, and live replay evidence for this
+change came from the swamp.
+
+## Training layout refresh — 2026-12-07
+
+The current source was rendered on an isolated desktop in idle, warmup,
+active Percent and Both, log-covered and paused states. At 520 × 840 and
+460 × 840, the screenshots and viewport checks showed zero horizontal and
+vertical scrollbar range. The EXP and MESO values shared column boundaries.
+The long scroll name and quantity fit in the receipt row at 460 pixels.
+Idle, warmup, active and covered states preserve the card bounds in the same
+EXP display mode. A motion-enabled check at 460 pixels confirmed notice fades,
+receipt transitions and digit rolls without moving the figures, overlay toggles
+or Map label field.
+
+The 82 focused checks covered the Training panel, pickup counts, history,
+on-screen overlays and capture transitions. The full isolated Linux suite ran
+1,669 tests with three skips and no failures. The desktop preview opened the
+updated Training tab at the saved 506 × 898 size with its display selected
+and zero scrollbar range. It opened idle because there was no active screen
+share at relaunch.
+
+### Card alignment follow-up
+
+The three cards share their heading, caption and value positions at 520 × 840
+and 460 × 840. The latest receipt spans the two rate columns. The scroll
+name in the rendered sample wraps to two lines at 460 pixels, and the layout
+test checks that the text fits alongside the quantity. Covered and paused
+Both-mode checks report zero scrollbar range. The relaunched Wayland preview
+opened Training at the saved size and reported the aligned totals. The full
+isolated Linux suite ran 1,669 tests with three skips and no failures.
+
+## Item pickup completeness and accuracy — 2026-12-07
+
+The archived 180-frame training sample still credits all 33 annotated item
+units across seven labels and 419 mesos. With eight simulated 200 ms sampling
+offsets, the previous ledger credited 15 item units twice and 33 six times.
+The revised ledger credited 33 at all eight offsets. Both versions retained
+the two-observation rule, leaving one sparsely observed 14-meso receipt
+uncredited at the two offsets. At 250–400 ms, shorter-lived receipts can
+still lack enough observations to count.
+
+The original-cadence replay through capture admission and the Training panel
+delivered all 180 saved crops and one seed reading with zero coverage gaps.
+The real catalog resolved all seven item labels, and both totals matched the
+annotation. This replay supplied fixture game readiness and character proof.
+
+Regression fixtures reproduce an item obscured between visible receipts,
+duplicate scroll anchors in a full log, quantity changes on a stationary
+notice, exact and uniquely clipped names, and adjacent notices joined in one
+contrast band. Native masks and the arrival ledger both keep seeded old rows
+separate from new confirmations. The full isolated Linux suite ran 1,669 tests
+with three skips and no failures. All 85 Rust checks passed. Fresh live training
+was outside verification.
+
+The requested Wayland preview relaunch opened Training from the current
+source, with the revised pickup ledger, rebuilt reader and saved display
+selected. The previous sharing session had ended, so the preview opened idle.
+
+## Inventory descriptions at the right edge — 2026-12-06
+
+A replay of a saved Axe Pole Arm hover cropped one pixel from the right edge of
+the visible border. The previous reader returned no inventory title. The rebuilt
+reader identified Axe Pole Arm, and the Python reader accepted the inventory and
+frame proof. It rejected crops that also removed the middle stroke. Another 63
+sampled frames from earlier right-edge recordings preserved their previous title
+and ownership results.
+
+Generated cases cover a wide scroll and an inventory equipment description beside
+its equipped comparison. The 85 Rust tests passed. The full Linux suite was
+stopped when the user could no longer reproduce the live issue. The preview and
+its sharing session stayed open.
+
+## Training cards and overlays — 2026-12-06
+
+The Training page was rendered in an isolated Linux desktop at the default
+520 × 840 size. Idle, warmup, active Percent and Both, and paused views had
+zero scrollbar range. The populated view showed the latest item, overlay
+toggles, map label, notes and History. The EXP card at the minimum 200-pixel
+overlay width fit raw EXP/hr and ETA on the same footer line beneath the gain.
+
+The regression checks cover Both and Raw mode changes, the one-second cover
+notice delay, the latest item's exact image and visibility scope, and the
+default Training viewport with pickup data and saved-map text. The full
+isolated Linux suite ran 1,660 tests with three skips and no failures.
+
+The latest Wayland source preview relaunch restored the saved 506 × 898
+window and selected display. Training opened with the Items card visible
+and zero horizontal and vertical scrollbar range. The previous sharing
+session had ended, so the preview opened in idle mode.
+
+## Meso and item pickup recognition — 2026-12-06
+
+An authorized 33-second screen sample showed visible white pickups against
+subway scenery. On its 189 crops, the old native reader reported 170 empty
+logs and 19 unreadable logs, and the ledger credited zero pickups. The patched
+reader delivered all 189 crops through the normal pickup queue and Training
+panel in an isolated original-speed replay. It credited 300 mesos and three
+item units. The median delivered interval was 150 ms and median worker service
+time was 68.8 ms. The replay still recorded ambiguous frames during fading
+and scenery movement.
+
+The earlier annotated 180-frame sample again credited all 419 mesos and 33
+item units with zero gaps. An automated textured-background example verifies
+that adjacent EXP notices stay distinct from meso and item receipts, each
+pickup counts once, and scenery alone leaves the log empty. The seven focused
+native OCR integration tests and all 85 Rust tests passed. The full isolated
+Linux suite ran 1,658 tests with three skips and no failures.
+
+The live screen was sampled through the existing share. The patched worker's
+counter results were verified by replay in an isolated Linux desktop.
+The preview and sharing helper stayed running during those checks. At the
+subsequent requested relaunch, the preview restored the selected display.
+Both native worker processes used the rebuilt reader, and the pickup worker
+received fresh frames from the new sharing session.
+
+## Training pace scheduling — 2026-12-06
+
+An authorized passive sample recorded 18 EXP crops across 38 seconds. The
+native reader accepted 15 in a separate replay. The live overlay showed an
+explicit Pause at 1:13, which accounts for the idle pickup worker during the
+observation. The existing preview and sharing session stayed open.
+
+A before/after replay of the same shared frame used the native reader in a
+private desktop with standard price reading enabled. In equal-duration runs,
+valid EXP results rose from seven to ten, and the longest interval fell from
+2.701 to 1.051 seconds. The virtual-clock regression covers the full warmup
+with alternating readable and unreadable results. The 112 focused capture,
+EXP and overlay checks passed, including the raw-mode units regression.
+
+The original-cadence pickup replay delivered all 180 crops with zero coverage
+gaps, a median interval of 150 ms and a maximum of 601 ms. It recovered 419 mesos
+and 33 item units. One-second downsampling recovered 263–332 mesos and 7–10 item
+units across ten start offsets. The full isolated Linux suite ran 1,657 tests
+with three skips and no failures.
+
+The relaunched source preview was visible with its saved display selected.
+Startup confirmed that both the Training scheduler and Where seen filters loaded
+from the working source.
+
+## Recent shop reports — 2026-12-05
+
+The rebuilt Linux WebKitGTK helper fetched Orange Whitebottom Boots through
+the ordinary MesoWatch page on an isolated desktop. The price snapshot was
+45.7 minutes old and the shop feed was 1.1 minutes old. Four complete-location
+reports were newer than the price snapshot. The merged data offered three
+recent, located leads and 81 earlier or incomplete leads. Actual vendor
+presence in-game was outside this check.
+
+The 46 focused parser, service and Qt checks passed. They cover exact matching,
+source clock independence, last-good data, missing or moved locations, and
+opening and closing More sightings without a new request or replacing the
+retained recent rows. The Windows WebView2 helper cross-compiled successfully.
+The full isolated Linux suite ran 1,655 tests with three skips and no failures,
+including the native helper's local shop-feed fixture.
+
+## Shop sighting age audit — 2026-12-05
+
+The saved Orange Whitebottom Boots detail download succeeded 25 minutes after
+the source publication. Its newest row, CH 1 · FM 18, was already 33 minutes
+old at download. Of 50 rows, 47 were at least an hour old, and five were at
+least a day old. Replaying the saved document through the production parser
+preserved the channel, room and sighting time across two check times.
+
+The public MesoWatch item page showed a newer sighting labeled as outside
+the current price set. The page and saved snapshot establish a reporting lag.
+The vendor's live presence could only be confirmed in the game. All eight
+listing parser tests passed.
+
+## Standard variant prices — 2026-12-05
+
+An isolated desktop run passed 18 focused checks. Inventory fixtures route
+both potion titles through the normal source-bound tooltip path and show their
+standard prices. A shop fixture verifies a neutral price, a snapshot refresh
+and removal of the hint when a second variant gains release evidence. The
+fixtures also cover pointer departure, distinct Blue Moon icons, missing or
+different cosmetic sprites, market-only evidence and time-limited variants.
+
+A read-only replay of the local Classic World catalog and market data showed
+14 standard prices, including Red Potion, Blue Potion, Elixir, lesser scrolls
+and Elizabeth Gloves. Blue Moon, Lemon and Return Scroll - Nearest Town did not
+qualify. The replay used cached public artwork and no live game capture.
+
+The full isolated Linux suite ran 1,651 tests with three skips and no failures.
+The reopened Wayland preview was exposed, received frames from the same
+sharing process and loaded both potion references. The sharing process kept
+its original PID and start time across the preview handoff.
+
+## Same-name potion identity audit — 2026-12-05
+
+Read-only queries loaded the saved Classic World catalogs and market snapshot.
+The production resolver left Red Potion (`2000000` and `2000007`) and Blue
+Potion (`2000003` and `2000008`) ambiguous with exact title text. Replaying
+each cached sprite in a synthetic shop row also left its identity ambiguous.
+The sprites match within each pair, and each standard ID has independent
+release evidence and a saved market quote. The alternate IDs lack release
+evidence in this cache. This audit did not establish their live availability.
+
+The full catalog had 115 shared exact titles. In 44 groups one ID had release
+evidence, including 30 with a saved price. In 18 groups multiple IDs had
+evidence, and in 53 groups no ID had evidence. The counts describe this cache.
+The existing item identity, release availability and market lookup suites
+passed all 21 focused tests. No live capture or application changes were
+needed for the audit.
+
+## Source preview — 2026-12-05
+
+The native reader was rebuilt from the current source. The offline self-test
+passed using the installed Qt 6.12 runtime, including the shop fixture and
+annotation helper. The source preview opened on Wayland in idle mode with the
+item overlay checkbox available. Startup and visibility were verified through
+the preview and its local control socket.
+
+## Animated pickup strip — 2026-12-04
+
+The isolated Linux run passed 158 focused tests. Coverage includes confirmed
+receipts, delayed image delivery, Reduce motion, overlapping pickup transitions
+and the count-only fallback. The native locator still identifies the game area
+with all three tracking overlays painted at the tested sizes and scales. A
+separate 460×840 check verified that the three Training toggles fit without
+scrollbars.
+
+The full isolated Linux suite ran 1,647 tests with three skips and no failures.
+
+The 2.48-second source animation shows a repeat pickup followed by a different
+item. It combines simulated receipts and cached item art with a saved game
+frame. Frame comparisons found changes only within the pickup strip. The clip
+is at `evidence/item-pickup-preview-2026-12-04/pickup-overlay-animation.webp`.
+
+## Training pickup thumbnails — 2026-12-04
+
+The isolated source preview shows four replay items with cached art in the
+455×330 pickup dialog. It uses 24 item units from the replay without live
+capture. The 27 focused checks passed and covered late-arriving art, exact
+category matching, ambiguous-name handling, live and saved pickup views, and
+unchanged CSV content. The source tab is named Training.
+
+The full isolated Linux suite ran 1,644 tests with three skips and no failures.
+
+The static pickup overlay mockup places a 26-pixel strip above the existing
+cards in a saved Classic World frame. It uses cached Blue Potion art. A pixel
+comparison confirmed that differences were confined to the strip and that the
+existing cards and visible HUD were preserved. The mockup is at
+`evidence/item-pickup-preview-2026-12-04/pickup-overlay-mockup.png`.
+
+## Update quit confirmation and plain-language usage setting — 2026-12-04
+
+The main window and tray show a single quit confirmation during download and
+preparation. The default button and Escape keep the update running. The cancel
+button stops an uncommitted helper and closes Lupin. Test fixtures also verify
+dialog-only closure, ordinary session exit, automatic handoff with the prompt
+open, and cancellation while the helper is being released. Native package
+transactions are outside these checks.
+
+The short Privacy description fits the compact Settings layout. The reporting
+default, saved opt-out and two-field payload tests passed. The broader isolated
+UI and updater run passed 223 tests, including the Windows script with fixture
+actions. After the helper cleanup change, 72 focused checks passed, including
+the local app control protocol. These changes are in the unreleased source.
+
+## Usage reporting disclosure and updater close review — 2026-12-04
+
+The Privacy card names both fields in the weekly usage report. Isolated tests
+verified the checked default, a saved opt-out, the exact two-field payload and
+the compact Settings layouts. The usage, Settings and updater comparison ran
+67 tests successfully, including the Windows helper script with mock executable
+actions.
+
+A separate Qt replay started updates from Settings with a fixture download and
+installer. Closing either dialog kept downloading. Quitting the main window
+cancelled the download or stopped the uncommitted helper during preparation.
+After commit, Lupin closed and left the helper running. Linux updater service,
+UI and helper code matched the installed 1.0.9 copies. The replay ran no native
+package transaction and did not test a forced OS shutdown.
+
+## White flash when switching search results — 2026-12-03
+
+The installed 1.0.9 package still takes the card transition colour from its
+hidden Qt widget. An isolated KDE Wayland replay used packaged Qt 6.12.0,
+clicked 16 search results at two window widths, and sampled 176 frames per
+build. All 16 installed transitions used `#efefef` and the viewport showed
+up to 28 pixels of that colour. All 16 working-source transitions used
+`#171c25`, with zero `#efefef` pixels in the samples. The search replay did
+not show the large rectangle from the inventory/shop replay below. The
+animations stayed enabled. Evidence is in `evidence/prices-search-flicker-2026-12-03/`.
+
+## Prices redraw and hover reentry fix — 2026-12-01
+
+The packaged Qt 6.12.0 runtime rendered 80 transition frames for the installed
+1.0.9 UI and 80 for the updated source in isolated KDE Wayland. The installed
+UI reached 482 exact light-background pixels and seven rows with at least
+200 near-white pixels. The updated source measured zero for both, with the
+180 ms animation enabled in the inventory-only and player-shop cases.
+
+A generated inventory replay through the real reader confirmed that moving
+within the cell skips redundant OCR. Leaving the slot by one pixel and
+returning to the same frame submits a fresh read, restores the overlay and
+reuses the same Prices card. The retention fixture confirms that a restored
+listing on the same page keeps the original two-second inventory deadline.
+The rendered Prices replay also kept the card and its height steady with
+no animation restart or history retirement. A genuinely different item
+in that slot still replaces the stale card. All 90 focused motion, capture,
+inventory and history tests passed.
+
+The complete Linux suite ran 1,633 tests across three isolated batches.
+Three platform checks skipped and there were zero failures. The first
+single-process run received a termination signal before it reported results.
+Private logs are under `evidence/prices-flicker-fix-2026-12-01/`.
+
+## Prices page redraw diagnosis — 2026-12-01
+
+The installed 1.0.9 UI and Qt 6.12.0 reproduced large light rectangles in a
+private KDE Wayland replay. The outer transition surface obtained the Prices
+background `#171c25`, while `CardMorph` obtained the new widget's initial Window
+colour `#efefef`. Its snapshots fill former card bounds with that light colour.
+In a controlled comparison of 90 card-viewport frames per run, the installed
+behavior produced 482 exact light-background pixels at peak and seven rows
+with at least 200 near-white pixels. Using the already styled parent's colour
+in memory reduced both measurements to zero with the animation enabled.
+The earlier X11 replay showed the structural changes while its sampled paint
+remained dark.
+
+Moving one pixel within the same inventory cell kept the card steady. Moving
+one pixel outside and back cleared the displayed hover while the reader kept
+its prior association. With unchanged pixels, the scheduler submitted zero
+new reads. Invalidating that association in the fixture allowed one fresh
+request. With the original scheduler behavior, reaching the two-second GUI
+deadline retired the card into Recent items.
+
+A separate same-page shop fixture briefly omitted one listing while the
+inventory title was missing. When that shop row returned, `ActiveCards`
+treated it as new even though its retained row had stayed visible. This ended
+the hover grace early and started another transition when the same item was
+recognized again.
+
+## Wide inventory descriptions and new-item flashes — 2026-11-30
+
+The installed 1.0.9 reader missed an 824-logical-pixel description and failed
+to locate a selected tab at the 90% and 92% white phases of a generated
+fixture. Its Python source proof also rejected an exposed native orange rim
+between faint phases. The updated pipeline verifies the same tab, source cell,
+frame and complete title through these changes. A cold reader rejects an
+equipped comparison when the primary pane is wide and the source tab is
+fully obscured.
+
+Generated checks exercise 75%, 100%, 125%, 150% and 200% scaling, including
+a wide scroll with a player shop open. The native-to-canvas test verifies that
+the actual price annotation appears without covering the native source or
+description. The saved new-item recordings pass all 24 cold reads and 576
+cross-frame checks. The separate 26-case inventory replay uses native IPC,
+manual and automatic capture routing and the real canvas with controlled
+market data. It paints all expected results without a wrong-item label.
+The saved Overall Armor DEX Scroll fixture shows the same exact item in both
+capture modes. In a paired replay of the new-item recording, each reader
+reused 46 of 48 title results. Median native tooltip work was 3.59 ms on
+1.0.9 and 2.14 ms on the local reader. These shared-host measurements cover
+only the native tooltip stage.
+
+The full Linux suite ran 1,630 tests with three skips and zero failures in
+the project virtual environment and isolated Xvfb. All 83 Rust tests passed.
+The Windows reader cross-compiled with the pinned toolchain and passed the
+wide flashing-scroll and obscured comparison-pair PNG fixtures under Wine.
+Private receipts are under `evidence/inventory-reliability-2026-11-30/`.
+Fresh game capture on Linux and native Windows remains unverified.
+
+## Tracking reliability and item pickups — 2026-11-30
+
+Regression fixtures cover a level-up from 0.00% without a known raw EXP total,
+slow EXP recovery through repeated or unreadable samples, and late-readable
+pickup rows. A changed OCR value on the same glyph mask cannot create a new
+pickup. Identical item receipts count separately when their scrolling proves
+separate arrivals. A quantity needs two agreeing literal observations.
+
+The 31.799-second saved training replay delivered all 197 submitted jobs and
+matched 13 annotated meso receipts totaling 419. It recorded one ambiguous fade.
+Manual review on December 2 of all 180 source crops found 17 new item receipts
+totaling 33 units across seven names. The archived replay credited 28 units
+across five names, short one Green Mushroom Cap, three Horny Mushroom Caps and
+one Blue Potion. The existing Squishy Liquid receipt in the first crop was
+excluded. The OCR output did not parse a Blue Potion receipt and produced
+inconsistent leading characters on Horny Mushroom Cap receipts.
+
+The December 2 repeat used the local November 30 reader build, the current
+source tracking panel and the original capture cadence. It returned all 191
+submitted jobs and the same totals of 419 mesos and 28 units. It reported zero
+coverage gaps, so the gap count did not expose these misses. The three Horny
+Mushroom receipts first appear in crops 047, 064 and 113. Blue Potion first
+appears in crop 063. Green Mushroom first appears in crops 005, 021, 063, 115
+and 171.
+
+A read-only copy of the local catalog expanded Green Mushroom Cap and Arrows for
+Crossbows. An isolated 460-pixel UI check verified the display, saved item list
+and CSV export. The replay supplies fixture context and character proofs and
+does not include live EXP samples. Fresh gameplay and native Windows
+capture remain unverified.
+
+The complete Python suite ran 1,626 tests in isolated Xvfb with three
+platform-specific skips. All 83 Rust tests passed. The workbook fixture now
+uses the same local calendar date as the workbook importer, including across
+the UTC date boundary. The local developer reader was rebuilt for these checks.
+
+The December 2 capability review passed 105 focused tests covering the reader,
+pickup ledger, training panel, history and CSV. The installed 1.0.9 package
+contains the EXP and meso tracker. The item breakdown is implemented in the
+working source.
+
+## Item receipt recovery and weekly usage count — 2026-12-02
+
+The native OCR read the multiplier on Horny Mushroom Caps as `?` and the Blue
+Potion quantity digit as `l`. The parser now distinguishes the marker from
+the numeric field. A bounded alternate raster read recovered the Blue Potion
+digit. Row geometry now keys pending receipts to the right-aligned text so
+moving scenery cannot lose their identity as the log scrolls.
+
+Two replays of the annotated 31.799-second clip at the original cadence both
+returned all 197 submitted jobs. Both counted **33 of 33 item units across seven
+names** and **419 of 419 mesos**. Five Green Mushroom Caps, three Horny Mushroom
+Caps and the Blue Potion were accounted for. The first frame's old receipt
+remained excluded. The replays used the real native worker and source tracking
+panel with fixture game and character proofs. Fresh gameplay and native Windows
+capture remain unverified. The local totals are recorded in
+`evidence/tracking-pickups-2026-11-30/item-receipt-recovery-2026-12-02.json`.
+
+Wrangler local Worker and D1 verified the two-field payload, retry
+deduplication, rejection of unexpected fields and public queries, and scheduled
+cleanup retaining aggregate totals. The production Worker and daily cleanup
+schedule were deployed separately. The production HTTPS route rejected malformed
+input and the private totals query returned no rows. Valid test check-ins went to
+the preview database.
+
+All 85 Rust tests passed. The first full Linux Python run executed 1,637 tests
+with three platform skips and found one compact Settings sizing failure. After
+the layout adjustment, all 290 focused Settings, UI, tracking and pickup tests
+passed. The new checkbox fits at both compact widths. These desktop changes are
+unreleased and the installed package is 1.0.9.
+
+The isolated 485-pixel desktop preview shows 33 item units in the tracking tab
+and seven breakdown rows that sum to 33. The screenshots under
+`evidence/item-pickup-preview-2026-12-02/` use the saved replay's pickup results
+and demonstration EXP readings.
 
 ## Drop and acquisition coverage, revision 3 — 2026-11-30
 

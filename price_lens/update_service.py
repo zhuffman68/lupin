@@ -68,6 +68,10 @@ class UpdateService(QObject):
     @property
     def busy(self):return self.state in ('checking','downloading','preparing','cancelling')
 
+    @property
+    def installation_pending(self):
+        return not self.closed and not self.committed and self.state in ('downloading', 'preparing')
+
     def configure(self):
         if not self.settings.value('update-on-launch',True,type=bool):self.launch_timer.stop()
         self.schedule()
@@ -210,9 +214,10 @@ class UpdateService(QObject):
         else:command=['pkexec','--disable-internal-agent','/usr/lib/lupin/lupin-update','--request',str(request)]
         options=dict(stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,cwd=str(folder.resolve()))
         if sys.platform=='win32':options['creationflags']=subprocess.CREATE_NO_WINDOW
-        self.helper=subprocess.Popen(command,**options)
+        helper=subprocess.Popen(command,**options)
+        self.helper=helper
         if cancel.is_set():self.release_helper();raise Cancelled()
-        data=self.helper.stdout.readline(4097)
+        data=helper.stdout.readline(4097)
         if cancel.is_set():raise Cancelled()
         if len(data)>4096:raise ValueError('Unexpected installer response')
         try:ready=read_json(data)
@@ -276,13 +281,20 @@ class UpdateService(QObject):
         self.committed=True;self.state='installing';self.changed.emit();return True
 
     def release_helper(self):
-        if self.helper is not None and not self.committed:
-            try:self.helper.stdin.close()
-            except (OSError,ValueError):pass
-            try:
-                if self.helper.poll() is None:self.helper.terminate()
-            except OSError:pass
-            self.helper=None
+        if self.committed:
+            return
+        helper, self.helper = self.helper, None
+        if helper is None:
+            return
+        try:
+            helper.stdin.close()
+        except (OSError, ValueError):
+            pass
+        try:
+            if helper.poll() is None:
+                helper.terminate()
+        except OSError:
+            pass
 
     def cancel(self):
         if not self.busy:return

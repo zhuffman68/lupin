@@ -19,6 +19,20 @@ class WindowsDesktopCapture(QObject):
         self.timer = QTimer(self)
         self.timer.setInterval(100)
         self.timer.timeout.connect(self.grab)
+        self.extra_grab = None
+        self.extra_timer = QTimer(self)
+        self.extra_timer.setSingleShot(True)
+        self.extra_timer.setInterval(50)
+        self.extra_timer.timeout.connect(self.grab_pickup)
+
+    def grab_pickup(self):
+        if (self.extra_grab and self.active and not self.paused and self.can_capture()
+                and self.screen in self.app.screens()):
+            try:
+                self.extra_grab(self.screen)
+            except RuntimeError:
+                # Display removal and recovery belong to the next full grab.
+                pass
 
     def setScreen(self, screen):
         self.screen = screen
@@ -50,6 +64,7 @@ class WindowsDesktopCapture(QObject):
 
     def stop(self):
         self.active = False
+        self.extra_timer.stop()
         self.timer.stop()
 
     def grab(self):

@@ -1,16 +1,19 @@
 """Stable reference rows, nearby-image demand and interruptible navigation."""
 from pathlib import Path
-from PySide6.QtCore import QSize,Qt,Signal,QRectF,QPointF,QTimer
+from PySide6.QtCore import QSize,Qt,Signal,QRect,QRectF,QPointF,QTimer
 from PySide6.QtGui import QColor,QFont,QFontMetrics,QIcon,QImage,QPainter,QPixmap,QTextLayout,QTextOption
 from PySide6.QtWidgets import QListWidget,QListWidgetItem,QWidget,QStyledItemDelegate,QStyle
 from .motion import ContentArea,enabled
 from .card_morph import background
 from . import gui_currency
 from .number_motion import NumberRoll
+from .thumbnails import ThumbnailReveals
 
 
-def thumbnail(media,url,size=32,dpr=1.0):
-    image=QImage(str(Path(__file__).parent/'resources/meso.svg')) if url==':meso' else media.image(url);pixels=round(size*dpr)
+def thumbnail(media,url,size=32,dpr=1.0,*,image=None):
+    if image is None:
+        image=QImage(str(Path(__file__).parent/'resources/meso.svg')) if url==':meso' else media.image(url)
+    pixels=round(size*dpr)
     if url==':meso':image=image.scaled(QSize(round(16*dpr),round(16*dpr)),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.FastTransformation)
     tile=QPixmap(pixels,pixels);tile.fill(Qt.GlobalColor.transparent);painter=QPainter(tile)
     if image.isNull():
@@ -53,7 +56,7 @@ class CategoryDelegate(QStyledItemDelegate):
     def paint(self,painter,option,index):
         record=index.data(Qt.ItemDataRole.UserRole+3) or {};rect=QRectF(option.rect.adjusted(2,2,-2,-2));painter.save()
         selected=row_surface(painter,option,rect);icon=index.data(Qt.ItemDataRole.DecorationRole)
-        if isinstance(icon,QIcon):painter.drawPixmap(round(rect.left()+10),round(rect.center().y()-16),icon.pixmap(32,32))
+        if isinstance(icon,QIcon):icon.paint(painter,QRect(round(rect.left()+10),round(rect.center().y()-16),32,32))
         left=rect.left()+52;width=max(20,rect.width()-60);font=QFont(option.font);font.setPixelSize(12);font.setWeight(QFont.Weight.Medium)
         painter.setPen(QColor('#f0dbb8' if selected else '#dfe7f2'));wrapped_name(painter,font,QRectF(left,rect.top()+8,width,31),record.get('name',''))
         font.setPixelSize(10);font.setWeight(QFont.Weight.Normal);painter.setFont(font);caption=record.get('subtitle','')
@@ -68,7 +71,7 @@ class DropDelegate(QStyledItemDelegate):
         painter.save();painter.setRenderHint(QPainter.RenderHint.Antialiasing,True)
         selected=row_surface(painter,option,rect)
         icon=index.data(Qt.ItemDataRole.DecorationRole)
-        if isinstance(icon,QIcon):painter.drawPixmap(rect.left()+8,rect.top()+10,icon.pixmap(32,32))
+        if isinstance(icon,QIcon):icon.paint(painter,QRect(rect.left()+8,rect.top()+10,32,32))
         left=rect.left()+48;width=max(20,rect.width()-56);top=rect.top()+9
         font=QFont(option.font);font.setPixelSize(11);painter.setFont(font);metrics=QFontMetrics(font)
         name=record.get('name','');layout=QTextLayout(name,font);wrap=QTextOption();wrap.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere);layout.setTextOption(wrap)
@@ -76,7 +79,12 @@ class DropDelegate(QStyledItemDelegate):
         painter.setPen(QColor('#e6d9c4' if selected else '#d9e2ef'))
         painter.drawText(left,top+metrics.ascent(),name[:length].rstrip())
         if length<len(name):painter.drawText(left,top+metrics.height()+metrics.ascent(),metrics.elidedText(name[length:].strip(),Qt.TextElideMode.ElideRight,width))
-        caption=record.get('rate') or record.get('subtitle','');font.setPixelSize(10);painter.setFont(font);painter.setPen(QColor('#dfbd86'))
+        caption=record.get('rate') or record.get('subtitle','');font.setPixelSize(10);painter.setFont(font)
+        color=QColor(record.get('grade_color','#dfbd86'))
+        if record.get('grade'):
+            painter.setPen(Qt.PenStyle.NoPen);painter.setBrush(color)
+            painter.drawEllipse(QRectF(rect.left()+20,rect.bottom()-19,7,7))
+        painter.setPen(color)
         painter.drawText(QRectF(left,rect.bottom()-24,width,17),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,QFontMetrics(font).elidedText(caption,Qt.TextElideMode.ElideRight,width));painter.restore()
 
 
@@ -87,7 +95,7 @@ class SourceDelegate(QStyledItemDelegate):
         painter.save();painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         selected=row_surface(painter,option,rect)
         icon=index.data(Qt.ItemDataRole.DecorationRole)
-        if isinstance(icon,QIcon):painter.drawPixmap(rect.left()+7,rect.top()+(rect.height()-32)//2,icon.pixmap(32,32))
+        if isinstance(icon,QIcon):icon.paint(painter,QRect(rect.left()+7,rect.top()+(rect.height()-32)//2,32,32))
         trailing=record.get('trailing','');right=rect.right()-9
         if trailing:
             font=QFont(option.font);font.setPixelSize(11);font.setWeight(QFont.Weight.DemiBold);painter.setFont(font)
@@ -115,6 +123,7 @@ class ReferenceList(QListWidget):
 
     def __init__(self,media,parent=None,*,tiles=False,drop_tiles=False):
         super().__init__(parent);self.media=media;self.tiles=tiles or drop_tiles;self.drop_tiles=drop_tiles;self.records=[];self.current_structure=()
+        self.artwork=ThumbnailReveals(self)
         self.icon_size=32
         self.setIconSize(QSize(self.icon_size,self.icon_size));self.setSpacing(5 if self.tiles else 3)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -159,7 +168,10 @@ class ReferenceList(QListWidget):
             caption='\n'.join(filter(None,(record['name'],record.get('subtitle'),record.get('detail'))))
             if item.text()!=caption:item.setText(caption)
             prior=item.data(Qt.ItemDataRole.UserRole+1)
-            if prior!=record.get('icon',''):item.setIcon(thumbnail(self.media,record.get('icon',''),self.icon_size,self.devicePixelRatioF()))
+            url=record.get('icon','')
+            if prior!=url:
+                if url==':meso':item.setIcon(thumbnail(self.media,url,self.icon_size,self.devicePixelRatioF()))
+                else:self.set_row_image(item,url,self.media.image(url))
             item.setData(Qt.ItemDataRole.UserRole,record.get('target'));item.setData(Qt.ItemDataRole.UserRole+1,record.get('icon',''))
             item.setData(Qt.ItemDataRole.UserRole+2,key);item.setToolTip(record.get('tip') or record['name'])
             item.setData(Qt.ItemDataRole.UserRole+3,record)
@@ -180,7 +192,21 @@ class ReferenceList(QListWidget):
     def image_ready(self,url):
         for index in range(self.count()):
             item=self.item(index)
-            if item.data(Qt.ItemDataRole.UserRole+1)==url:item.setIcon(thumbnail(self.media,url,self.icon_size,self.devicePixelRatioF()))
+            if item.data(Qt.ItemDataRole.UserRole+1)==url:
+                image=self.media.image(url)
+                if not image.isNull():self.set_row_image(item,url,image,animate=True)
+
+    def set_row_image(self,item,url,image,*,animate=False):
+        dpr=self.devicePixelRatioF()
+        key=(url,image.cacheKey(),dpr)
+        if item.data(Qt.ItemDataRole.UserRole+4)==key:return
+        item.setData(Qt.ItemDataRole.UserRole+4,key)
+        icon=thumbnail(self.media,url,self.icon_size,dpr,image=image)
+        index=self.indexFromItem(item)
+        if animate:
+            icon=self.artwork.icon(index,icon,thumbnail(self.media,'',self.icon_size,dpr,image=QImage()))
+        item.setIcon(icon)
+        self.artwork.changed(index)
 
     def resizeEvent(self,event):
         super().resizeEvent(event)

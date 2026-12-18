@@ -1,12 +1,26 @@
-"""Launch and selected-interval full-market refresh, independent of item views."""
-import time
+"""Queue daily archive downloads and deliberate, market-wide live refreshes."""
 from math import ceil
+import time
+from urllib.error import HTTPError
 
-from PySide6.QtCore import QObject, QTimer, Signal, Qt
+from PySide6.QtCore import QObject, QTimer, Qt, Signal
 
-from .domain import MAX_SNAPSHOT_AGE, age_text
-from .snapshot_fetcher import SnapshotFetcher
 from .background_job import LatestJob
+from .domain import age_text
+from .http_json import get_bytes, request_scope
+from .market_archive import ARCHIVE_BACKUP_URL, ARCHIVE_URL, DAY, utc_day
+from .snapshot import MAX_REFERENCE_AGE
+from .snapshot_fetcher import SnapshotFetcher
+
+
+MANUAL_COOLDOWN = 120
+# The publisher runs late in the UTC day. Allow time for delivery before the daily check.
+ARCHIVE_CHECK_TIME = 30 * 60
+
+
+def next_archive_check(now):
+    deadline = utc_day(now) * DAY + ARCHIVE_CHECK_TIME
+    return deadline if now < deadline else deadline + DAY
 
 
 class SnapshotUpdater(QObject):
@@ -18,144 +32,130 @@ class SnapshotUpdater(QObject):
         self.store = store
         self.enabled = False
         self.closed = False
-        self.busy = False
-        self.failures = 0
-        self.error = ""
-        self.startup_pending = False
-        self.interval = 900
-        self.retry_at = None
-        self.stale_publication = None
-        self.stale_checks = 0
-        self.fetcher = SnapshotFetcher(store.cache.path.parent / "market-webview", self)
+        self.operation = None
+        self.error = ''
+        self.manual_after = 0.0
+        self.fetcher = SnapshotFetcher(store.cache.path.parent / 'market-webview', self)
         self.fetcher.ready.connect(self.accept)
         self.fetcher.failed.connect(self.failed)
-        self.storage=LatestJob('lupin-snapshot',self)
+        self.storage = LatestJob('lupin-snapshot', self)
         self.storage.completed.connect(self.accept_prepared)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
-        # A coarse timer can fire before publication expiry and repeatedly
-        # fetch the same still-valid document as that deadline approaches.
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self.timer.timeout.connect(self.refresh)
+        self.timer.timeout.connect(self.check_archive)
+        self.cooldown_timer = QTimer(self)
+        self.cooldown_timer.setSingleShot(True)
+        self.cooldown_timer.timeout.connect(self.changed.emit)
+
+    @property
+    def busy(self):
+        return self.operation is not None
 
     def set_enabled(self, enabled):
         if self.closed or self.enabled == enabled:
             return
         self.enabled = enabled
         if enabled:
-            # Always refresh once on launch/enable, even with a recent snapshot.
-            self.startup_pending = True
             self.timer.start(0)
         else:
             self.storage.cancel()
             self.timer.stop()
+            self.cooldown_timer.stop()
             self.fetcher.stop()
-            self.busy = False
+            self.operation = None
         self.changed.emit()
 
-    def refresh(self):
-        if self.closed or not self.enabled or self.busy:
-            return
-        self.timer.stop()
-        self.retry_at = None
-        self.busy = True
-        self.error = ""
-        self.changed.emit()
-        self.fetcher.start()
-
-    def set_interval(self,seconds):
-        self.interval=max(300,min(3600,int(seconds)))
-        if self.enabled and not self.closed and not self.busy:
-            self.schedule()
-
-    def schedule(self):
-        now = time.time()
-        if self.startup_pending:
-            deadline = now
-        elif self.retry_at is not None:
-            deadline = self.retry_at
-        else:
-            meta = self.store.meta or {}
-            deadline = meta.get('checked_at', 0) + self.interval
-            published = meta.get('published_at')
-            if published is not None:
-                deadline = min(deadline, published + MAX_SNAPSHOT_AGE)
-        self.timer.start(max(0, ceil((deadline-now)*1000)))
-
-    def accept(self, document):
+    def check_archive(self):
         if self.closed or not self.enabled:
             return
-        self.busy=True
-        checked_at=time.time()
-        self.storage.submit(lambda token:self.store.prepare(document,checked_at,guard=token.check))
+        if self.busy:
+            self.timer.start(30_000)
+            return
+        now = time.time()
+        self.timer.start(ceil((next_archive_check(now) - now) * 1000))
+        self.operation = 'archive'
+        self.error = ''
 
-    def accept_prepared(self,result):
-        if self.closed or not self.enabled:return
+        def download(token):
+            with request_scope(token):
+                try:
+                    data = get_bytes(ARCHIVE_URL)
+                except HTTPError as error:
+                    if error.code != 404:
+                        raise
+                    error.close()
+                    data = get_bytes(ARCHIVE_BACKUP_URL)
+                return self.store.prepare_archive(data, guard=token.check)
+
+        self.storage.submit(download)
+        self.changed.emit()
+
+    def manual_wait(self):
+        return max(0, ceil(self.manual_after - time.monotonic()))
+
+    def can_refresh(self):
+        return self.enabled and not self.closed and not self.busy and not self.manual_wait()
+
+    def refresh(self):
+        if not self.can_refresh():
+            return False
+        self.manual_after = time.monotonic() + MANUAL_COOLDOWN
+        self.cooldown_timer.start(MANUAL_COOLDOWN * 1000)
+        self.operation = 'manual'
+        self.error = ''
+        self.changed.emit()
+        self.fetcher.start()
+        return True
+
+    def accept(self, document):
+        if self.closed or not self.enabled or self.operation != 'manual':
+            return
+        checked_at = time.time()
+        self.storage.submit(lambda token: self.store.prepare(document, checked_at, guard=token.check))
+
+    def accept_prepared(self, result):
+        if self.closed or not self.enabled or not self.busy:
+            return
         if result.error is not None:
-            self.fetcher.record_failure('validation')
-            self.failed(f"Market snapshot could not be saved: {result.error}", transient=False)
+            if self.operation == 'manual':
+                self.fetcher.record_failure('validation')
+                message = 'The market reference could not be updated. Saved prices are kept.'
+            else:
+                message = 'The shared market archive is unavailable. Saved prices are kept.'
+            self.failed(message)
             return
         self.store.adopt(result.value)
-        self.busy = False
-        self.failures = 0
-        self.error = ""
-        self.startup_pending = False
-        published = self.store.meta['published_at']
-        now = time.time()
-        if now >= published + MAX_SNAPSHOT_AGE:
-            # The source may publish just after expiry. Retry soon, then back
-            # off independently of transport failures; never refresh its age.
-            self.stale_checks = self.stale_checks + 1 if published == self.stale_publication else 1
-            self.stale_publication = published
-            delay = min(self.interval, (60, 300, 900)[min(self.stale_checks-1, 2)])
-            self.retry_at = now + delay
-        else:
-            self.stale_publication = None
-            self.stale_checks = 0
-            self.retry_at = None
-        self.schedule()
+        self.operation = None
+        self.error = ''
         self.updated.emit()
         self.changed.emit()
 
-    def failed(self, message, transient=True):
+    def failed(self, message):
         if self.closed or not self.enabled:
             return
-        self.busy = False
+        self.operation = None
         self.error = message
-        self.failures += 1
-        quick_retry = (self.startup_pending and self.failures == 1 and transient
-                       and self.fetcher.failure_kind in ("timeout", "network", "source", "initialization"))
-        self.startup_pending = False
-        if quick_retry:
-            self.error += " Retrying shortly…"
-            self.failures = 0  # The single startup retry precedes normal backoff.
-        self.retry_at = time.time() + (15 if quick_retry else (300, 900, 3600)[min(self.failures-1, 2)])
-        self.schedule()
         self.changed.emit()
 
     def source_old(self):
         meta = self.store.meta
-        return bool(meta and time.time() >= meta['published_at'] + MAX_SNAPSHOT_AGE)
+        return bool(meta and time.time() >= meta['published_at'] + MAX_REFERENCE_AGE)
 
     def summary(self):
         if self.busy:
-            return "Updating the full market in the background…"
-        if self.error:
-            return self.error
-        if self.store.meta:
-            meta = self.store.meta
-            now = time.time()
-            summary = f"{meta['priced']:,} market prices cached · checked {age_text(now-meta['checked_at'])} ago"
-            if now >= meta['published_at'] + MAX_SNAPSHOT_AGE:
-                summary += f"\nsource snapshot old · published {age_text(now-meta['published_at'])} ago"
-                if self.enabled and not self.closed and self.retry_at is not None:
-                    remaining = ceil(self.retry_at-now)
-                    summary += f" · retry in {age_text(remaining)}" if remaining > 0 else " · retry due"
-            return summary
-        return ""
+            return 'Checking shared market prices…' if self.operation == 'archive' else 'Refreshing the market…'
+        meta = self.store.meta
+        if meta:
+            age = age_text(time.time() - meta['published_at'])
+            summary = f'Saved market prices · published {age} ago' if self.source_old() else f'Market prices · published {age} ago'
+            return f'{summary}\n{self.error}' if self.error else summary
+        return self.error or 'Waiting for market prices.'
 
     def close(self):
         self.closed = True
+        self.operation = None
         self.timer.stop()
+        self.cooldown_timer.stop()
         self.storage.close()
         self.fetcher.close()

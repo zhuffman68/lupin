@@ -12,10 +12,10 @@ def edit_shortcuts(window,focus='prices'):
     hint=QLabel('Choose a shortcut for each tool. Win is the Windows/Super key.');hint.setWordWrap(True);layout.addWidget(hint)
     enabled=QCheckBox('Enable global hotkeys');enabled.setChecked(window.hotkey_enabled);layout.addWidget(enabled)
     grid=QGridLayout();editors={}
-    managers={'prices':window.hotkeys,'exp':window.exp_hotkeys,'chat':window.chat_hotkeys,'write':window.write_hotkeys}
-    previous={'prices':window.hotkey_sequence,'exp':window.exp_sequence,'chat':window.chat_sequence,'write':window.write_sequence}
+    managers={'prices':window.hotkeys,'exp':window.exp_hotkeys}
+    previous={'prices':window.hotkey_sequence,'exp':window.exp_sequence}
     previous_enabled=window.hotkey_enabled
-    for row,(action,title) in enumerate((('prices','Prices'),('exp','EXP tracking'),('chat','Read Korean'),('write','Write Korean'))):
+    for row,(action,title) in enumerate((('prices','Prices'),('exp','Tracking'))):
         editor=QKeySequenceEdit(QKeySequence(previous[action]));editor.setMaximumSequenceLength(1);editor.setObjectName('shortcut-'+action)
         editors[action]=editor;grid.addWidget(QLabel(title),row,0);grid.addWidget(editor,row,1)
     layout.addLayout(grid)
@@ -31,7 +31,7 @@ def edit_shortcuts(window,focus='prices'):
         nonlocal applied
         try:
             values={action:parse_shortcut(editor.keySequence().toString(QKeySequence.SequenceFormat.PortableText)).text for action,editor in editors.items()}
-            if len(set(values.values()))!=4:raise ValueError('Each tool needs a different shortcut.')
+            if len(set(values.values()))!=len(values):raise ValueError('Each tool needs a different shortcut.')
             if enabled.isChecked():
                 for action,manager in managers.items():
                     if not manager.start(values[action]):
@@ -39,7 +39,7 @@ def edit_shortcuts(window,focus='prices'):
                         if previous_enabled:
                             for key,entry in managers.items():entry.start(previous[key])
                         raise ValueError('The '+action+' shortcut is reserved or already in use. Choose another combination.')
-            window.hotkey_sequence=values['prices'];window.exp_sequence=values['exp'];window.chat_sequence=values['chat'];window.write_sequence=values['write']
+            window.hotkey_sequence=values['prices'];window.exp_sequence=values['exp']
             window.hotkey_enabled=enabled.isChecked();window.settings.setValue('hotkey-enabled',window.hotkey_enabled)
             for action,value in values.items():
                 window.settings.setValue(KEYS[action],value);window.settings.setValue(KEYS[action]+'-custom',value!=DEFAULTS[action])

@@ -50,6 +50,14 @@ class TooltipNameTests(unittest.TestCase):
             found={**self.found,'area':dict(x=0,y=0,width=width,height=height)}
             self.assertIsNone(name_key(found,self.image))
 
+    def test_short_inventory_title_key_requires_source_binding(self):
+        for width in (19, 20, 32, 39, 40):
+            found = dict(name='Zeco',area=dict(x=5,y=8,width=width,height=10))
+            self.assertEqual(name_key(found,self.image) is not None, width >= 40)
+            self.assertEqual(name_key(found,self.image,source_bound=True) is not None, width >= 20)
+            found["area"]["height"]=7
+            self.assertIsNone(name_key(found,self.image,source_bound=True))
+
     def setUp(self):
         self.catalog=Catalog({'items':[{'id':1,'name':'Leaf Earrings','category':'Equipment'},
             {'id':2,'name':'Old Raggedy Cape','category':'Equipment'},

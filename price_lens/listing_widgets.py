@@ -1,17 +1,21 @@
 """Visible item-detail demand, with a compact panel for shop sightings."""
 from math import ceil
+from pathlib import Path
 import time
 from urllib.parse import quote
 from shiboken6 import isValid
 
-from PySide6.QtCore import QEvent, Qt, QTimer
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QEvent, QSettings, QSignalBlocker, Qt, QTimer
+from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from . import LEGACY_APP_NAME
 from .domain import age_text
 from .market_listings import provider_id
-from .motion import MotionLabel
+from .motion import MotionLabel, enabled
 from .smooth_scroll import SmoothScrollArea
 from .listing_rows import ListingRow,ListingRows
+from .shop_detail import listing_issue, seller_key
+from .refresh_ui import RefreshButton
 
 
 def label(value='', *, muted=False, bold=False):
@@ -23,6 +27,7 @@ def label(value='', *, muted=False, bold=False):
 
 class ItemMarketPanel(SmoothScrollArea):
     subject = 'shop sightings'
+    show_snapshot_age = False
 
     def __init__(self, item, service, *, selected=None):
         super().__init__()
@@ -55,15 +60,20 @@ class ItemMarketPanel(SmoothScrollArea):
         header.setSpacing(6)
         self.status = label(muted=True)
         header.addWidget(self.status,1)
-        self.refresh_button = QPushButton('↻ Refresh')
+        self.refresh_button = RefreshButton('' if self.show_snapshot_age else 'Refresh')
         self.refresh_button.setAccessibleName(f'Refresh {self.subject}')
-        self.refresh_button.setStyleSheet('QPushButton {font-size: 10px; padding: 2px 6px; min-height: 14px;}')
+        if not self.show_snapshot_age:
+            self.refresh_button.setStyleSheet('QPushButton {font-size:10px;padding:2px 6px;min-height:14px;}')
         self.refresh_button.setEnabled(False)
         self.refresh_button.clicked.connect(self.request_refresh)
-        header.addWidget(self.refresh_button,0,Qt.AlignmentFlag.AlignTop)
-        self.body.addLayout(header)
+        if not self.show_snapshot_age:
+            header.addWidget(self.refresh_button,0,Qt.AlignmentFlag.AlignTop)
+        self.controls = header
+        if not self.show_snapshot_age:
+            self.body.addLayout(header)
         self.build_content(content)
-        self.body.addStretch()
+        if self.show_snapshot_age:
+            self.body.addStretch()
         self.setWidget(content)
 
     def request_refresh(self):
@@ -89,9 +99,15 @@ class ItemMarketPanel(SmoothScrollArea):
             self.timer.stop()
             self.refresh_timer.stop()
             if self.built:
+                self.reset_activity()
                 self.refresh_button.setDown(False)
                 self.refresh_button.setEnabled(False)
         if active:self.refresh()
+
+    def reset_activity(self):
+        self.refresh_button.motion.reset()
+        if hasattr(self,'chart'):
+            self.chart.activity.reset()
 
     def set_active(self, active):
         self.allowed = bool(active)
@@ -106,6 +122,7 @@ class ItemMarketPanel(SmoothScrollArea):
         self.item = item
         if self.built:
             self.refresh_button.setDown(False)
+            self.reset_activity()
             self.reset_content()
         self.sync()
 
@@ -128,26 +145,45 @@ class ItemMarketPanel(SmoothScrollArea):
         if not can_refresh and self.refresh_button.hasFocus():
             # Keep scrolling in place when the clicked button becomes disabled.
             self.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.refresh_button.motion.set_busy(loading,failed=failed)
+        if hasattr(self,'chart'):
+            self.chart.activity.set_busy(loading,failed=failed)
         self.refresh_button.setEnabled(can_refresh)
-        self.refresh_button.setToolTip(f'Check again in {ceil(delay)} seconds.' if delay else
+        self.refresh_button.setToolTip(f'Refreshing {self.subject}…' if loading else
+                                       f'Check again in {ceil(delay)} seconds.' if delay else
                                        f'Check MesoWatch for this item’s latest {self.subject}.')
         if delay:self.refresh_timer.start(ceil(delay*1000))
+        # Reported sales and sightings share a fetch but validate independently.
+        reason = state.error_message if self.show_snapshot_age and failed else ''
+        if self.show_snapshot_age:
+            self.status.setProperty('elideRight',bool(failed or self.width()<340))
         if data:
             checked = age_text(max(0,now-data.checked_at))
             status = f'Checked {checked} ago'
+            published = age_text(max(0, now - data.published_at))
+            tooltip = f'Source published {published} ago. Automatic refresh every 15 minutes.'
+            if self.show_snapshot_age:
+                tooltip += f' Snapshot {published} old.'
+                if data.live:
+                    live_age = age_text(max(0, now - data.live.published_at))
+                    tooltip += f' Shop feed published {live_age} ago.'
             if loading:status += ' · refreshing…'
+            elif reason:
+                status = f'{reason} Showing listings checked {checked} ago.'
+                tooltip = f'{status} {tooltip}'
             elif failed:status += ' · couldn’t refresh'
             self.status.setText(status)
-            self.status.setToolTip(f'Source published {age_text(max(0,now-data.published_at))} ago. Automatic refresh every 15 minutes.')
+            self.status.setToolTip(tooltip)
         else:
             self.status.setToolTip('')
             if loading:
                 status = f'Looking up {self.subject}…'
             elif failed:
-                status = f'{self.subject.capitalize()} could not be refreshed.'
+                status = reason or f'{self.subject.capitalize()} could not be refreshed.'
             else:
                 status = f'{self.subject.capitalize()} unavailable.'
             self.status.setText(status)
+            self.status.setToolTip(status)
         self.update_content(data, now)
 
     def showEvent(self,event):
@@ -169,49 +205,207 @@ class ItemMarketPanel(SmoothScrollArea):
 
 
 class WhereSeenPanel(ItemMarketPanel):
+    show_snapshot_age = True
     def __init__(self, item, service, *, source_requested=None, selected=None):
         super().__init__(item, service, selected=selected)
         self.source_requested = source_requested
         self.rows = []
-        self.signature = None
+        self.signature = self.filter_key = None
+        self.page = None
+        self.partial = False
+        if hasattr(service, 'shop_changed'):
+            service.shop_changed.connect(self._shop_changed)
 
     def build_content(self, content):
         self.note = label(muted=True)
-        self.body.addWidget(self.note)
-        self.listing_view = ListingRows(content)
-        self.body.addWidget(self.listing_view)
-        self.more = label('Showing up to 100 reported sightings.', muted=True)
-        self.more.hide()
-        self.body.addWidget(self.more)
+        self.fixed = QWidget(self)
+        self.fixed_layout = QVBoxLayout(self.fixed)
+        self.fixed_layout.setContentsMargins(3,3,3,5)
+        self.fixed_layout.setSpacing(4)
+        self.fixed_layout.addLayout(self.controls)
+        self.controls.insertWidget(0,self.note)
+        self.status.setAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
+        self.status.setWordWrap(False)
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
+        self.status.setFixedHeight(self.status.fontMetrics().height()+2)
+        self.body.setContentsMargins(3,0,3,0)
         self.source = QPushButton('MesoWatch ↗')
         self.source.setObjectName('quiet')
         self.source.clicked.connect(self.visit_source)
-        self.body.addWidget(self.source, 0, Qt.AlignmentFlag.AlignLeft)
+        self.source.setStyleSheet('font-size:10px; padding:1px 3px; min-height:14px')
+        self.fixed.show()
+        toolbar = QHBoxLayout()
+        toolbar.setSpacing(5)
+        self.order = QComboBox()
+        self.order.setAccessibleName('Sort listings')
+        self.order.addItems(['Newest', 'Cheapest'])
+        self.preferences = QSettings('LocalTools', LEGACY_APP_NAME)
+        self._restore_order()
+        self.order.currentTextChanged.connect(self._save_order)
+        self.channel = QComboBox()
+        self.channel.setAccessibleName('Filter channel')
+        self.channel.addItem('All channels', None)
+        arrow=(Path(__file__).parent/'resources/chevron-down.svg').as_posix()
+        for box,width in ((self.order,90),(self.channel,110)):
+            box.setMaximumWidth(width)
+            box.setMinimumContentsLength(5)
+            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            box.setStyleSheet('QComboBox{font-size:11px; min-height:16px; padding:2px 5px;}'
+                              'QComboBox::drop-down{border:none;width:18px;}'
+                              f'QComboBox::down-arrow{{image:url("{arrow}");width:8px;height:5px;}}')
+            toolbar.addWidget(box, 1)
+            box.currentIndexChanged.connect(self._filter)
+        toolbar.addStretch()
+        toolbar.addWidget(self.refresh_button)
+        toolbar.addWidget(self.source)
+        self.fixed_layout.addLayout(toolbar)
+        self.listing_view = ListingRows(content)
+        self.listing_view.selected.connect(self._select_shop)
+        self.listing_view.expanded.connect(self._show_selection)
+        self.body.addWidget(self.listing_view)
+        self.order.hide()
+        self.channel.hide()
+
+    def _place_controls(self):
+        if not hasattr(self, 'fixed'):
+            return
+        self.source.setVisible(self.width() >= 330)
+        # Keep room for the icon button even in embedded narrow views.
+        width=self.width()-self.verticalScrollBar().sizeHint().width()-42
+        self.order.setFixedWidth(max(56,min(90,round(width*.45))))
+        self.channel.setFixedWidth(max(62,min(110,width-self.order.width())))
+        caption='All channels' if self.channel.width()>=100 else 'All CH'
+        if self.channel.itemText(0)!=caption:
+            self.channel.setItemText(0,caption)
+        height = max(self.fixed_layout.sizeHint().height(), self.fixed_layout.totalHeightForWidth(self.width()))
+        if height != self.viewportMargins().top():
+            self.setViewportMargins(0,height,0,0)
+        self.fixed.setGeometry(0,0,self.width()-self.verticalScrollBar().sizeHint().width(),height)
+        if hasattr(self,'listing_view'):
+            self.listing_view.fit_available(max(1,self.height()-height))
+        self.fixed.raise_()
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        self._place_controls()
+
+    def _save_order(self, order):
+        self.preferences.setValue('whereSeenOrder', order)
+
+    def _restore_order(self):
+        with QSignalBlocker(self.order):
+            self.order.setCurrentIndex(int(self.preferences.value('whereSeenOrder') == 'Cheapest'))
+
+    def _show_selection(self, top):
+        if not self._selected() or not self.listing_view.selection:
+            return
+        # Use the same interruptible motion as the user's scroll wheel.
+        bar = self.verticalScrollBar()
+        target = min(bar.maximum(), self.listing_view.y() + top)
+        if not enabled(self):
+            bar.setValue(target)
+            return
+        wheel = self.smooth_wheel
+        wheel.stop()
+        wheel.target = float(target)
+        wheel.animation.setStartValue(float(bar.value()))
+        wheel.animation.setEndValue(wheel.target)
+        wheel.animation.start()
+
+    def _select_shop(self, row):
+        if not self.service or not hasattr(self.service, 'request_shop'):
+            return
+        if row is None or not self._selected():
+            self.service.cancel_shop(self)
+            return
+        if listing_issue(row):
+            self.service.cancel_shop(self)
+            self.listing_view.present(None, time.time())
+            return
+        self.service.request_shop(self, row.seller)
+        self._shop_changed(seller_key(row.seller))
+
+    def _shop_changed(self, key):
+        if not self.built or not self._selected():
+            return
+        listing = self.listing_view.selection
+        if listing and key == seller_key(listing.seller):
+            self.listing_view.present(self.service.shop_for(listing.seller), time.time())
+
+    def _filter(self):
+        if self.built and self.page:
+            self.smooth_wheel.stop()
+            self.listing_view.collapse(instant=True)
+            self._display(time.time())
+            self.verticalScrollBar().setValue(0)
+
+    def _display(self, now):
+        offers = self.page.rows if self.page else ()
+        channel = self.channel.currentData()
+        order = self.order.currentIndex()
+        rows = tuple(r for r in offers if channel is None or (r.channel or 0) == channel)
+        if order == 1:
+            rows = tuple(sorted(rows, key=lambda r:r.price))
+        else:
+            rows = tuple(sorted(rows, key=lambda r:-r.last_seen))
+        if offers:
+            count = len(rows)
+            caption = f'{count:,} listing' + ('s' if count != 1 else '')
+            if self.partial:
+                caption += ' · loading…'
+            elif not self.page.page_order:
+                caption += ' · older format'
+            self.note.setText(caption)
+        elif self.page:
+            self.note.setText('No shop sightings reported for this item.')
+        else:
+            self.note.setText('Shop sightings are cached for 15 minutes.')
+        self.note.setToolTip('Select a listing for its reported shop position. Shops can move or close.')
+        if rows != self.signature:
+            self.signature = rows
+            self.rows = [ListingRow(row, self.item.per_set) for row in rows]
+            for row in self.rows:
+                row.update_age(now)
+            self.listing_view.set_rows(self.rows)
+        self.listing_view.refresh_ages(now)
+        if self.listing_view.selection and hasattr(self.service, 'request_shop'):
+            self._select_shop(self.listing_view.selection)
 
     def visit_source(self):
         if self.source_requested:
             self.source_requested('https://meso.watch/?item=' + quote(provider_id(self.item), safe=''))
 
     def reset_content(self):
+        self.listing_view.collapse(instant=True)
+        self.page = self.signature = self.filter_key = None
         self.rows = []
-        self.signature = None
         self.listing_view.set_rows([])
+        self._restore_order()
+        self.channel.setCurrentIndex(0)
+        self.verticalScrollBar().setValue(0)
 
     def update_content(self, snapshot, now):
-        if snapshot:
-            self.note.setText(('Items may have sold; stats unverified.' if self.item.equipment else 'Recent sightings; items may have sold.')
-                              if snapshot.rows else 'No available shop sightings reported for this item.')
-        else:
-            self.note.setText('Shop sightings are cached for 15 minutes.')
-        signature = snapshot.rows if snapshot else ()
-        if signature != self.signature:
-            self.signature = signature
-            self.rows = [ListingRow(row, self.item.per_set) for row in signature]
-            for row in self.rows:
-                row.update_age(now)
-            self.listing_view.set_rows(self.rows)
-        self.more.setVisible(bool(snapshot and snapshot.more))
-        self.listing_view.refresh_ages(now)
+        preview = self.service.preview_for(self.item) if not snapshot and hasattr(self.service, 'preview_for') else None
+        self.partial = preview is not None
+        self.page = snapshot or preview
+        offers = self.page.rows if self.page else ()
+        self._restore_order()
+        self.order.setVisible(bool(offers))
+        self.channel.setVisible(bool(offers))
+        channels = tuple(sorted({r.channel or 0 for r in offers}))
+        if channels != self.filter_key:
+            selected = self.channel.currentData()
+            self.filter_key = channels
+            self.channel.blockSignals(True)
+            self.channel.clear()
+            self.channel.addItem('All channels', None)
+            for channel in channels:
+                self.channel.addItem(f'CH {channel}' if channel else 'Unknown', channel)
+            if selected in channels:
+                self.channel.setCurrentIndex(1+channels.index(selected))
+            self.channel.blockSignals(False)
+        self._display(now)
+        self._place_controls()
 
 
 ITEM_TAB_STYLE = ('QWidget#itemDetailTabs,QWidget#itemDetailTabs QWidget{background:transparent;}'
@@ -227,7 +421,14 @@ def add_market_panels(card, item, market, source_requested, active):
     service = getattr(market, 'listings', None)
     seen = WhereSeenPanel(item, service, source_requested=source_requested,
                          selected=lambda: active() and card.tabs.currentWidget() is seen)
-    history = PriceHistoryPanel(item, service, selected=lambda: active() and card.tabs.currentWidget() is history)
+    def history_selected():
+        return active() and card.tabs.currentWidget() is history
+
+    if hasattr(getattr(market, 'snapshot', None), 'archive_published'):
+        from .reference_history import ItemHistoryPanel
+        history = ItemHistoryPanel(item, market, history_selected)
+    else:
+        history = PriceHistoryPanel(item, service, selected=history_selected)
     card.where_seen, card.price_history = card.market_panels = (seen, history)
     card.tabs.addTab(seen, 'Where seen')
     card.tabs.addTab(history, 'History')

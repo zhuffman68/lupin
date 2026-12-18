@@ -9,7 +9,7 @@ Source requirements pin the release's Qt version, matching the hashed platform
 runtime manifests. [PERFORMANCE_PASS.md](PERFORMANCE_PASS.md) records the resource
 refactor, benchmarks, migration checkpoint and remaining physical test limits.
 Linux staging strips non-loaded ELF debug sections and archives symbols under
-`.build-tools/debug-symbols/linux`; both models and native exports remain intact.
+`.build-tools/debug-symbols/linux`; native exports remain intact.
 `runtime-trim.json` records the transformation. Test the staged runtime after
 trimming; compressed-download savings differ from installed-byte savings.
 
@@ -47,16 +47,6 @@ On Windows, use an x64 Visual Studio Developer PowerShell:
 The setup script creates `.venv`, installs the Python dependencies, and builds
 the reader and native WebView2 market helper. Fetching prices also needs the
 production Microsoft WebView2 runtime; release Setup prepares it when missing.
-
-For local Korean reading and writing, prepare the verified model bundles once:
-
-```sh
-python scripts/prepare_chat_models.py
-```
-
-Use `.venv\Scripts\python.exe` for that command on Windows. Model downloads and
-converted weights stay in ignored `models/` and `.build-tools/` directories.
-`prepare_compose_model.py` prepares or verifies only the English-to-Korean bundle.
 
 ## Tests
 
@@ -129,11 +119,38 @@ notes describe the behavior of their dated versions, not current requirements.
 
 ## Build and release tools
 
+### Shared market archive
+
+On the public repository's default branch, `.github/workflows/market-archive.yml`
+collects one Classic World publication at 23:40 UTC. It builds the native
+Linux helper and uses one isolated Xvfb session. `scripts/collect_market_archive.py`
+accepts a previously published archive and skips collection when it already
+contains the current UTC date. If the source misses a date, the previous file
+stays available. The same collector can use `--snapshot` with a saved public
+market publication during local QA.
+
+The workflow publishes `lupin-market-v1.json.gz` on the `market-data` GitHub
+prerelease and keeps a previous copy during replacement. The stable installer
+and update feed follow their own release workflow. For a first publish or a
+missed schedule, run **Daily Classic World prices** from Actions. When GitHub
+disables schedules after inactivity, re-enable this workflow before dispatching
+it. Check that the newest source date and exact item prices survive decoding
+before treating the first download as verified.
+
+### Drop data
+
+Run `python scripts/review_drop_sources.py` to compare public data with the
+reviewed pack. The scheduled GitHub workflow is read-only. Check the
+[database guide](DATABASE_SOURCES.md#lupin-drop-pack) before changing the
+revision. Keep user workbooks, notes and training history out of Git.
+For a separate usage-counter deployment, see [usage count](USAGE_COUNT.md).
+
+### App packages
+
 | Tools | Purpose |
 | --- | --- |
 | `download_runtime.py`, `build_market_helpers.py` | Obtain pinned inputs and build the platform market helper. |
-| `prepare_chat_models.py`, `prepare_compose_model.py` | Verify and prepare both local translation directions. |
-| `package_common.py`, `package_linux.py`, `package_windows.py`, `trim_runtime.py` | Stage the application, notices and verified models; trim unused runtime files. |
+| `package_common.py`, `package_linux.py`, `package_windows.py`, `trim_runtime.py` | Stage the application and notices, then trim unused runtime files. |
 | `build_linux_packages.py`, `build_windows_installer.py` | Produce Arch, DEB and Windows Setup packages. |
 | `test_arch_package.py`, `test_linux_packages.py`, `test_windows_installer.py` | Check install, upgrade, uninstall and installed offline behavior in isolated environments. |
 | `qa_common.py`, `windows_stage.py` | Select exact QA artifacts, isolate test desktops, report migration coverage and reject incomplete Windows release stages. |

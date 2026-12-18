@@ -31,10 +31,8 @@ class AppControl(QObject):
     quit = Signal()
     toggle = Signal()
     minimize = Signal()
-    translate = Signal()
     prices = Signal()
     exp = Signal()
-    compose = Signal()
 
     def __init__(self, parent=None, name=None, lock_path=None):
         super().__init__(parent)
@@ -83,18 +81,18 @@ class AppControl(QObject):
         if b"\n" not in data:
             return
         command = data.split(b"\n", 1)[0]
-        if command not in (b"activate", b"quit", b"toggle", b"minimize", b"translate",b"prices",b"exp",b"compose"):
+        actions = {b"activate":self.activate, b"quit":self.quit, b"toggle":self.toggle,
+                   b"minimize":self.minimize, b"prices":self.prices, b"exp":self.exp}
+        action = actions.get(command)
+        if action is None:
             socket.write(b"error\n")
             socket.disconnectFromServer()
             return
         socket.write(b"ok\n")
         socket.flush()
-        if command == b"quit":
-            # Keep the client connected until aboutToQuit closes this server.
-            QTimer.singleShot(0, self.quit.emit)
-        else:
-            action = {b"activate": self.activate, b"toggle": self.toggle, b"minimize": self.minimize, b"translate":self.translate,b"prices":self.prices,b"exp":self.exp,b"compose":self.compose}[command]
-            QTimer.singleShot(0, action.emit)
+        QTimer.singleShot(0, action.emit)
+        # Keep quit clients connected until aboutToQuit closes this server.
+        if command != b"quit":
             socket.disconnectFromServer()
 
     def discard(self, socket):

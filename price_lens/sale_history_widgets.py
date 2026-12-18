@@ -3,18 +3,55 @@ from datetime import timedelta
 from math import ceil, floor
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QWidget
 
 from .listing_widgets import ItemMarketPanel, label
 from .motion import enabled
+from .refresh_ui import RefreshMotion
 from .sale_history import HISTORY_DAYS, SPARSE_SALES
 from .slide_surface import invalidate_surface
 from .ui_components import mesos
 
 
+RECENT_DAYS = 7
+
+
 def short_date(day):
     return f'{day:%b} {day.day}'
+
+
+def add_range_buttons(parent, layout, selected):
+    group = QButtonGroup(parent)
+    for days, title, description in (
+        (RECENT_DAYS, '7d', 'Last seven days'),
+        (HISTORY_DAYS, 'All available', 'All available dates'),
+    ):
+        button = QPushButton(title)
+        button.setCheckable(True)
+        button.setAccessibleName(description)
+        button.setStyleSheet('QPushButton {font-size:10px;padding:2px 6px;min-height:14px;}'
+                             'QPushButton:checked {background:#3a495f;color:#f1dfbf;}')
+        group.addButton(button, days)
+        layout.addWidget(button)
+        button.hide()
+    group.idClicked.connect(selected)
+    return group
+
+
+def chart_range(rows, through, period, group):
+    recent = ()
+    if rows:
+        recent_start = through - timedelta(days=RECENT_DAYS - 1)
+        recent = tuple(day for day in rows if day.date >= recent_start)
+    show_ranges = bool(recent) and len(recent) < len(rows)
+    for button in group.buttons():
+        button.setVisible(show_ranges)
+    if show_ranges:
+        group.button(period).setChecked(True)
+    visible = recent if show_ranges and period == RECENT_DAYS else rows
+    start = visible[0].date if visible else None
+    return start, (visible[-1].date - start).days + 1 if visible else 0, visible
 
 
 class SaleChart(QWidget):
@@ -22,13 +59,14 @@ class SaleChart(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.activity = RefreshMotion(self)
         self.series = None
         self.days = {}
         self.selected = None
         self.ticks = (0, 1, 2)
         self.alpha = 1.0
         self.setMinimumHeight(94)
-        self.setMaximumHeight(102)
+        self.setMaximumHeight(340)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName('Reported sale price chart')
@@ -40,7 +78,7 @@ class SaleChart(QWidget):
     def sizeHint(self):
         return QSize(220, 102)
 
-    def set_series(self, start, period, rows, empty):
+    def set_series(self, start, period, rows, empty, *, animate=True):
         series = start, period, rows, empty
         if series == self.series:
             return
@@ -59,7 +97,7 @@ class SaleChart(QWidget):
         self.publish_point()
         self.fade.stop()
         self.alpha = 1.0
-        if rows and enabled(self):
+        if rows and animate and enabled(self):
             self.fade.setStartValue(.35)
             self.fade.setEndValue(1.0)
             self.fade.start()
@@ -101,6 +139,16 @@ class SaleChart(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor('#1b2432'))
         painter.drawRoundedRect(QRectF(self.rect()), 6, 6)
+        if self.activity.state=='busy':
+            # A narrow moving light preserves the plot's data and opacity.
+            band=min(90,self.width()*.22)
+            center=(self.width()+2*band)*self.activity.phase-band
+            if not enabled(self):center=self.width()/2
+            light=QLinearGradient(center-band,0,center+band,0)
+            for stop,alpha in ((0,0),(.5,30),(1,0)):
+                light.setColorAt(stop,QColor(236,191,116,alpha))
+            painter.setBrush(light)
+            painter.drawRoundedRect(QRectF(self.rect()),6,6)
         plot, font = self.plot_bounds()
         painter.setFont(font)
         if not self.days:
@@ -113,6 +161,8 @@ class SaleChart(QWidget):
         lo, _, hi = self.ticks
 
         def x(offset):
+            if period == 1:
+                return plot.center().x()
             return plot.left() + plot.width() * offset / (period - 1)
 
         def y(price):
@@ -125,7 +175,8 @@ class SaleChart(QWidget):
             painter.setPen(QColor('#a7b7cd'))
             painter.drawText(QRectF(3, level - 7, plot.left() - 9, 14),
                              Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, mesos(tick))
-        for offset in (0, period // 2, period - 1):
+        date_ticks = (0, period // 2, period - 1) if period > 2 else range(period)
+        for offset in date_ticks:
             painter.drawText(QRectF(x(offset) - 23, plot.bottom() + 5, 46, 12),
                              Qt.AlignmentFlag.AlignCenter, short_date(start + timedelta(days=offset)))
 
@@ -185,8 +236,7 @@ class PriceHistoryPanel(ItemMarketPanel):
     def __init__(self, item, service, *, selected=None):
         super().__init__(item, service, selected=selected)
         self.history = None
-        self.period = 7
-        self.first_range = True
+        self.period = RECENT_DAYS
 
     def build_content(self, content):
         self.body.setContentsMargins(3, 5, 3, 0)
@@ -196,20 +246,11 @@ class PriceHistoryPanel(ItemMarketPanel):
         self.title = label(bold=True)
         self.title.setToolTip('MesoWatch sales by UTC date. The chart shows daily medians and individual prices on sparse days when available.')
         header.addWidget(self.title, 1)
-        self.periods = QButtonGroup(self)
-        for days in (7, HISTORY_DAYS):
-            button = QPushButton(f'{days}d')
-            button.setCheckable(True)
-            button.setAccessibleName(f'Last {days} days')
-            button.setStyleSheet('QPushButton {font-size:10px;padding:2px 6px;min-height:14px;}'
-                                 'QPushButton:checked {background:#3a495f;color:#f1dfbf;}')
-            self.periods.addButton(button, days)
-            header.addWidget(button)
-        self.periods.idClicked.connect(self.set_period)
+        self.periods = add_range_buttons(self, header, self.set_period)
         self.body.addLayout(header)
         self.chart = SaleChart(content)
         self.chart.inspected.connect(self.inspect_day)
-        self.body.addWidget(self.chart)
+        self.body.addWidget(self.chart,1)
         self.detail = label(muted=True)
         self.detail.setWordWrap(False)
         self.detail.setFixedHeight(self.detail.fontMetrics().height() + 3)
@@ -218,8 +259,8 @@ class PriceHistoryPanel(ItemMarketPanel):
 
     def result(self, state):
         history = state.history
-        missed = state.snapshot and history and history.checked_at < state.snapshot.checked_at
-        return history, bool(state.error or missed)
+        missed = history and history.checked_at < state.attempt_at
+        return history, bool(missed or (state.error and not history))
 
     def set_period(self, days):
         self.period = days
@@ -227,35 +268,24 @@ class PriceHistoryPanel(ItemMarketPanel):
 
     def reset_content(self):
         self.history = None
-        self.period = 7
-        self.first_range = True
-        self.chart.set_series(None, 7, (), 'Waiting for MesoWatch…')
+        self.period = RECENT_DAYS
+        for button in self.periods.buttons():
+            button.hide()
+        self.chart.set_series(None, 0, (), 'Waiting for MesoWatch…')
 
     def update_content(self, history, _now):
         self.history = history
         unit = 'set' if self.item.per_set else 'item'
         self.title.setText(f'Reported sales · per {unit}')
-        through = history.through if history else None
         rows = history.days if history else ()
-        older = bool(rows and (through - rows[0].date).days >= 7)
-        if history and self.first_range:
-            self.period = HISTORY_DAYS if older and (through - rows[-1].date).days >= 7 else 7
-            self.first_range = False
-        if not older:
-            self.period = 7
-        longer = self.periods.button(HISTORY_DAYS)
-        longer.setEnabled(older)
-        longer.setToolTip('Show 30 days' if older else 'No earlier sales reported in the available history.')
-        self.periods.button(self.period).setChecked(True)
-        start = through - timedelta(days=self.period - 1) if through else None
-        visible = tuple(day for day in rows if day.date >= start) if start else ()
+        start, span, visible = chart_range(rows, history.through if history else None, self.period, self.periods)
         if history:
-            empty = 'No sales reported in this period.'
+            empty = '' if visible else 'No sales in the available history.'
         elif self.service and self.service.loading(self.item):
             empty = 'Waiting for MesoWatch…'
         else:
             empty = 'No history available.'
-        self.chart.set_series(start, self.period, visible, empty)
+        self.chart.set_series(start, span, visible, empty)
 
     def inspect_day(self, day):
         if day is None:

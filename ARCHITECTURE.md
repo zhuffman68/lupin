@@ -1,12 +1,12 @@
 # Lupin architecture
 
-Lupin provides market references, EXP/meso tracking, local Korean translation and a searchable Classic World database for MapleStory Classic World.
+Lupin compares market prices, tracks EXP, mesos and item pickups, and includes a searchable database for MapleStory Classic World.
 
 ## Observation boundary
 
 Game observations come only from ordinary OS-shared screen pixels. No game-process discovery, handles, memory, files, packets, rendering/input hooks or game input are used. The annotation canvas is an independent input-transparent window. OS cursor coordinates position inventory cards. Windows shortcuts use RegisterHotKey; Wayland uses the GlobalShortcuts portal and X11 uses passive grabs for the chosen chords.
 
-Screenshots, chat and drafts remain local. Market downloads contain public market data; image downloads use exact catalog IDs. The Korean writer copies validated text to the OS clipboard only after an explicit action. It never pastes, sends keys or focuses a game field.
+Screenshots remain local. Market downloads contain public market data. Image downloads use exact catalog IDs.
 
 ## Processes and data flow
 
@@ -24,13 +24,9 @@ flowchart LR
     Stream --> Pickups[Crop-only pickup reader]
     Pickups --> Tracking
     Tracking --> UI
-    Stream --> Translate[Local Korean OCR and translation]
-    Translate --> UI
-    Draft[English draft] --> Writer[Local Korean writer]
-    Writer --> Clipboard[OS clipboard]
 ```
 
-The main Qt process owns settings, layouts, market state and session accounting. Capture and annotations use separate helpers. The Rust reader accepts only local RGBA/PNG input through its own JSON stdin/stdout. Translation workers communicate over bounded local pipes and load their verified models on demand. All portal callbacks enter the Qt GUI thread through signals.
+The main Qt process owns settings, layouts, market state and session accounting. Capture and annotations use separate helpers. The Rust reader accepts only local RGBA/PNG input through its own JSON stdin/stdout. All portal callbacks enter the Qt GUI thread through signals.
 
 Detailed item views rebind exact-ID data into a retained summary/tab shell.
 `item_overview.py` separates pure fact projection from reusable, lazily allocated
@@ -107,7 +103,28 @@ numeric diagnostics do not repeat current-pixel scans.
 
 Linux retains its approved PipeWire/portal sharing session. SIGUSR1 hands the capture helper to a replacement UI without another chooser. Normal Quit ends sharing. The explicit KDE screenshot fallback remains available for troubleshooting.
 
-Windows captures the selected OS display with `QScreen.grabWindow(0)`, using desktop GDI rather than Direct3D desktop duplication. It never obtains a game window handle. The dropdown contains real displays; geometry changes update the selected display. Capture runs at most ten times per second, pauses without demand, and skips work while its local output is busy.
+On Wayland the requested rectangle in a stream packet identifies the
+subscription. A portal can supply a different monitor at the same resolution.
+The helper reports `workspace_cropped` alongside each Linux image. The client
+keeps that flag paired with the newest packet through throttling and clears
+it on reselection and disconnect. Older helpers leave the flag unknown.
+
+For a passed-through single display, `SharedDisplayCheck` can reconcile the
+local overlay origin when the visible Lupin panel occupies another output.
+The panel's reported screen must match the frame size. The current wordmark,
+Hotkeys button and display selector must all match the same panel location
+in two fresh frames at least 400 ms apart. Unknown metadata, cropped workspaces,
+overlapping screen geometries, hidden panels, manual crops and running or
+paused Training sessions skip this correction. Unsuccessful searches back off
+to one per minute. The check uses only the existing share and Lupin's own UI.
+
+On confirmation, the UI saves the corrected display, clears the old pointer
+and label sources and starts a new reader generation on the existing
+subscription. Blocking the dropdown signal avoids the ordinary manual
+selection path that ends the share. No display is inferred from cursor
+location alone. The previous helper remains usable until an ordinary restart.
+
+Windows captures the selected OS display with `QScreen.grabWindow(0)`, using desktop GDI rather than Direct3D desktop duplication. It never obtains a game window handle. The dropdown contains real displays; geometry changes update the selected display. Full-frame capture runs at most ten times per second. Supported unscaled Windows desktops can supply one extra bounded pickup sample between full frames. Capture pauses without demand and skips work while its local output is busy.
 
 Frame dimensions and local buffers are bounded. The client drains packets and
 retains one newest owned raw packet, constructing an owned QImage at delivery.
@@ -133,9 +150,11 @@ frame and owns only its analysis panel. The pinned vendor is unchanged; its
 fallback reader initializes only when used.
 
 New shop/viewport work receives the next primary-reader slot while the previous
-EXP submission was less than 2.5 seconds ago; ordinary shop work yields after
-1.6 seconds. This is a scheduling bound, not an in-flight preemption guarantee. Only
-the newest pending image is retained. The primary reader limits Rayon/OMP to two
+EXP submission was less than 2.5 seconds ago. Ordinary work on an open shop
+yields after 1.6 seconds. During training outside shops, due EXP reads keep
+their one-second interval ahead of ordinary price discovery and its throttle.
+These are scheduling bounds between jobs. Only the newest pending image is
+retained. The primary reader limits Rayon/OMP to two
 threads and RTEN to one; the pickup worker remains independently single-threaded.
 
 `reader/src/shop_cache.rs` holds at most one complete page, bounded to one million
@@ -291,27 +310,50 @@ For that independently bound path only, byte-exact opaque glyph cores anchor a
 bounded antialiased fringe whose blended edge colour can follow scenery behind
 the panel. Added/moved/recoloured opaque strokes, foreign bright pixels and
 erased edges still reject the title, including inside annotation/cursor masks.
-The GUI reuses the same immutable association title instead of applying a
-second strict fringe check. Generic and shop titles retain exact bright ink.
+The GUI reuses the same immutable association title. It checks the captured
+and current hands and the applicable annotation masks. Historical shop cursor
+positions cannot obscure a newly verified inventory title. A blocked first
+read drops its stationary fingerprint so that the next fresh frame can retry.
+The annotation process reports its settled rectangles after the last retiring
+label fades or the last position animation ends. This releases invisible masks
+even when later updates consist only of heartbeats. Generic and shop titles
+retain exact bright ink and the normal shop cursor history.
 `inventory_pixels.py` and `reader/src/inventory_pixels.rs` agree on the native
 selected-tab white pulse. Version-three exports include an explicit `sourceTab`;
 only that verified path uses an immutable `InventoryHeader` rather than a raw
-header hash. A per-pixel distance-from-white fit permits bounded 4x lighting
-change with three RGB units of quantization/resampling error and a one-pixel
-sprite fringe. Enough pink selection must remain, and the caption, buttons and
-inactive tabs stay exact outside rounded header corners. Missing/changed tabs,
-erased letters and unrelated paint still reject the source. Older metadata
+header hash. A per-pixel distance-from-white fit allows an eightfold change,
+or up to fourteenfold when the brighter pixel is within 30 RGB levels of
+white. Inactive tabs and peak flashes also need coherent brightness along
+each scanline so letter shapes survive. At the raster edge that test can remove
+a shared contribution from the stationary inventory paper. Cold discovery can
+fit the same tab sprite from the small residual red and blue differences of
+near-white pink. Enough visible pink must remain to identify one selected tab.
+Caption, buttons and surrounding header pixels stay exact outside the rounded corners
+and one physical pixel of tab raster fringe. Missing or changed selections,
+erased letters and unrelated paint reject the source. Older metadata
 retains its strict guards. The cell interior remains byte-exact outside the
 cursor; changed outer rim pixels may remain native gold in both frames. An
 inset native gold scanline can additionally prove the adjoining blended edge,
-including a weapon tip crossing it. Both captures need aligned exposed gold
-anchors, and changes stay within two scaled edge pixels and native colour
-directions. This does not discard a two-pixel border wholesale. At least 16 scaled interior pixels must be
-exposed, so the decorative ring alone never supplies item identity.
+including a weapon tip crossing it. Dim rim phases can supply anchors when
+both colours fit the same resampled bevel and enough aligned, exposed pixels
+change in the same direction toward or away from gold. Changes stay within
+two scaled edge pixels and a separately supported physical fringe at resized
+scales. At least 16 scaled interior pixels must be exposed and match exactly.
 Tooltip corners require two current strokes in a three-sample lane at each end,
 plus a terminating cap and both complete side rails. A single background pixel
 can no longer erase a corner; a short inventory divider through the header
 cannot replace a full rail. Failed candidate rails continue the bounded search.
+When stacked shop labels leave fewer than four samples below the name,
+the inventory detector can propose a rail from exposed strokes at title height.
+This path requires a terminating cap and independent proof of both rails. If
+a sparse side check has fewer than four exposed samples and no contradicting
+pixels, Rust and Python sample the exposed side at half the usual spacing.
+The denser check needs at least four samples and every exposed sample must
+match. If a scenery edge leads past the actual bottom of a masked panel,
+the reader can retry a shorter height only at a second closed horizontal
+rim with both corners, both incoming sides and a visible break below.
+It then repeats the entire side check. Fully covered rails remain unknown.
+
 Known Lupin annotation rectangles travel with the immutable submitted request
 in source-image coordinates. The reader clips them to its analysis origin and
 treats those rim samples as unknown, requiring independently exposed samples
@@ -337,10 +379,17 @@ phase cannot replace shop routing or observations. UI admission skips shop
 mutation for this phase while checking inventory/NPC ownership normally. Shop
 and inventory partial modes are mutually exclusive. Alternate title readings
 retain their ambiguity/role checks and a 32-entry exact-crop recognition cache.
-Small cyan cores are bounded geometry proposals only after full-marker discovery
-fails. They need the same complete current frame/source proof and authorize OCR
-only in its independently measured title lane. They do not authorize contrast
-repair or stripping a decorative prefix. A pointer inside the native description
+The current title lane can span up to 2,048 physical pixels, with a separate
+81,920-pixel work limit. The marker cache stores a bit mask and the exact
+bright glyph values. Full-lane OCR still requires two agreeing readings.
+A small cyan core or dark warm background beside a bullet can propose
+a framed title for the inventory pane lacking a clear marker, including
+when its neighbour already has a complete marker. The second pane must fit
+the comparison layout. These proposals require a complete cap, both rails,
+dark body, visible text and the source checks. Two reads of the pane's own
+glyphs must agree. A short 20–39 pixel crop requires a semantic title, current
+inventory header and slot and one exact catalog entry. The 40-pixel minimum
+remains for ordinary popups and permanent availability evidence. A pointer inside the native description
 cannot fall back to pricing the inventory cell beneath it. Cap discovery can
 continue past an incomplete earlier candidate, with at most eight caps per rail
 hypothesis and the existing rail/corner/body checks.
@@ -404,6 +453,19 @@ artwork remains ambiguous. At most eight candidates and eight million sampled
 pixel comparisons are considered; the GUI keeps a bounded image-signature cache.
 Thumbnail demand uses the existing image queue and never adds a price request.
 
+Live shop and tooltip identity use the full client catalog. Prices search,
+Database and pickup thumbnails use the release-evidenced catalog. The full
+catalog can therefore leave a title ambiguous in live readings when search
+shows one item. Red Potion and Blue Potion each have a second client ID with
+the same displayed name, description and artwork. If every exact-title
+candidate has identical catalog fields and there is a single released item
+with evidence independent of the market and screen, the overlay and compact
+card can show its cached price as a standard variant reference. For matching
+Cash equipment this also requires identical cached sprites. A different
+effect, time limit, or second released ID excludes the fallback. The reference
+is neutral and carries no observed item ID, deal comparison, watch alert,
+history entry or release proof. The regular exact-identity path takes precedence.
+
 Bounded row-pixel proofs validate the submitted name, asking price and icon
 against the newest captured frame. Cursor and recognized overlay/description
 pixels cannot establish native changes. Lost containers or contradictory source
@@ -425,35 +487,163 @@ the catalog independently of snapshot coverage or age. Shared names remain
 local ambiguity; the former provider-selection signals, cache and resolver are
 removed. The catalog ID index serves direct selection and contextual ID checks.
 
-On every launch, saved data loads immediately and one asynchronous full-market download starts. Later downloads use the earlier of the selected 5/15/30/60-minute interval and the source publication's one-hour expiry. Changing the interval uses that same deadline. Overlapping refreshes coalesce. Overlay, search and watched-item prices are local snapshot reads; typing, selecting, hovering and watching never initiate individual price requests.
+Saved prices load immediately. `SnapshotUpdater` checks the shared archive on launch and at 00:30 UTC. **Refresh market** optionally requests the current full-market list with a two-minute cooldown. One busy state serializes archive imports and native requests. Overlay, search and watched-item prices always read the latest accepted local generation.
 
 A short-lived native `lupin-market-fetch` helper reads the ordinary public market page using system web views: WebKitGTK on Linux and the shared production WebView2 runtime on Windows. It uses an offscreen/invisible window owned by the helper, never a game window. Linux uses an ephemeral context; Windows uses an app-owned data directory and disables OS-account single sign-on. Website permission requests and new windows are denied. No personal browser, installed browser discovery, DevTools socket or resident service is involved. Well-formed source rows with different listing/catalog IDs are excluded as unverified aliases; they never map prices to either ID. Malformed identities, duplicates, wrong worlds and empty exact generations still reject the update.
 
 `SnapshotFetcher` bounds UTF-8 stdout to 8 MiB, retains only bounded diagnostic stderr, accepts one JSON object after a successful helper exit and enforces a deadline. Stop/cancellation discards pending results; refreshes coalesce while a previous helper shuts down. Only the subprocess created by Lupin is terminated. The Windows helper's private job controls its own descendants so cancellation cannot leave its renderer running. Full generation validation still occurs in `SnapshotStore` before replacement.
 
-A complete generation is validated before an atomic SQLite replacement. Checks require Classic World, live list schema, exact IDs/names, clean equipment and item/set units. Failed/invalid refreshes retain the last-good data and its original ages. A transient startup failure gets one retry after 15 seconds, then uses bounded 5/15/60-minute backoff. Missing runtimes and invalid documents do not trigger the startup retry. Successful refreshes never inherit a failure cooldown. `market-last-error.json` retains only the failure kind, exit code, time and up to twelve fixed helper stage/error-code pairs, never page bodies or user text. Connection details shows the current process's retained failure.
+A complete generation is validated before an atomic SQLite replacement. Checks require Classic World, live list schema, exact IDs/names, clean equipment and item/set units. An archive import can advance history while retaining a newer manually checked reference. Failures preserve last-good data and the original timestamps. `market-last-error.json` retains fixed diagnostic stages and codes from the manual helper. A failed shared check waits for the daily deadline. The backup asset covers a missing current asset while GitHub replaces it.
 
-Check time, publication time and latest observed-sale time are distinct. Validity ends at the earlier of check time plus the selected interval and publication time plus one hour. An expired publication returned successfully uses a separate bounded 60/300/900-second retry sequence, capped at the selected interval; it cannot trigger a fetch loop or acquire a false publication age. Old/missing observations, thin samples and uncertain units cannot earn deal colors. Rechecking an unchanged publication cannot make its publication or observed sales newer. Missing items stay unpriced. Fresh-generation signals update existing rows even when their numeric price is unchanged, without new OCR, pointer movement or structural animation.
+Check time, publication time and latest observed-sale time are distinct. The current reference expires 25 hours from its source publication, allowing one hour of grace for the daily schedule. The deadline is derived on load so older installed clients can still read the saved quote rows. The 24-hour last-sale limit and the existing sample, identity and unit checks still govern deal colors. Recent downloads never extend a publication's timestamp or a sale's age. Missing items stay unpriced. Fresh-generation signals update existing rows without waiting for another OCR frame or a pointer move.
 
-When a successful check still returns an expired publication, Prices keeps a
-visible source-age warning with the last successful check and next retry.
-The countdown reads the existing retry deadline and makes no requests itself.
-A new valid publication clears the warning through normal market signals.
+Prices shows the current reference's publication age and keeps an old reference
+visible after a failed or late update. A newer valid publication clears the age warning.
 
 Overlay annotations show the source's latest observed-sale age rather than repeating the snapshot check age. Stale/refresh warnings remain explicit. The larger item panel shows the source's latest observed-sale time. The full list does not supply a verified individual transaction amount; the market median is never presented as the latest sale price.
+
+### Top Movers
+
+`collect_market_archive.py` builds the shared gzip file from one full-market
+publication per UTC date. It keeps up to 30 UTC dates, preserves gaps, and
+publishes only quote fields and compact daily medians. The default-branch
+workflow collects at 23:40 UTC with the native Linux helper on Xvfb. The
+`market-data` prerelease serves the current and previous assets independently
+of the stable installer feed. The publisher skips a date already archived.
+Clients validate the bounded file and atomically replace `market_daily_days`.
+Manual refreshes affect only the current reference.
+
+The Daily and Weekly views compare the newest shared date with the exact UTC
+dates one and seven days earlier.
+Both prices are reported 24-hour medians, rounded to whole mesos. Each needs
+at least 15 reported sales, a recent observed sale and a clean reference. The
+current release catalog verifies names and units at both points. Report the
+number of eligible comparisons, then rank moves of at least 5,000 mesos in
+either direction by percentage change, with absolute change breaking ties.
+Show up to ten per direction, with both medians and sale counts on the rows and
+actual comparison times above the list. The same thresholds apply to Daily and
+Weekly. Sparse samples remain available for Item History. Empty or missing
+history stays explicit, including the initial collection week.
+
+Prices slides the complete regular content and Top Movers through a fixed
+viewport below the search and market controls. Both directions retain their
+scroll position and a rapid reversal continues from the visible offset.
+The report reads local checkpoints on one replaceable background job while
+the view is active. Changing a ranking filter animates the results inside the
+same space for rows, pending data and unavailable dates. Archive refreshes
+retain item identities and the visible anchor. Selecting a ranked item opens
+the normal detail card with a return action. The list uses the shared
+thumbnail cache and reads only the local archive.
 
 ### Selected-item market detail
 
 `market_listings.py` validates exact Classic World listing identities, units,
-publication times and whole-number asking amounts. `sale_history.py` validates
+publication times and the displayed asking amounts. `sale_history.py` validates
 the corresponding bounded daily sale series. `ListingService` owns a shared
 15-minute positive/empty/failure cache, one native helper and one bounded disk
-worker. A visible Where seen or History subtab requests the same exact-item
-response. The helper shares one same-origin fetch script across WebKitGTK and
-WebView2 and projects normalized sighting rows, daily aggregates and anonymous
-sparse-day prices within the existing output and deadline limits. Both Prices
-and Database use the same lazily built subtab widgets, including exact catalog
-selections without a downloaded database. Hidden/minimized pages release demand.
+worker. A visible Where seen tab or Reported sales view requests the same exact-item
+response. The common WebKitGTK and WebView2 helper opens the selected public item
+page in its isolated web view. It validates the Classic World item document
+and reads the default **Where to buy** table after the page loads its shop
+reports. Local Show more controls expand the table. The projection follows
+the site's order and preserves copies, reported availability and channel
+uncertainty. Promotional rows and raw sales never enter the table.
+
+`market_listings.py` accepts the ordered page only when its count matches
+and each row passes validation. The ordered form is versioned separately
+from the item document. A successful table replaces previous rows, including
+when it is explicitly empty. An incomplete or unrecognized table retains
+the previous list with its original time. Reported sales can still update
+independently from the validated item document. Older caches retain their
+previous format until a successful lookup.
+
+The shared native reader normally requires a positive whole asking amount. When
+the structured unit price of a multi-item bundle is fractional, the reader
+checks the printed amount in that row's price cell. It accepts the displayed
+whole value only if it differs by at most half a meso. A single item or a
+per-set listing cannot use this exception. A separate case covers a decimal
+unit price explicitly printed on a multi-item bundle. The helper passes
+the printed text and numeric amount together. Python verifies their
+agreement on receipt and reload. This exception is confined to Where seen.
+Price comparisons, in-game labels and sale history remain independent.
+
+A failed table can carry a fixed reason for an unverified price, an invalid
+row or an incomplete list. The listing service retains that reason across
+cache reloads and distinguishes it from a timeout, transport or storage
+failure. Earlier failure records show a generic message. A successful
+response clears the warning. See the [Silver Ore checks](VERIFICATION.md#silver-ore-bundle-prices--2026-12-15).
+
+`ItemDetailTabs` binds to the outer Prices or Database viewport. The stable
+summary, tab bar and margins determine spare height. Where seen and Sources
+use up to 640 logical pixels and History up to 380. Overview keeps its natural
+height. A resize during a transition defers remeasurement until the slide and
+height animation finish. Where seen pins its toolbar outside the list viewport.
+The filters have 90- and 110-pixel width caps and shrink on smaller panes.
+The count, check age and action slots keep the list anchored through a refresh.
+
+`refresh_ui.py` owns display feedback for the market, listings, individual
+positions, price history, app and database checks and workbook operations.
+The existing service and worker states supply demand. Starting an operation
+arms a 150 ms delay on a visible surface. A short operation cancels the delay
+without flashing a result. A longer operation rotates a gold arrow every
+900 ms or sweeps a light behind the chart. Button icons briefly show a
+check or warning for 1.2 seconds after completion. Indicators reuse fixed
+geometry, invalidate only their host and any active slide image, and never
+start network, capture or OCR work. Hidden and minimized surfaces stop
+animation and timers. Reduce motion keeps static feedback. A rebound item
+or a collapsed position releases previous feedback.
+Full-width offers use a two-line row when location and price fit together.
+One selected map scales to the available width and height.
+
+Prices and Database show one scrollable list, FM room before channel, with
+no Lupin seller preference, 30-minute filter or 100-offer cutoff. The visible
+age timer updates labels without network activity. Both views defer demand
+while hidden and share the 15-minute cache and manual Refresh action. These
+are public sightings, so current in-game availability remains unverified.
+
+The item helper accepts an optional `--preview-rows` switch. It can send
+one short JSON line containing the first visible batch while the site expands
+the full table. `ListingFetcher` consumes that line separately, keeping the
+final document checks intact. `ListingService` validates the batch against
+the in-flight item and exposes it only without a saved snapshot. A preview
+never enters storage, history or the comparison engine. Only the complete
+response can replace a previous list. Prices and Database share the
+`whereSeenOrder` preference. Newest is the default, Cheapest is the other
+option, and ties preserve the returned order. Channel filtering is local
+to the current item.
+
+Clicking an eligible listing leases the existing helper for the selected
+public shop page. One request runs at a time and only the latest pending
+click survives. Closing, switching or hiding the selection releases pending
+work. The service keeps up to 16 reports in memory for 15 minutes each.
+`shop_detail.py` validates the market, seller, matched channel and room,
+position report age, listing status and map image. Missing or uncertain
+locations and inactive offers skip the lookup. The item sighting can be
+older than the 15-minute cache or have approximate timing. A matched shop
+report must still be less than two hours old. Older positions carry the
+shop age. An explicit Refresh can invalidate the expanded position after
+30 seconds. Both helpers wait up to four seconds for the public marker. The shared native helper reads the position from the selected shop
+without extracting merchandise. `listing_rows.py` animates one clipped
+position view under the selected listing. Missing and conflicting reports
+have separate messages and no pin.
+`shop_panel.py` places the marker within the actual aspect-fitted source
+image. Reported position and price are always separate from current in-game
+observations. A changed item or offer cannot inherit another seller's pin.
+See [shop position safeguards](docs/MARKET_LISTINGS.md#seller-reports-and-room-maps).
+
+Item History opens on `DailyReferencePanel`. The selected item's archived dates
+load on one cancellable worker. Prior dates use the shared series. Today's dot
+uses the latest comparable local publication on today's UTC date and shows its
+actual source time. A live refresh replaces that dot without adding a saved date.
+`PriceHistoryPanel` derives its reported-sale range choices from the accepted sale rows and
+the item's source publication date in UTC. It offers 7d and All available only
+when each view has data and the wider view adds earlier rows. The chart uses the
+first and last dates in the selected view for its axis, keeps gaps between
+nonconsecutive dates, and centers the points when only one date is available.
+Range changes use the cached series locally. Daily reference and Reported
+sales share a chart height within the available item viewport. Each view requests data only while
+selected. A failed archive read retains any accepted series and can retry when
+the view is reopened.
 See [the complete lifecycle and limits](docs/MARKET_LISTINGS.md).
 
 ## Prices and watched items
@@ -512,7 +702,7 @@ they never create an annotation or take over the Prices list. Inventory-primary
 source proofs preserve separate inventory/equipped cards while a shop is open.
 Removed shop annotations are disposed immediately, without a retirement fade
 that could show the prior item's deal colour over a newly scrolled row. Retained
-labels preserve their opacity/animation objects. Inventory/translation cards
+labels preserve their opacity/animation objects. Inventory cards
 retain their normal fades.
 A clipped visible listing can use its verified full description title when the
 same row's catalog candidates agree. No hidden unknown row gains a guessed ID.
@@ -588,11 +778,36 @@ Only an item click opens its larger card and takes space priority. Expanding alo
 
 Thumbnail downloads share a two-request queue, bounded memory/disk caches and negative caching. Cached images are used immediately without waiting for a network signal. No fetched thumbnails ship.
 
-## Tracking and translation
+## Tracking
 
-Tracking starts stopped. Explicit Start enables EXP sampling once a second and
-captures the bounded bottom-right pickup log from fresh shared frames. Pickup
-OCR uses a separate invocation of the same native binary, restricted to one
+Tracking starts stopped. Start enables EXP sampling from the status bar,
+normally once a second outside shops. Start also captures the bounded
+bottom-right pickup log from fresh shared frames for mesos and items.
+During a connected, unpaused watch with pickup reading enabled, the stream
+client delivers full frames at a 100 ms interval. Otherwise it uses its
+usual 150 ms interval. A rate change reuses the selected source. Once
+the game is located, the client also requests intermediate pickup samples.
+The target is about 20 observations per second, subject to source cadence,
+display scale, socket pressure and OCR load.
+
+`pickup_transport.py` validates a revision and four bounded rectangles for
+the log, character strip and two HUD guards. The helper packs only those
+RGBA tiles from one OS image. On Linux, extra samples use frames between
+ordinary deliveries, with the workspace offset applied before cropping.
+The capture backend may still produce a full image internally. A pending
+full frame can keep one following pickup packet until delivery. A newer
+full frame supersedes the pair. Applying the region revision after the
+full frame prevents outdated geometry from authorizing an extra sample.
+A congested socket skips the extra packet before copying pixels. On Windows,
+an unscaled matching display can supply one bounding desktop grab 50 ms
+after the full frame, using an OS desktop ID of zero. Other scales keep
+ordinary delivery. Older helpers ignore the extra request. Reconnection,
+source selection and pause revoke stale requests. The GUI checks the
+capture generation, epoch, crop dimensions, mask, age, both guards and
+same-frame identity. Busy queues favor full-frame arrivals. Extra samples
+never renew game detection or enter the shop or EXP paths.
+EXP scheduling and presentation clocks remain independent of this request.
+Pickup OCR uses a separate invocation of the same native binary, restricted to one
 thread and one in-flight crop. `PickupFrames` keeps at most six immutable crops
 in capture order while that worker is busy, separately from shop OCR. At the
 maximum 640 × 300 crop size this retains at most 4.4 MiB of image data, plus the
@@ -603,6 +818,15 @@ without waiting for the ordinary scan timer. Pause, Stop, context holds, source
 reset, known obstruction and close clear the queue. Stop releases that worker
 even when display reading is paused. Timed-out, superseded, covered and
 wrong-generation replies are discarded.
+
+`pickup_visibility.py` protects the log from known window rectangles. A
+margin mask must leave at least 301 clear pixels at the right and the lower
+two thirds of the crop clear in that lane. Deeper coverage holds the log
+and reseeds on return. The mask blacks out full top or left strips without
+changing row coordinates. Mask changes revoke queued and in-flight work and
+invalidate learned scenery. Rows within 15 columns or three rows of a cut
+cannot supply a literal. Losing rows to the mask or seeing no rows below
+a masked top produces a partial read.
 
 Pickup-only results enter `ExperiencePanel.feed_pickups` independently of EXP
 numeric candidates. The existing same-frame visual name proof binds them to the
@@ -621,16 +845,99 @@ and tracking: at most 64 event codes and 240 samples, with no names, OCR strings
 or screenshots. Normal runs do no diagnostics file I/O. The optional developer
 `LUPIN_READER_DIAGNOSTICS` path enables an atomic private JSON snapshot every two
 seconds. See [tracking and reader performance](docs/TRACKING_AND_READER_PERFORMANCE.md)
-for the implementation record and acceptance limits.
+for the implementation record and acceptance limits. Counters separate crop
+admission, queue overflow and rejection, masking, submission, delivery, log
+quality, interruptions and item versus meso candidates, confirmations and
+retirements.
+
+The optional `pickup_replay.py` buffer is separate from diagnostics and
+session history. The Connection details checkbox starts off each launch.
+Only masked or clear pickup crops with matching character proof enter one
+background compressor. Compression can skip frames independently of OCR.
+The in-memory limit is 30 seconds, 300 crops or 64 MiB of compressed data,
+whichever fills first. A timer prunes the buffer even with no fresh crops.
+Pause, context reset, disabling the option and shutdown clear the buffer.
+Explicit Save locally writes a ZIP with raw RGBA crops compressed with zlib,
+relative times, dimensions and numeric pickup counters. Other text visible
+within that rectangle can be present in the images. No name proof or OCR text
+field accompanies them. The app never uploads these files.
 
 The pickup reader supplies per-line geometry, kind and normalized visual evidence.
-Actual EXP, party-bonus and item-receipt messages anchor scrolling without adding
-currency. White glyphs fading over colored scenery use local blue-channel
-contrast; yellow EXP text is handled separately. Up to 256 normalized patterns
-are cached; pressure evicts failed masks before successful recognition instead
-of clearing the cache. Exact cache lookup spans every candidate row before OCR.
-Each job permits at most four new OCR calls and a soft 50 ms work budget checked
-between calls; a single inference cannot be preempted. Newest rows get first
+EXP and party-bonus log messages serve only as scrolling anchors. Item receipts
+also anchor scrolling and carry the displayed name, category and quantity from
+the existing OCR pass. Only complete literal meso messages supply currency.
+
+The native reader first checks the available log crop for the 11-pixel
+closing parenthesis and its diagonal shadow. `pickups/notice.rs` samples each
+ending separately and uses its color and contrast to isolate the line. Rows
+in one stack share a right edge and a 14-pixel pitch. White and yellow can
+alternate and fade at different rates. The measured contrast travels with
+the row, including a still-unreadable row. The median difference between
+the ending and its shadow estimates opacity. Up to five masks separate the
+letters from terrain using color, palette and diagonal shadow evidence.
+
+`pickups/lettering.rs` recognizes the fixed English messages from their
+column strokes. A full-width phrase can tolerate up to six changed pixels
+in the fixed words. The sign, every numeral and the closing mark must still
+match. A recognized but damaged numeric field stays unresolved unless
+another mask gives a complete reading. Two conflicting complete readings
+are rejected. On Use, Etc and Equip receipts, a recognized multiplier and
+category constrain cached and new OCR results. An incomplete digit in a
+recognized quantity field cannot be shortened into a smaller quantity.
+For supported native suffixes, `pickups/item_letters.rs` reads supported
+native letter strokes and spacing from this frame. A complete name,
+category and quantity can bypass neural inference. Unsupported names and
+formats continue through bounded OCR. Conflicting exact masks stay unknown.
+
+`pickups/trail.rs` keeps the previous native stack in memory. A weak row
+can inherit an earlier visual key only after two matching reads at least
+80 ms apart, compatible ink, position and width, and strong current shadow
+agreement (at least 50 checks and 96% alignment). A moved row needs a separate
+unambiguous anchor. Context, dimensions, invalid timing, loss of the native
+stack or over 1.2 seconds since the last clear read invalidate this support.
+The row remains unknown. A visual continuation supplies no name, amount or
+second literal reading.
+
+When no native stack is isolated the general reader handles other
+scales, faint ink and scenery. White glyphs fading over
+colored scenery use local blue-channel contrast. Yellow EXP text is handled
+separately. When scenery joins the ordinary mask, the reader isolates the two
+ink colours and searches 4–32 pixels in from the crop's right edge. This
+includes notices inset by a visible viewport gutter. The shape of the final
+parenthesis supplies each recovered row's bounds. A majority of recovered rows
+with aligned endings can discard isolated scenery candidates. If bright scenery
+joins several rows into a band taller than one receipt, the reader seeks at
+least two separate closing strokes in the same narrow column, with clear gaps
+on the text side. A band within the ordinary height limit also needs two
+aligned closing strokes to split. This covers adjacent notices joined by a
+short scenery edge.
+The reader then examines the full row, omitting an exposed vertical rail
+separated from the text. Recovered rows share the regular OCR budget and
+literal admission rules. White candidates take priority over recovered yellow
+EXP anchors when neither has a learned meso prefix.
+
+On textured maps the pickup worker can keep an exposed no-notice crop in
+memory with a 64-pixel margin. It compares distinctive scenery samples before
+aligning that background with the current crop. This isolates faint glyphs
+from matching scenery even as the camera pans. The worker learns newly exposed
+pixels when the overlapping log area stays quiet. The margins retain previous
+scenery during a change of direction. An unmatched scene goes through the
+ordinary reader, and changed foreground with no resolved rows is unreadable.
+Changing the source, tracking epoch or coverage revision, or encountering a
+capture gap, clears the background. The prepared image supplies current glyph
+pixels to the same literal parser and arrival ledger.
+
+The row's right-aligned tail supplies the ink threshold for finding candidate
+starts. Pending rows use the same narrow candidate favored by OCR,
+which preserves the visual key when weak scenery changes. Up to 256 normalized
+patterns are cached, with failed masks evicted first. Exact cache lookup spans
+every candidate row before OCR.
+Each native pass permits at most four new OCR calls and a soft 50 ms work
+budget checked between calls. A single inference cannot be preempted.
+A deferred white receipt can get one retry on the same worker-owned crop
+when no newer crop is queued, the first pass took under 120 ms and the
+capture age is under 250 ms. The original deadline, timestamp and identity
+remain in force. Only one result reaches the ledger. Newest rows get first
 ordinary work. Up to four prefixes learned from complete literal meso messages
 prioritize new candidate amounts ahead of noisy receipts. These exact pixel
 prefixes are scheduling hints only: they supply no amount, message, identity or
@@ -638,13 +945,151 @@ arrival proof. The complete strict literal parser and independent observations
 still authorize every counted amount. Unreadable or deferred right-aligned rows
 retain unknown visual evidence, distinct from a proven empty log.
 
-A bounded arrival ledger follows individual lines through upward scrolling, preserves short-lived pending arrivals, distinguishes repeated equal amounts and never confirms a new currency amount from unknown visual evidence alone. A changed, independently recognized bottom slot can prove a replacement burst; this proof cannot promote recovered historical lines above shared anchors. Existing lines are seeded on Start/Resume, after actual coverage loss and after known obstruction. There are at most 96 active records and 301 recent-rate buckets. Frames and chat are not persisted in normal operation. Totals describe confirmed visible pickups, not profit or wallet changes; genuinely unseen or unresolved arrivals can still be missed. Legacy saved runs retain their wallet basis; new history/CSV records use pickups and record coverage gaps.
+The item receipt parser accepts a misread `?` in the `x` marker slot, including
+when OCR joins the marker to the name. The quantity and `earned. (Category)`
+suffix still need literal readings. Focused white-ink masks use sharper
+resampling, and the cache distinguishes that path from ordinary OCR. When OCR
+confuses a single unit with the letter l, the reader checks every column of
+the multiplier, numeral 1 and full Use or Etc ending in that same image. If
+that check fails, one alternate scale may retry within the existing budget.
+Both checks require the same item name, category and literal quantity. Every
+result still needs two agreeing observations of the same arrival before credit.
 
-Unknown arrivals remain pending instead of being consumed as non-currency
-anchors. A recovered amount requires two fresh consistent literal observations
-at least 80 ms apart; unknown visual observations do not satisfy that requirement.
-An unknown row already visible at Start/Resume remains seeded even when its
-amount is later recognized. The existing two-second pending limit still applies.
+A bounded arrival ledger follows individual lines through upward scrolling and
+distinguishes repeated receipts. When equally many rows match two displacements,
+prefer the one with fewer conflicts between recently visible lines and the
+currently readable slots. A full log can scroll while its row count stays
+constant. A repeated EXP sequence cannot hold the log in place across a
+conflicting new receipt when the old suffix moved up intact. A fresh pending
+receipt with identical visible strokes takes priority over older EXP matches.
+A new receipt above two stale EXP matches needs a recent intact EXP-only
+baseline covering those slots and no intervening receipt.
+
+`pickup_motion.py` compares recent native-size lines at each position.
+A dimming bottom receipt can rule out an apparent scroll caused by a
+reappearing older row. A common upward shift and a bright contiguous tail
+can separate consecutive equal receipts. A pending bottom can move above
+one or several new lines in one frame. A single new line must be distinct
+and brighter by at least 12 contrast units. Older slots predating the
+pending observation cannot veto its movement. A second plausible recent
+copy still vetoes the shortcut. A lone dim line above an unknown fading
+bottom cannot move the entire stack by matching a more recent duplicate. When a partial view hid the anchors, a bright replacement tail
+requires a recent intact baseline, at least two changed slots and a new
+literal. A quantity change alone is insufficient. The general matcher
+remains available when native contrast or geometry is missing.
+
+A returning pair can reattach a pending receipt between its independently
+matched predecessor and a fixed new bottom. For a bright burst that hides
+the prior stack, the ledger can retain one proposal for the next observation
+within 450 ms. Confirming it requires a returning, dimmer anchor at the
+exact projected displacement and two literal readings in the new slots.
+Two distinct dimming observations of an established bottom or a pair
+of aligned dim endings can establish the old ending before a complete fresh burst.
+
+The ledger retains the last intact scroll reference across an omitted
+interior or bottom slot. A missing bottom no longer moves the physical
+baseline upward or renews its timestamp. A bright native item-to-meso
+or meso-to-item change can establish replacement at contrast 230 or higher
+with a rise of at least 25. A same-kind solitary receipt still requires
+a rise of 40, and a changed item quantity alone cannot prove arrival. A fading log sometimes leaves just a
+high line. Two aligned dim closing
+strokes can establish the earlier bottom for at most 1.5 seconds. A subsequent
+complete bright stack below the remnant must end at that same position with
+contiguous rows and no matching old lines to establish replacement. Only
+two agreeing readings can credit any candidate. Pausing, lost coverage and
+restarting clear the evidence.
+
+A newly verified bottom that fades and moves exactly one slot also
+outranks stale anchors from a prior scroll when a different bright literal
+replaces it. An isolated dim upper row preserves a recent lower receipt
+at its measured position until its return or expiry. Two different
+receipt kinds first seen together can corroborate movement if both
+rise together and the adjacent one has its own confirmation.
+
+An initially unknown bottom row can gain arrival proof if it resolves
+to a new literal receipt at the same bottom slot with a recent complete baseline.
+An omitted row inside a burst can recover when the unique former bottom is
+still visibly shifted upward and a newer matched row already proves an arrival
+below it. Rows revealed above that boundary remain unproven. A line whose glyph
+mask remains unchanged retains its identity through a changed OCR result. A
+different quantity on an otherwise stationary item needs separate scroll proof
+to count as another pickup. Existing lines are seeded on
+Start/Resume, after coverage loss and after known obstruction. There are at
+most 96 active records and 301 recent-rate buckets. The ledger counts visible,
+confirmed pickups and records coverage gaps. Legacy saved runs retain their
+wallet basis. Frames and chat stay out of session storage.
+
+New Training history marks `pickup_gap_basis` as `interruptions`.
+The `pickup_gaps` count increases once per loss of established coverage
+through a known obstruction, lost game or character context, worker timeout
+or a returning observation after more than 1.5 seconds without usable log
+evidence. It rearms only after renewed coverage. Manual pauses, unmatched
+EXP and ordinary fading do not create interruptions. During a brief fade
+the panel stays quiet. Sustained unreadable replies can show a retry notice
+after 1.5 seconds. Unknown rows can preserve a position without proving
+coverage has recovered.
+
+`pickup_unconfirmed` counts proven arrivals that retired with a literal
+reading but without confirmation. A map checkpoint leaves pending arrivals
+alive. Ending the watch retires them and saves confirmed pickups even if
+the second EXP reading has not arrived. Neither counter estimates missing
+income. The history tooltip and CSV distinguish them. Older pickup runs
+display **Legacy pickup warnings** and export `legacy_warnings` because
+individual unmatched views used to increment the counter. Existing rows
+remain unchanged. Neither log pixels nor individual causes are stored.
+
+Unknown arrivals remain pending for up to two seconds. A meso amount or item
+name, category and quantity require two agreeing literal observations at least
+80 ms apart. Visual-only observations preserve continuity. A row seeded at
+Start/Resume remains seeded after its contents become readable. These rules can
+leave visible drops uncounted when receipt text stays unresolved or arrival proof
+is lost. Bright or overlapping scene details can still obscure the glyphs.
+The pickup count covers confirmed visible receipts. See the
+[pickup replay results](VERIFICATION.md#pickup-continuity-and-confirmation--2026-12-12).
+
+Item totals stay in the same session and map segments as meso pickups. Each
+breakdown groups receipts by normalized name and inventory category. The
+local released-item catalog expands an explicitly clipped name only when one
+same-category match exists. Normalize the resolved name before comparing
+observations, so its exact and uniquely clipped forms can confirm the same
+quantity. Otherwise the tracker retains the displayed name.
+The Training session header puts the rolling timer beside the tracking controls.
+Character, level, map and History share the row below. EXP and MESO use the same
+three columns, with larger session totals. Both mode places each raw EXP value
+below its corresponding percentage. A reserved notice row shows the active
+pause, warmup or coverage message. Additional current details are in its
+tooltip. The notice can change without moving the metric cards or controls.
+The three Show in game toggles stay visible above the inline Map label and
+Notes fields. The page fits the default window and the 460-pixel minimum width
+at the default height.
+
+All three cards align their heading, caption and value rows. The Items card
+places its rolling total with the EXP and meso gains and keeps View pickups in
+its heading. The latest receipt spans the two rate columns and gives its
+thumbnail, two-line name and quantity a shared value row. The thumbnail and
+name fade together on an item change. View pickups
+opens an alphabetical list of item, category and quantity. The Items card and
+both lists resolve art through the released catalog's unique same-category
+match. The shared image cache supplies the visible latest item and visible dialog rows.
+Unresolved names keep their counts and leave the thumbnail space blank.
+Lookup uses the already confirmed receipt and adds no screen-reader work.
+The live session breakdown and each saved map segment can list up to 512
+distinct name/category pairs. Totals include
+units beyond that list limit. Local history keeps the 500 latest saved segments,
+loads their summaries first and reads the selected item list on demand. Each
+CSV segment row has the unit count and its aggregated item list in the
+`items_picked_up` JSON cell. Pickup receipts give what was received and how many.
+Item value and monster source are outside the saved receipt data.
+
+The optional 26-pixel pickup strip stacks above the EXP and meso overlays and
+uses the same verified game bounds and pause state. It rolls the cumulative unit
+total and the quantity for repeat pickups of the same item. A new name and icon
+crossfade in place, preserving the visible mix if another arrival interrupts.
+Reduce motion applies the latest values immediately. A narrow HUD corner shows
+the total alone. The latest confirmed receipt is session state and follows the
+same pause, map and restart rules as the total. Only the visible detailed strip
+requests its latest unique item image. The shared cache supplies one 18-pixel
+tile to the annotation process in the current drawing command.
 
 One recognition gate applies to automatic and manual capture regions, job submission and result acceptance. Losing verified game bounds creates an automatic hold separate from manual Pause. The active clock is capped at the last verified frame, so a stopped stream does not accrue time while a timeout is detected. Capture-generation and tracking-epoch checks discard late work. Fresh same-frame name proofs also bind pickup-only jobs to an established character without additional OCR. Two fresh matching readings confirm the original character before an automatic return; another client cannot reset the held run. Hidden activity is excluded by rebaselining EXP and seeding the returned pickup log. Numerical EXP failures alone do not remove valid game recognition, and map-history changes preserve totals and pace.
 
@@ -660,13 +1105,41 @@ are unreadable. Visibility holds, explicit screen-reading pause and manual
 tracking pause have separate status text. Completing the pace warmup performs
 no pause, stop, save or session reset.
 
-EXP pace needs 30 seconds of accepted readings; pickup rates need 10 seconds. Covered/rejected intervals can extend the warmup beyond wall-clock time. A bounded four-reading numerical recovery buffer prevents a bad initial total from rejecting correct readings indefinitely. Replacement requires at least three distinct increasing EXP values, two percentages, compatible inferred totals and two seconds of fresh captures for the same identity/level. Unchanged or repeated-time observations cannot vote a different total into place. Reanchoring retains the session and confirmed gains but excludes the untrusted interval. Pause, capture loss, invalid figures and identity/level changes clear the evidence. The UI distinguishes unreadable pixels, unreadable identity, inconsistent values and an unconfirmed level/change.
+EXP pace needs 30 seconds of accepted readings. Pickup rates need ten seconds.
+Covered or rejected intervals can extend the EXP warmup beyond wall-clock time.
+A four-reading numerical recovery buffer keeps distinct compatible EXP values
+for the same character and level. Fresh duplicates maintain continuity without
+displacing evidence. Brief numeric OCR failures can be bridged within the normal
+five-second limit. Reanchoring requires three distinct increasing EXP values,
+two percentages, compatible inferred totals and a span of at least two seconds.
+Pause, capture loss and identity or level changes clear the evidence. Confirmed
+percentage gain survives a level-up whose old raw EXP total is unavailable.
+Raw rates use only intervals with a usable amount, and History marks the missing
+raw intervals. The UI distinguishes unreadable pixels, unreadable identity,
+inconsistent values and unconfirmed changes.
 
 Captured name proofs keep OCR spelling changes from creating character switches. The Python reader derives the name region from the native reader's EXP-figure geometry in the same submitted frame, normalizes contrast, and supplies a bounded word mask plus glyph masks. Matching pixels retain a stable identity key even when OCR alternates Z/2 or misses the name. New raster-scale templates additionally require the same recognized name and corroborating glyph shapes; variants are bounded. Missing evidence holds a known identity, while genuinely changed name pixels require fresh confirmation before the existing switch logic accepts them. No game-window handle or process identity is used, and no name images are persisted during normal operation.
 
 The display spelling can refine within that stable identity from fresh, numerically accepted observations. At least six corroborating votes, 80 percent of the last eight and four consecutive recent votes over two seconds are required. Cached, stale, duplicate, paused and rejected readings cannot vote. The correction updates the baseline, current run and same-key saved JSON records without restarting accounting or changing the two-second numerical snapshot. Legacy records without a matching visual key remain unchanged; opaque keys are excluded from CSV. Consistently incorrect OCR cannot correct itself without new evidence.
 
-Percent is the default EXP unit; raw/both remain available. EXP and meso cards narrow from 316 down to 200 logical pixels to fit the independently verified empty corner left of the HUD; only narrower gaps use the above-HUD fallback. Each card is 56 pixels tall, totaling 114 with the gap. Placement scales capture guards into logical coordinates on both axes and never paints over or exempts them from validation. Bold headings sit above two small rate lines and a larger rolling gain; the percent unit scales with that gain. Timers retain their own header space and the footer retains Level X · ETA. Both mode includes raw gain alongside that footer. Totals align beside a fixed shared unit column, with exceptional long values scaled instead of displacing other text. The meso coin aligns with the percent symbol, and the footer shows the last confirmed pickup. Normal EXP and MESO headers omit the rolling-window basis while warmup, Paused and Log hidden states remain available. Both bold headings start after the plus-sign gutter used by the rates beneath them. The tracking page explains both windows once with “Rates based on the last 5 minutes” below the control row. Positive meso figures include a plus sign; GUI figures use the same green. Coverage-gap counts stay in the GUI. Shop price-change chips share the name row, with more vertical space before the market/last-sale line.
+Percent is the default EXP unit, with raw and Both modes available. EXP and
+meso cards narrow from 316 down to 200 logical pixels to fit the independently
+verified empty corner left of the HUD. Narrower gaps use the above-HUD fallback.
+Each card is 56 pixels tall, totaling 114 with the gap. Placement scales
+capture guards into logical coordinates on both axes and keeps those pixels
+clear. Each bold heading aligns with its small rate lines. The clock has its
+own header space. The EXP footer places raw EXP per hour on the left in Percent
+and Both modes and ETA under the large gain on the right. Raw mode puts its
+hourly figure in the ordinary rate row. Both mode puts the raw session gain
+beside the heading. Large gains share a fixed unit column and scale to fit.
+The meso coin aligns with the percent symbol. The meso footer shows the last
+confirmed pickup. Paused appears immediately, and Log covered appears after
+one second of continuous obstruction. The Training tab shows ongoing
+pickup status and keeps interruption counts in History. The Training page explains the five-minute
+rate basis below the controls and retains the level beside its ETA. Positive
+meso figures include a plus sign, and GUI figures use the same green. Shop
+price-change chips share the name row, with more vertical space before the
+market/last-sale line.
 
 One numeric snapshot supplies panel and overlay gains/rates/ETA every two seconds, with immediate state changes. Elapsed clocks read the same active watch clock every second independently of that snapshot. Both pace windows cover up to five active minutes. EXP's event clock survives map-history segments and pauses; its denominator contains accepted observation intervals. Meso uses at most one aggregate bucket per second, trims buckets outside the recent 300-second interval and projects per-minute/per-hour rates from that window. Session gain, the last pickup and history checkpoints remain independent of the rolling buckets. Its ten-second rate minimum is separate from EXP's thirty-second warmup.
 
@@ -676,116 +1149,12 @@ User Pause freezes the current reading, run, map, rate snapshot, watch totals an
 
 The detected-map header omits a redundant street prefix and shortens overflowing names at the right edge, with the full value in its hover text. Session data and the Map Label field retain the full detected name; manual labels are not rewritten.
 
-The Korean reader scans the detected full game area for a short configurable window, independent of cursor proximity. New scans supersede old work. Matching source pixels retain cards through modest movement; linger and no-result timers are bounded. The Korean original is retained and unstated price/percentage units are not invented.
-
-Bubble, native-history and generic text candidates share the bounded worker budget.
-Colored generic ink is normalized before recognition; verified source roles use
-geometry, explicit speaker/system prefixes or a current captured shop rectangle.
-A bounded event ledger merges an exact same-speaker bubble/chat arrival within
-its short evidence window, prefers a visible bubble anchor and reserves both
-source locations. Verified same-bubble fragments update one event/history row
-atomically, preserving numeric, question, negation and job distinctions. Different
-speakers, separately established repeats and anonymous prose are not globally
-merged. Scanning and finishing use one phase state in both the GUI and overlay.
-
-`chat_scan.py` owns bounded in-memory scan state. Up to twelve recent text bodies
-and their speaker headers can provide a verified first result before full-window
-detection. At most two priority results leave room for new text; the ordinary
-bubble/colored-text queues continue. A 128-entry exact-pixel cache includes English
-and empty reads. History uses exact current foreground glyph bitmaps for cache
-and progress identity, so translucent scenery does not restart every row. Unknown
-or dense palettes retain their raw pixels. Primary recognition retains captured
-antialiasing and the bitmap is only a bounded retry; a confident English row
-needs no further header work. Generic and bubble cache inputs remain unchanged.
-Frame geometry changes clear source bindings. Connected-component
-run edges are extracted once per mask instead of allocating a new padded row for
-every scan line.
-
-`chat_history.py` proposes complete attached-history rows using a paired native
-scrollbar, continuous rails and the HUD-relative baseline grid. The submitted
-`hud` rectangle is a clipped search hint, never a chat/speaker proof. One new
-history row can emit before generic full-window detection, and detected panels
-are excluded from that generic queue. Foreground cores bound pale native text
-over translucent scenery; bright coloured links remain in the row and bright
-channel backgrounds keep their contrast mask. Untouched short rows take early
-turns, while attempted unfinished reads rotate behind other candidates instead
-of monopolizing every frame. Timestamp/channel prefixes are parsed
-before the body reaches translation or event deduplication. CTC character spans
-bound removal of a proven native channel capsule to the header. Accepted history
-headers permit separate message-body reads; salvaging a weak complete row still
-requires confident sender glyphs. Sender and body keep separate pixel anchors.
-Contrast cannot replace an intact header with a malformed timestamp, and broken
-timestamp metadata never reaches translation. Body admission retains the
-original 90% threshold and cancellation is checked between model operations.
-No global username substitution or guessed numeric unit is introduced. Skipping
-a required retry at the frame deadline does not cache a permanent empty read.
-
-`owned_capture.py` locates only Lupin's own control panel/native composer paint
-inside the existing shared frame. Qt top-level coordinates are hints because
-Wayland may return an unknown `(0, 0)` origin. Two separated opaque edge
-descriptors must match current pixels before their client rectangle can exclude
-chat/pickup OCR. The current widget is rendered once before fractional scaling;
-its wordmark/Hotkeys controls or composer title/hint supply the descriptors.
-Cached/reported positions are reverified, full searches have a bounded candidate
-count and failed searches are paced at one second. Missing/ambiguous paint adds
-no exclusion. Weak widget state retains positions only; snapshots stay in RAM.
-There is no OS window enumeration or game-window/process access.
-
-OCR retains at most four single-syllable alternatives from uncertain model
-emissions. An alternative may complete an anchored, known party-request phrase
-only when it preserves all numbers and non-Korean characters. Names are never
-corrected this way; ambiguous phrases remain unresolved. A visible warning marks
-an accepted alternative and the first OCR reading stays in memory. The neural
-model and its weights are unchanged.
-
-`chat_tracking.py` matches meaningful text independently of trailing emphasis and
-bubble padding. The header is checked separately. Static matches are cheap;
-failed matches use a capped local search within 112 pixels, then native-size
-confirmation. Uniform or ambiguous templates reject. No game objects are tracked.
-The arrival ledger remains distinct from the GUI: repeated scans of a continuous
-source update one event, while separately proved arrivals remain distinct. The
-recent-results UI groups consecutive equal same-speaker translations with a
-repeat count and reuses its existing widgets instead of rebuilding all cards.
-
-Complete glossary/party templates remain fast. Partial glossary output no longer
-prevents mixed sentences reaching the local model; known terms and explicit
-numeric roles must survive, otherwise the original/partial result is retained.
-The bundled model still has grammar limits; deterministic templates are not
-reported as neural inference. `translation_layout.py` sizes cards to their text
-at the existing readable font sizes, prefers a five-pixel source gap, avoids
-source/annotation/card collisions where space permits and holds a stable side
-through modest movement. Geometry caching bounds idle placement work. Lost
-source proof freezes the last verified position during the configured linger.
-
-The writer protects exact catalog names and explicit handles before conservative
-trade/party shorthand expansion, uses verified Korean game/town terms and checks
-numeric roles, questions and negation before explicit Translate & Copy. Enter
-freezes the popup's current geometry and enabled palette before a 180 ms fade/slide;
-late previews cannot reflow the departing surface. That dismissal preserves only
-the explicit copy authorization. Escape/edit revokes it. Translating/copied notices
-wait for the surface to leave, occupy its bottom-right corner, crossfade over
-200 ms and expire independently of OCR updates. Both verified int8 model bundles
-remain included. See [Korean notes](docs/KOREAN_CHAT.md).
-
-`composer_overlay.py` presents the hotkey writer in a separate managed, focusable
-surface inside the existing annotation helper. The main `KoreanComposer` remains
-the only draft/translation/clipboard authority; the helper is a presentation
-mirror with bounded UTF-8 messages, opening sessions and monotonic edit sequences.
-Old acknowledgments cannot overwrite newer typing, and geometry/close commands
-remain independent of draft freshness. New openings retire old-surface events;
-helper failure clears its reserved area and cancels an unsubmitted draft's copy.
-
-The native reader exposes the measured HUD footer span. Shared layout puts the
-writer beside that strip at bottom right, narrows to fit, then moves above it
-when needed. Its preview grows upward with a short slide/fade; long previews and
-warnings scroll within the bounded body while input/actions remain accessible.
-Notifications stack above the reserved writer rectangle, incoming cards avoid it,
-and all OCR paths exclude it (including crop/ROI coordinate conversion for price
-reading). The annotation canvas always remains click-through. Desktop activation
-is requested only for the writer, checked on that own surface, and a visible
-click-to-type/native-dialog fallback handles denial. Without fresh capture bounds
-or a running helper, the existing standalone writer remains available. Live
-Wayland/XWayland and native Windows focus acceptance require platform testing.
+`owned_capture.py` excludes Lupin's control panel from pickup OCR only
+where two separated, opaque paint anchors match the current shared frame.
+The wordmark and Hotkeys button supply the anchors. Qt coordinates are hints
+because a movable Wayland window may report `(0, 0)`. Failed searches are paced,
+and cached locations require current verification. Pixel snapshots stay in
+memory. The lookup uses the shared image and Lupin's own widget paint.
 
 ## Presentation, persistence and packaging
 
@@ -826,25 +1195,30 @@ Release requirements match the pinned Qt runtime. Linux staging archives and
 strips non-loaded ELF debug sections; the transformation report and separate
 symbols preserve diagnostic/reproducibility evidence without shipping them.
 
-Inter is bundled for consistent interface/price typography. The GUI uses a small coin for currency words, except MESO on the tracking panel and EXP/Meso Tracking on its tab. Market-price overlays remain plain; the tracking gain uses the same coin asset. Tracking unit coins appear only alongside available numbers. The larger, left-aligned rolling tracking timer shares a borderless row with the tracking controls above both metric panels. The timer adds hours while retaining seconds; its reserved width prevents the adjacent buttons from shifting. Digit-place animation keeps surrounding text/columns steady. Page slides and section transitions are interruptible and respect Reduce motion.
+Inter is bundled for consistent interface/price typography. The GUI uses a small coin for currency words except the MESO heading on Training. Market-price overlays remain plain; the tracking gain uses the same coin asset. Tracking unit coins appear only alongside available numbers. The larger, left-aligned rolling tracking timer shares a borderless row with the tracking controls above both metric panels. The timer adds hours while retaining seconds; its reserved width prevents the adjacent buttons from shifting. Digit-place animation keeps surrounding text/columns steady. Page slides and section transitions are interruptible and respect Reduce motion.
 
 A shared, brighter semibold footer keeps the applicable shortcut in the same
-position across all four pages. It follows customized assignments and the active
-Read/Write translation mode; Database shows its local Ctrl+F search shortcut.
+position across all three pages. Prices and Training use their configured global
+shortcuts. Database shows its local Ctrl+F search shortcut.
 
-Maximization and control-panel pinning are disabled. Fresh default geometry is 27.0833% × 77.7778% of logical screen dimensions (520 × 840 at 1920 × 1080), clamped to available space with a 460-pixel minimum width. Resizes persist as screen-relative fractions; OS DPI is applied once. Valid older custom sizes migrate without losing the preference; desktop-sized/maximized geometry cannot replace a compact preference. Long item/history lists can scroll independently. Tabs use plain labels, warm selected text and a filled active background.
+Maximization and control-panel pinning are disabled. Fresh geometry uses 27.0833% of logical display width (520 at 1920) and the available work area height less a 32-pixel frame allowance. The minimum width is 460 where space permits. Settings → General → Reset window size applies the default on the current monitor, retaining the side. A saved height that fits the work area follows the next available height. The former default proportions migrate to the taller layout. Other manual resizes retain screen-relative fractions and remain bounded by the work area. OS scaling applies once. Desktop-sized geometry cannot overwrite the normal size. Long item/history lists can scroll independently. Tabs use plain labels, warm selected text and a filled active background.
 
-Programs install to `/opt/lupin` or `%LOCALAPPDATA%\\Programs\\Lupin`; launchers/readers use Lupin names. Windows upgrades move the old program directory, preserve additional files, remove obsolete shipped modules and support rollback before commit. Shutdown sends Quit through Lupin's own local pipe and waits for that specific server process to finish unloading; synchronization-only access comes from the pipe's server PID, with no process enumeration or termination. Stable settings/socket/portal IDs preserve data and approved sharing. The WebView2 SDK, loader and official setup bootstrapper have pinned download hashes. Windows setup checks/prepares the shared runtime before closing an existing installation; Linux package dependencies provide WebKitGTK. The browser engine is not bundled. Both runtime/model manifests are pinned; install roots stay read-only in normal use. Private evidence, credentials, screenshots and caches are excluded. See [packaging](packaging/README.md) and [verification](VERIFICATION.md).
-
-The Windows Korean writer registers the existing PySide6 DLL directory before loading CTranslate2, retaining its directory handle for the worker lifetime. This reuses the bundled Microsoft C++ runtime without importing Qt or requiring a system Visual C++ installation. Cold writer startup has a 60-second deadline; individual inference requests retain their 12-second deadline.
+Programs install to `/opt/lupin` or `%LOCALAPPDATA%\\Programs\\Lupin`; launchers/readers use Lupin names. Windows upgrades move the old program directory, preserve additional files, remove obsolete shipped modules, models and inference libraries from the program folder, and support rollback before commit. Shutdown sends Quit through Lupin's own local pipe and waits for that specific server process to finish unloading; synchronization-only access comes from the pipe's server PID, with no process enumeration or termination. Stable settings/socket/portal IDs preserve data and approved sharing. The WebView2 SDK, loader and official setup bootstrapper have pinned download hashes. Windows setup checks/prepares the shared runtime before closing an existing installation; Linux package dependencies provide WebKitGTK. The browser engine is not bundled. Both platform runtime manifests are pinned; install roots stay read-only in normal use. Private evidence, credentials, screenshots and caches are excluded. See [packaging](packaging/README.md) and [verification](VERIFICATION.md).
 
 ## Local reference database
 
-Database is the fourth tab, with Items / Monsters / Skills / Maps / Quests and local prefix search. Items start with category tiles, then subcategories and weapon types. Skills start with illustrated job families and job lists. Search stays available at each depth; Back restores category, query, scroll position and the selected entry's subpage/rank. Main and subnavigation tabs are centered and use the shared selected/hover colors. `reference_widgets.py` provides fixed-geometry list/tile rows, nearby-image demand and interruptible forward/back slides. Search uses the same content fade as Prices.
+Database is the third tab, with Items / Monsters / Skills / Maps / Quests and local prefix search. Items start with category tiles, then subcategories and weapon types. Skills start with illustrated job families and job lists. Search stays available at each depth; Back restores category, query, scroll position and the selected entry's subpage/rank. Main and subnavigation tabs are centered and use the shared selected/hover colors. `reference_widgets.py` provides fixed-geometry list/tile rows, nearby-image demand and interruptible forward/back slides. Search uses the same content fade as Prices.
 
 `reference_data.py` stores verified source blobs, entities and FTS5 in per-user SQLite WAL storage. `reference_service.py` checks the OSMS Classic World version/hash manifest on launch and daily. Changed items/cash/monsters/skills/maps files replace one complete generation atomically. Wrong-world, hash, count, shape, duplicate and identity failures keep last-good records. Raw client presence does not make a record browsable.
 
 `reference_availability.py` imports positive evidence from NiaMeowDB's sourced release indexes and its never-sold cosmetic exclusion, with exact canonical ID/name matching, future-date/closed-test rejection and explicit GM/test/unreleased exclusions. Monster identity also matches level/HP; duplicate encounter variants do not inherit the ordinary monster's status. Validated MesoWatch snapshots can confirm circulation only with exact names/IDs/world, a positive observed-sale sample and a sale since Founder's Access. Catalog membership, client on-sale flags and undated prices are not evidence. Positive records remain after a sale/event ends; ID/name changes invalidate their join. Release indexes refresh daily with bounded pagination and normal error backoff; saved proofs work offline. Known scheduled content requires a verified release update rather than automatically unlocking on a calendar date. This is a conservative sourced view, not an authoritative complete release registry.
+
+The bundled drop pack also carries dated release confirmations for exact item,
+monster, map and quest records. `ReferenceStore` stores those claims with the
+pack digest and joins them against the current catalog after each generation
+change. A post-release catalog is required. A client upgrading from a version
+that already cached the same pack can import the release claims in place. A
+newer bundled pack stays active while the shared copy is an older revision.
 
 `reference_recipes.py` verifies the optional recipe payload against that same manifest and derives only exact, reachable scroll/catalyst outcomes, using the documented crafting cap and already-released ingredients/base/catalyst. User-confirmed sightings have separate provenance. Fresh native item observations can add `screen` evidence only after exact raw identity and current game/panel pixel checks; aliases, presentation retention and manual searches do not qualify. The raw OCR catalog remains separate from the released search catalog. Already-known observations avoid writes and new identities coalesce catalog refreshes. Neither source creates a market price.
 
@@ -858,13 +1232,44 @@ identities and release evidence. Cash notices also check the item's Cash flag
 and retain the date and source of each rotation. Official and firsthand reports
 can establish a historical release, and bad or older generations preserve the
 saved pack. Cached provider reports with measured rates retain those
-observations. Acquisition rows stay separate from direct monster drops. An
+observations. Client manifest dates do not establish drop-table freshness.
+Patch-era drop links come from independent dated reports, remain visible from
+both the item and the monster, and carry an unknown rate unless measured.
+Acquisition rows stay separate from direct monster drops. An
 exact unavailable-item correction masks only the release-index proof in a
 SQLite view. Other positive release evidence continues to qualify the item.
 `reference_relations.py` exposes quest-start grants and completion reward pools
 from the canonical quest record. A separately downloaded workbook can populate
 a bounded per-user supplement. The offline importer validates against the local
 catalog and never executes workbook formulas.
+
+Pack r7 includes optional per-item samples bound to the enclosing exact monster,
+item, date and build. The decoder computes percentages from positive counts
+and rejects malformed, future, duplicate or unmatched samples. A one-time
+metadata check restores samples ignored by older clients on the same revision.
+`drop_evidence.py` keeps one visible row per pair and retains the other citations.
+The latest measured observation supplies the rate. Equivalent wiki samples
+keep their intervals. Votes and mirrors cannot establish a second independent
+measurement. Historical event, disputed, observed, official and reported
+states use text, color and hover details.
+
+`workbook_ui.py` offers one direct public English workbook download or file
+selection. The opt-in automatic check uses a separate daily deadline and
+never approves changes. Review lists additions, changes and removals. The
+worker writes only after Apply, rechecks the saved file fingerprint and uses
+a temporary file in the destination directory. Successful saves rebuild
+the per-user index on the worker and refresh open cards on the GUI thread.
+The private workbook, notes and pickup journal are outside the shared pack.
+`scripts/review_drop_sources.py` compares the public catalog, reviewed
+baseline, wiki observations and optional previous revision without publishing.
+
+`drop_journal.py` derives a searchable, sortable model on demand from the
+existing saved training history. It reads only confirmed item receipts from
+pickup sessions. It requires an exact unique category/name and map identity
+before suggesting a single listed monster. A mixed map can show a list of
+already reported sources. Edited labels, party loot and ground items make
+these leads uncertain. The journal never creates evidence or changes the
+release index, rates or network payloads.
 [Database sources](docs/DATABASE_SOURCES.md#lupin-drop-pack)
 
 `reference_details.py` owns one complete entry widget. Navigating away disposes that widget and all nested controls, fixing the orphaned skill slider. Background drop results update retained list rows without reconstructing the header, rank control, sprite or subpage. Identical core data does not rebuild the view. Actual changed core records preserve rank/subpage/scroll state. Initial stats start populated; subsequent numeric changes roll. Monster Overview / Locations / Drops have separate scroll areas; ordinary item Sources are separate from Overview. Cash cards omit irrelevant drop/NPC-price scaffolding and repeated name-only descriptions.
@@ -873,7 +1278,7 @@ catalog and never executes workbook formulas.
 
 `reference_media.py` retains original decoded pixels in an eight-MiB/128-image LRU. `reference_widgets.py` renders directly at the requested size/device scale: integer enlargement for pixel art, quality downsampling when needed. At most four image requests run; visible rows precede nearby prefetch and obsolete requests yield without creating false negative-cache entries. Up to twelve static landing-page icons can warm while the main window is visible. Disk caching remains 64 MiB/1,024 files, with 30-day freshness and six-hour misses. PNG/WebP byte/dimension/frame limits bound decoding; disk cleanup avoids rescanning on every thumbnail. One selected monster movie uses source timing without a frame cache and pauses when hidden/minimized or under Reduce motion. Downloads remain outside installers/source.
 
-`ReferenceStore.catalog` builds the same released-item identity collection for both manual searches, preserving exact matching domain objects where available. The raw OCR catalog remains separate for recognition. `item_cards.py` supplies the common detailed view to search/selections and automatic inventory/equipment/linked-item descriptions. `EntryDetails` embeds a full-width `PriceCard` summary above sliding Overview, Sources, Where seen and History tabs. Overview uses natural-height, two-column facts and inline requirements. Bounded source and listing views own their scrolling, and History paints a compact interactive chart. Compact player-shop cards open the detailed view when clicked, retaining current or explicitly last-seen asking-price context. Quote updates retain the header, watch control, tabs and stat widgets; changed core records preserve same-item subpage/scroll state. External source and market detail requests follow the selected visible subtab, while Database coordinates shared image demand for the visible manual or automatic card. [ITEM_CARDS.md](docs/ITEM_CARDS.md) defines layout, ownership, demand and offer-context rules.
+`ReferenceStore.catalog` builds the same released-item identity collection for both manual searches, preserving exact matching domain objects where available. The raw OCR catalog remains separate for recognition. `item_cards.py` supplies the common detailed view to search/selections and automatic inventory/equipment/linked-item descriptions. `EntryDetails` embeds a full-width `PriceCard` summary with the image, name, market value and watch button on one row, a fixed sale line and optional offer row above sliding Overview, Sources, Where seen and History tabs. Overview uses natural-height, two-column facts and inline requirements. Bounded source and listing views own their scrolling, and History paints a compact interactive chart. Compact player-shop cards open the detailed view when clicked, retaining current or explicitly last-seen asking-price context. Quote updates retain the header, watch control, tabs and stat widgets; changed core records preserve same-item subpage/scroll state. External source and market detail requests follow the selected visible subtab, while Database coordinates shared image demand for the visible manual or automatic card. [ITEM_CARDS.md](docs/ITEM_CARDS.md) defines layout, ownership, demand and offer-context rules.
 
 Database keeps bounded browsing state independently for Items, Monsters, Skills,
 Maps and Quests: query, category, sort, selection, subpage/rank, scroll and a
@@ -899,20 +1304,6 @@ establishes a projection proof or enables unverified markers.
 Database update checks live in Settings and use the manifest/hash comparison, without a forced full refresh. Equipment sorts by class/name/required level; other categories expose relevant type/value/rate orders, monsters level/name, and skills job order without crafting. Monster drops use fixed two-column tiles and preserve subpage/list position across item navigation. `SearchField` supplies the same field geometry and contrasting 28-pixel clear control on both pages.
 
 Market cards read the existing shared snapshot and watch controls, with updates through normal signals. Database browsing never starts individual price requests. Reference, release, drop and market refresh ages stay separate. Raw map placement counts mean spawn points, not server respawn timing; community samples are not official server probabilities.
-
-Korean scans now prioritize exact new/changed candidate pixels, then the least
-recently examined candidates, in a 192-entry visit ledger. This replaces the
-positional cursor/generation reset in the worker; cancellation still uses the
-monotonic request identity and latest-frame slot. The existing exact-pixel OCR
-cache and verified-source templates remain separate and bounded. Cadence is
-measured from request start, with a 50 ms floor after slow passes and 250 ms for
-idle/fast passes. Translation history groups consecutive equal arrivals before
-presenting newest-first cards and retaining an older visible scroll anchor.
-Complete recruitment templates preserve explicit boss/action/once/occupancy and
-bonus/rush/any-party intent; unknown prose retains protected-noun and numeric
-validation before partial fallback. No model files, game access or input paths
-change.
-
 
 ## Session history and expanded references
 
@@ -983,8 +1374,12 @@ are introduced.
 capture pixels, before title contrast preparation. Left/right hypotheses require
 repeated side strokes and a horizontal cap terminating at its corners. An interior
 inventory rail visible through the translucent body cannot supply that boundary.
-Owner text can move the item title below the usual header position; the actual
-frame cap remains independent. A separately framed comparison can complete a
+A crafted item's title can sit below the owner. A partial marker uses its
+own measured height and position. If the marker disappears on one side of
+a comparison, a fully capped pane checks its own centered gold inscription
+to distinguish the ordinary title from the lower item line. Neither the
+inscription nor the neighbouring pane supplies the name. A separately
+framed comparison can complete a
 partly visible neighbour or split an enclosing common-rim union, without borrowing
 its title. `tooltip_association.rs` binds these frames to inventory sources.
 The inventory need not touch the capture edge, and the comparison's right edge
@@ -995,10 +1390,22 @@ and align at either their tops or fitted bottoms. Incomplete sibling recovery
 keeps the narrower top-aligned, similar-width family; arbitrary separated or
 offset panels cannot establish a positive role. Unsupported or ambiguous layouts are rejected rather
 than choosing the closest title. Verified standalone inventory descriptions carry
-the same cell/header binding. Single/equipped/linked descriptions outside that
-source retain their ordinary path, with explicit `tooltipPanel` geometry when a
-complete frame is available. Marker-free primary headers require the existing
-independent frame proof; unsupported inventory layouts remain outside the override.
+the same cell/header binding. Given a verified cursor slot, the reader can search
+for a rail up to 960 logical pixels from the pane's left edge. A title marker
+outside the standard pointer radius needs a measured frame near the source cell
+or a frame immediately adjoining that pane. Without a verified source, the
+wider geometry can reject a comparison pair when two title markers are visible.
+Ordinary unbound descriptions use the standard 740-logical-pixel search and
+carry explicit `tooltipPanel` geometry when a complete frame is available.
+Marker-free primary headers require the independent frame proof.
+
+At the right boundary of the detected game area or capture, a capped inventory
+pane can retain its frame proof when up to one scaled width of the outer stroke
+is clipped. The reader measures the exposed middle and inner strokes along the
+rail and both visible top corners. Optional `frameRightTrims` metadata carries
+the measured clip per pane. Python checks the boundary and the remaining strokes
+in the submitted and current frames, accounting for Lupin's own paint. Title,
+hovered cell and comparison ownership still require their independent proof.
 
 One proven pair also retains its panel-body geometry independently of its title
 markers. Repeated loss of a primary marker or the primary frame cannot restore
@@ -1108,8 +1515,15 @@ and is not a cache of former cards.
 Inventory source-cell comparisons exclude the measured animated hand footprint,
 including its top outline seven native pixels above the hotspot. Rust metadata
 and Python source/title masks round the same 32-pixel width and extended top
-outward, retaining the previous bottom/right boundaries. All remaining cell
-pixels and title/header/frame proofs remain current. A narrow exposed strip can
+outward, retaining the previous bottom/right boundaries. At 1× the 32 × 37
+rectangle can hide most of a 32 × 32 cell. Only when it leaves fewer than
+16 shared interior pixels may two verified native hands refine the exposed
+region. Both frames must match one of the measured palm and outline patterns
+at their respective hotspots, with no Lupin paint crossing either cell.
+The tighter mask still needs 16 matching interior pixels. Other scales,
+unverified hands, shop rows and titles keep the conservative rectangles.
+All remaining cell pixels and title/header/frame proofs remain current.
+A narrow exposed strip can
 remain authoritative with at least 16 exactly matching native pixels (scaled
 with source size), alongside the independent title/header/frame proofs. The
 minimum is checked before the exact-byte fast path so a wholly hidden cell
@@ -1137,17 +1551,23 @@ per-user data and requires no network request.
 ## Application updates
 
 `settings_ui.py` owns the reusable, modeless preferences dialog. General, Prices,
-Tracking, Translation and Updates use the same cards and `AnimatedTabs` as the
+Tracking and Updates use the same cards and `AnimatedTabs` as the
 main pages. Each page has an independent bounded viewport for short displays;
 the normal 520 × 660 dialog also fits at 460 pixels wide without scrolling.
-Preferences apply through the existing main-window callbacks. Translation timing
-and enable controls synchronize in both directions with blocked duplicate
-signals, without starting a scan or reloading models when Settings opens.
+Preferences apply through the existing main-window callbacks.
 Market-refresh timing and application-update timing remain separate. Opening
 capture tools hides the dialog first; no new capture or background work starts
 merely by opening preferences.
 
 `update_service.py` owns one background release/check/download job and the launch/Settings timer. `updates.py` validates exact GitHub assets, pinned OpenSSL Ed25519 signatures, sizes and hashes. `update_delta.py` reconstructs native artifacts with bounded 8 MiB prefix chunks. `update_ui.py` and the tray expose update controls without reflowing Prices. Native installation runs only after a verified download and explicit user action; Linux additionally authenticates through the fixed root-owned helper and re-verifies the payload before the GUI closes. Windows uses its per-user installer; old portable swap code remains compatibility-only. Capture compatibility is an explicit signed field; tracking starts stopped after restart. See [update architecture and release preparation](docs/UPDATES.md).
+
+The two update views can close independently of their shared job. The main
+window and tray Quit show one nonblocking confirmation during download and
+preparation. Keep updating is the default. Confirming a quit cancels the job
+and releases an uncommitted helper. Installer IPC and OS session exits use the
+normal shutdown path. If the helper becomes ready while the prompt is open,
+commit dismisses it and Lupin closes itself. The helper waits for the app pipe
+to close, then owns installation and relaunch.
 
 `update_attention.py` owns the Settings button's repeating watched-item-style
 pulse and internal shimmer while an update offer exists. Animation invalidates
@@ -1164,7 +1584,10 @@ own scroll areas, lists and scrollbars. One 125 ms animation accumulates/retarge
 wheel motion; native pixel/gesture scrolling and scrollbar/programmatic changes
 stay direct. Hide cancels motion and Reduce motion bypasses easing. Reference
 lists coalesce image-demand work during movement while retaining nearby-image
-prefetch. Prices item opening and clearing retain the full 130 ms composited
+prefetch. `ThumbnailReveals` crossfades newly delivered artwork in its existing
+slot over 120 ms. It shares one short-lived clock per list viewport and repaints
+only visible image rectangles. Cached images, hidden views and Reduce motion
+settle without a fade. Prices item opening and clearing retain the full 130 ms composited
 fade/lift transition. The common factory initializes its actual quote/offer once.
 Number rolls cache glyph advances and wrapped labels retain up to eight measured
 heights, invalidated by text, font/style and geometry inputs. Resting labels do
@@ -1186,8 +1609,11 @@ when its updated signal invalidates them; pending/error text stays live. Hidden
 Where seen and History build their bodies when selected. Bounded sighting
 records use one virtual painted viewport with shared age-roll/fade clocks and
 visible-row painting. History paints the loaded date range in one widget.
-`card_summary_motion.py` reuses the existing owned-surface observers for two
-small live summary images during detail-tab movement. The name/price sections
+`card_summary_motion.py` reuses the existing owned-surface observers for the
+name, value, metadata and visible watch button during detail-tab movement.
+The watch button follows the wrapped title and the market caption and
+rolling value align to the right. Each changed part renders directly onto
+the card background, preserving antialiased edges on the meso icon. The name/price sections
 stay at the top while the body retains its slide and height clocks; unchanged
 summary widgets need not repaint on every resize. Quote/digit, thumbnail and
 button changes update the corresponding section, including shortened text.
@@ -1209,4 +1635,48 @@ retained fields without switching views. Only visible details supply external
 source/listing demand; on-screen descriptions can take that role while the manual
 card is hidden. This navigation has no capture or offer-verification authority.
 
-The Prices scroll area reserves a narrow constant gutter and paints no empty scrollbar; scrollbar visibility cannot change card width or end a transition. A brief unknown name in the same proven shop slot inherits only the prior GUI presentation for two seconds. Its raw observation remains unknown. Masked shop-title identity can use only its exact captured list slot plus independent exposed shop guards and a native description body. Descriptions from shop rows never create a separate price reference. The Prices list and current-page labels keep their existing widgets and keys through hover changes.
+The Prices scroll area reserves a narrow constant gutter so scrollbar visibility
+cannot change card width or end a transition. A brief unknown name in the same
+proven shop slot inherits only the prior GUI presentation for two seconds. Its
+raw observation remains unknown. Masked shop-title identity can use only its
+exact captured list slot plus independent exposed shop guards and a native
+description body. Descriptions from shop rows never create a separate price
+reference. Matching verified card keys retain their widgets through hover changes.
+
+Cursor and pane geometry update the game overlay. The Prices card key uses the
+displayed item and quote, so movement within a verified item starts no card
+replacement. Clearing the displayed hover also invalidates the reader's
+description rectangle and its reuse proofs. A pointer return makes the latest
+frame eligible for the normal read schedule, even when its pixels match the
+previous capture. The control panel keeps the card independently during
+its two-second grace. `ActiveCards` compares incoming item, page and slot keys
+against the retained cards when deciding whether a new source can end that
+grace. A recovered listing on the same page leaves the deadline in place.
+
+`CardArea` uses a temporary painted surface for structural changes. Both
+the surface and `CardMorph` use the background from the already styled
+parent. That same colour fills erased card rectangles and the backing for
+interrupted snapshots, including when the selected search result changes.
+The temporary widget's initial Qt palette can still be light before it is
+shown. See the [Prices redraw and search checks](VERIFICATION.md#white-flash-when-switching-search-results--2026-12-03).
+
+## Weekly usage count
+
+`weekly_usage.py` uses the control window's one-second tick and the existing
+fresh Classic World recognition guard. The app samples the guard only while
+live reading is active. The **Share weekly usage count** setting defaults on
+and applies immediately. A saved choice takes precedence over that default.
+The visible description explains the weekly usage signal. Its tooltip and
+accessible description name both fields in the report.
+A single background HTTPS request per successful
+report sends the UTC week and a per-week code derived from a local random seed.
+The seed stays in per-user settings. Retry scheduling and successful week
+records also stay local. An unsuccessful request backs off for 24 hours.
+Test sessions in the private QA environment skip the production transport.
+
+`services/usage` contains the separate Cloudflare Worker and its D1 schema.
+The Worker accepts only the current week and a fixed-length code. A unique
+database key deduplicates retries and a trigger increments the aggregate in
+the same transaction. The public route returns just a status. Observability
+is disabled. A daily UTC job removes codes for closed weeks. The owning account
+can query the remaining aggregates. See [privacy, retention and operations](docs/USAGE_COUNT.md).

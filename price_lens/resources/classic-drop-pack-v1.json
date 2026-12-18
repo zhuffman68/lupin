@@ -1,10 +1,426 @@
 {
   "schema_version": 1,
   "market": "Classic World",
-  "revision": 3,
-  "published_on": "2026-11-30",
+  "revision": 7,
+  "published_on": "2026-12-18",
   "data_license": "CC BY-NC-SA 4.0 for the curated data, see docs/DATABASE_SOURCES.md",
   "reports": [
+    {
+      "monster": {"id": 30, "name": "Fire Boar"},
+      "items": [
+        {"id": 4020000, "name": "Garnet Ore"},
+        {"id": 4000049, "name": "Leather"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Fire_Boar",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 30, "name": "Fire Boar"},
+      "items": [
+        {"id": 4001000, "name": "Arwen's Glass Shoe"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Fire_Boar",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0",
+      "quest_only": true
+    },
+    {
+      "monster": {"id": 36, "name": "Lorang"},
+      "items": [
+        {"id": 4020000, "name": "Garnet Ore"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Lorang",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 35, "name": "Lupin"},
+      "items": [
+        {"id": 4000049, "name": "Leather"},
+        {"id": 4003002, "name": "Stiff Feather"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Lupin",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 38, "name": "Zombie Lupin"},
+      "items": [
+        {"id": 4000049, "name": "Leather"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Zombie_Lupin",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 15, "name": "Axe Stump"},
+      "items": [
+        {"id": 4031069, "name": "Plant Fossil"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Axe_Stump",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0",
+      "quest_only": true
+    },
+    {
+      "monster": {"id": 3, "name": "Blue Snail"},
+      "items": [
+        {"id": 4020001, "name": "Amethyst Ore"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Blue_Snail",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 20, "name": "Dark Axe Stump"},
+      "items": [
+        {"id": 4031075, "name": "Stump's Teardrop"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Dark_Axe_Stump",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0",
+      "quest_only": true
+    },
+    {
+      "monster": {"id": 11, "name": "Dark Stump"},
+      "items": [
+        {"id": 4020000, "name": "Garnet Ore"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Dark_Stump",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 13, "name": "Green Mushroom"},
+      "items": [
+        {"id": 4031068, "name": "Animal Fossil"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Green_Mushroom",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0",
+      "quest_only": true
+    },
+    {
+      "monster": {"id": 18, "name": "Jr. Necki"},
+      "items": [
+        {"id": 4000018, "name": "Jr. Necki Skin"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Jr._Necki",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 7, "name": "Slime"},
+      "items": [
+        {"id": 4031047, "name": "Omok Piece: Slime"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Slime",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0",
+      "quest_only": true
+    },
+    {
+      "monster": {"id": 17, "name": "Stirge"},
+      "items": [
+        {"id": 4020000, "name": "Garnet Ore"},
+        {"id": 4003002, "name": "Stiff Feather"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Stirge",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 17, "name": "Stirge"},
+      "items": [
+        {"id": 4031007, "name": "Broken Mirror Glass"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Stirge",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0",
+      "quest_only": true
+    },
+    {
+      "monster": {"id": 22, "name": "Wild Boar"},
+      "items": [
+        {"id": 4000049, "name": "Leather"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Wild_Boar",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 21, "name": "Zombie Mushroom"},
+      "items": [
+        {"id": 4000020, "name": "Charm of the Undead"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Zombie_Mushroom",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 10, "name": "Ribbon Pig"},
+      "items": [
+        {"id": 4000008, "name": "Pig's Head"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Ribbon_Pig",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 10, "name": "Ribbon Pig"},
+      "items": [
+        {"id": 1040024, "name": "Orange Split Piece"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Ribbon_Pig",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v1.0.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 12, "name": "Octopus"},
+      "items": [
+        {"id": 4031054, "name": "Omok Piece: Octopus"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Octopus",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v0.9.0 · CC BY-NC-SA 4.0",
+      "quest_only": true
+    },
+    {
+      "monster": {"id": 12, "name": "Octopus"},
+      "items": [
+        {"id": 1002048, "name": "Red Thief Hood"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Octopus",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v1.0.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 8, "name": "Pig"},
+      "items": [
+        {"id": 1060004, "name": "Brown Lolico Pants"}
+      ],
+      "source_name": "MapleClassic Wiki contributors",
+      "source_url": "https://mapleclassic.wiki/wiki/Pig",
+      "evidence": "reference",
+      "checked_on": "2026-12-18",
+      "context": "Archived Classic World report · v1.0.0 · CC BY-NC-SA 4.0"
+    },
+    {
+      "monster": {"id": 800035, "name": "Darkwood"},
+      "items": [
+        {"id": 4130000, "name": "One-Handed Weapon Crafting Catalyst"},
+        {"id": 4130001, "name": "Two-Handed Weapon Crafting Catalyst"},
+        {"id": 4130002, "name": "Armor Crafting Catalyst"},
+        {"id": 4130003, "name": "Scroll Crafting Catalyst"}
+      ],
+      "source_name": "MapleStory Classic Wiki · Classic World reports",
+      "source_url": "https://msclassic.world/en/mobs/800035/",
+      "evidence": "reference",
+      "checked_on": "2026-12-18"
+    },
+    {
+      "monster": {"id": 30, "name": "Fire Boar"},
+      "items": [
+        {"id": 2070001, "name": "Wolbi Throwing Stars"}
+      ],
+      "source_name": "MapleStory Classic Wiki · Classic World reports",
+      "source_url": "https://msclassic.world/en/items/2070001/",
+      "evidence": "reference",
+      "checked_on": "2026-12-18"
+    },
+    {
+      "monster": {"id": 35, "name": "Lupin"},
+      "items": [
+        {"id": 2070003, "name": "Kumbi Throwing Stars"}
+      ],
+      "source_name": "MapleStory Classic Wiki · Classic World reports",
+      "source_url": "https://msclassic.world/en/items/2070003/",
+      "evidence": "reference",
+      "checked_on": "2026-12-18"
+    },
+    {
+      "monster": {"id": 45, "name": "Drake"},
+      "items": [
+        {"id": 2070003, "name": "Kumbi Throwing Stars"}
+      ],
+      "source_name": "MapleStory Classic Wiki · Classic World reports",
+      "source_url": "https://msclassic.world/en/items/2070003/",
+      "evidence": "reference",
+      "checked_on": "2026-12-18"
+    },
+    {
+      "monster": {"id": 700000, "name": "Mushmom"},
+      "items": [
+        {"id": 2070006, "name": "Ilbi Throwing Stars"}
+      ],
+      "source_name": "MapleStory Classic Wiki · Classic World reports",
+      "source_url": "https://msclassic.world/en/items/2070006/",
+      "evidence": "reference",
+      "checked_on": "2026-12-18"
+    },
+    {
+      "monster": {"id": 29, "name": "Ligator"},
+      "items": [{"id": 1092023, "name": "Manhole Cover"}],
+      "source_name": "NiaMeowDB · Classic World player report",
+      "source_url": "https://meowdb.com/msclassic/zh-cn/item-db/5701",
+      "checked_on": "2026-12-11",
+      "evidence": "firsthand",
+      "context": "A player reported a drop from a regular Lv. 31 Ligator in The Swamp of Despair II."
+    },
+    {
+      "monster": {"id": 44, "name": "Clang"},
+      "items": [{"id": 2070002, "name": "Mokbi Throwing Stars"}],
+      "source_name": "Classic World player report · Hearth and Hollow",
+      "source_url": "https://www.reddit.com/r/MSClassicWorld/comments/1yh673z/new_star_drop_locations/",
+      "checked_on": "2026-12-11",
+      "evidence": "firsthand",
+      "context": "Reported from regular Clang after the December 9 update."
+    },
+    {
+      "monster": {"id": 46, "name": "Croco"},
+      "items": [{"id": 2070002, "name": "Mokbi Throwing Stars"}],
+      "source_name": "MapleStory Classic Wiki · Hearth and Hollow reports",
+      "source_url": "https://msclassic.world/en/items/2070002/",
+      "checked_on": "2026-12-11",
+      "evidence": "reference",
+      "context": "Classic World community source reported after the December 9 update."
+    },
+    {
+      "monster": {"id": 51, "name": "Wild Kargo"},
+      "items": [{"id": 2070004, "name": "Tobi Throwing Stars"}],
+      "source_name": "NiaMeowDB · Classic World throwing stars",
+      "source_url": "https://meowdb.com/msclassic/item-db/use/throwing-stars",
+      "checked_on": "2026-12-11",
+      "evidence": "reference",
+      "context": "Classic World community source reported after the December 9 update."
+    },
+    {
+      "monster": {"id": 69, "name": "Commander Skeleton"},
+      "items": [{"id": 2070005, "name": "Steely Throwing Knives"}],
+      "source_name": "Classic World player report · Hearth and Hollow",
+      "source_url": "https://www.reddit.com/r/MSClassicWorld/comments/1yhrmru/this_mob_drops_steely_throwing_stars/",
+      "checked_on": "2026-12-11",
+      "evidence": "firsthand",
+      "context": "Early player reports after the December 9 update. The new drop pool is still being documented."
+    },
+    {
+      "monster": {"id": 32, "name": "Jr. Wraith"},
+      "items": [{"id": 2070002, "name": "Mokbi Throwing Stars"}],
+      "source_name": "MapleStory Classic Wiki · Classic World reports",
+      "source_url": "https://msclassic.world/en/items/2070002/",
+      "checked_on": "2026-12-11",
+      "evidence": "reference",
+      "context": "Classic World source reported before Hearth and Hollow."
+    },
+    {
+      "monster": {"id": 37, "name": "Cold Eye"},
+      "items": [{"id": 2070002, "name": "Mokbi Throwing Stars"}],
+      "source_name": "MaplelandHub · Classic World reports",
+      "source_url": "https://maplelandhub.com/classic/en/item/2070002",
+      "checked_on": "2026-12-11",
+      "evidence": "reference",
+      "context": "Classic World source reported before Hearth and Hollow."
+    },
+    {
+      "monster": {"id": 49, "name": "Dark Stone Golem"},
+      "items": [{"id": 2070004, "name": "Tobi Throwing Stars"}],
+      "source_name": "MaplelandHub and NiaMeowDB · Classic World reports",
+      "source_url": "https://maplelandhub.com/classic/en/item/2070004",
+      "checked_on": "2026-12-11",
+      "evidence": "reference",
+      "context": "Classic World source reported before Hearth and Hollow."
+    },
+    {
+      "monster": {"id": 700000, "name": "Mushmom"},
+      "items": [{"id": 2070004, "name": "Tobi Throwing Stars"}],
+      "source_name": "MaplelandHub · Classic World reports",
+      "source_url": "https://maplelandhub.com/classic/en/item/2070004",
+      "checked_on": "2026-12-11",
+      "evidence": "reference",
+      "context": "Classic World source reported before Hearth and Hollow."
+    },
+    {
+      "monster": {"id": 50, "name": "Red Drake"},
+      "items": [{"id": 2070005, "name": "Steely Throwing Knives"}],
+      "source_name": "MaplelandHub and NiaMeowDB · Classic World reports",
+      "source_url": "https://maplelandhub.com/classic/en/item/2070005",
+      "checked_on": "2026-12-11",
+      "evidence": "reference",
+      "context": "Classic World source reported before Hearth and Hollow."
+    },
+    {
+      "monster": {"id": 52, "name": "Tauromacis"},
+      "items": [{"id": 2070005, "name": "Steely Throwing Knives"}],
+      "source_name": "MaplelandHub and NiaMeowDB · Classic World reports",
+      "source_url": "https://maplelandhub.com/classic/en/item/2070005",
+      "checked_on": "2026-12-11",
+      "evidence": "reference",
+      "context": "Classic World source reported before Hearth and Hollow."
+    },
+    {
+      "monster": {"id": 800035, "name": "Darkwood"},
+      "items": [
+        {"id": 1032024, "name": "Firefly Earrings"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TheRoadHomePartyQuest",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "context": "Defeat Darkwood in The Road Home Party Quest for a chance to obtain Firefly Earrings."
+    },
+    {
+      "monster": {"id": 900003, "name": "Delinquent Rudolph"},
+      "items": [
+        {"id": 4031256, "name": "Red-Nose Gift Box"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#MapleClawsGiftBox",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Seasonal drop used to complete the weekly quest for Maple Claws."
+    },
     {
       "monster": {"id": 1, "name": "Tutorial Jr. Sentinel"},
       "items": [
@@ -21,7 +437,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Snail",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2000000, "name": "Red Potion"},
@@ -30,6 +446,14 @@
         {"id": 4000001, "name": "Snail Shell"},
         {"id": 4010000, "name": "Bronze Ore"},
         {"id": 4020000, "name": "Garnet Ore"}
+      ],
+      "samples": [
+        {"id": 2000000, "kills": 103, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2060000, "kills": 103, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 103, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000001, "kills": 103, "observed": 53, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010000, "kills": 103, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4020000, "kills": 103, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -37,13 +461,19 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Blue_Snail",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2000000, "name": "Red Potion"},
         {"id": 2061000, "name": "Arrows for Crossbows"},
         {"id": 4000002, "name": "Blue Snail Shell"},
         {"id": 4010001, "name": "Iron Ore"}
+      ],
+      "samples": [
+        {"id": 2000000, "kills": 105, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 105, "observed": 5, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000002, "kills": 105, "observed": 49, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010001, "kills": 105, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -51,12 +481,17 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Shroom",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 1332003, "name": "Field Dagger"},
         {"id": 2060000, "name": "Arrows for Bows"},
         {"id": 4000003, "name": "Mushroom Spore"}
+      ],
+      "samples": [
+        {"id": 1332003, "kills": 21, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2060000, "kills": 21, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000003, "kills": 21, "observed": 9, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -64,7 +499,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Red_Snail",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 1402000, "name": "Wooden Sword"},
@@ -74,6 +509,15 @@
         {"id": 4000004, "name": "Red Snail Shell"},
         {"id": 4010004, "name": "Silver Ore"},
         {"id": 4020004, "name": "Opal Ore"}
+      ],
+      "samples": [
+        {"id": 1402000, "kills": 181, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2000000, "kills": 181, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2060000, "kills": 181, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 181, "observed": 2, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000004, "kills": 181, "observed": 74, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010004, "kills": 181, "observed": 4, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4020004, "kills": 181, "observed": 2, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -81,7 +525,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Stump",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 1372000, "name": "Wooden Wand"},
@@ -91,6 +535,15 @@
         {"id": 4000005, "name": "Tree Branch"},
         {"id": 4010000, "name": "Bronze Ore"},
         {"id": 4020003, "name": "Emerald Ore"}
+      ],
+      "samples": [
+        {"id": 1372000, "kills": 207, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2000000, "kills": 207, "observed": 7, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2060000, "kills": 207, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 207, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000005, "kills": 207, "observed": 94, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010000, "kills": 207, "observed": 5, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4020003, "kills": 207, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -98,7 +551,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Slime",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 1082003, "name": "Lemona"},
@@ -109,6 +562,16 @@
         {"id": 4000007, "name": "Slime Bubble"},
         {"id": 4010005, "name": "Orihalcon Ore"},
         {"id": 4020005, "name": "Sapphire Ore"}
+      ],
+      "samples": [
+        {"id": 1082003, "kills": 769, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2000000, "kills": 769, "observed": 28, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2060000, "kills": 769, "observed": 7, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 769, "observed": 5, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000006, "kills": 769, "observed": 348, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000007, "kills": 769, "observed": 38, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010005, "kills": 769, "observed": 15, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4020005, "kills": 769, "observed": 2, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -116,7 +579,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Pig",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2000000, "name": "Red Potion"},
@@ -128,6 +591,17 @@
         {"id": 4003002, "name": "Stiff Feather"},
         {"id": 4010006, "name": "Gold Ore"},
         {"id": 4020006, "name": "Topaz Ore"}
+      ],
+      "samples": [
+        {"id": 2000000, "kills": 249, "observed": 10, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2060000, "kills": 249, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 249, "observed": 2, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000008, "kills": 249, "observed": 16, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000049, "kills": 249, "observed": 12, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000062, "kills": 249, "observed": 6, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4003002, "kills": 249, "observed": 14, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010006, "kills": 249, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4020006, "kills": 249, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -135,7 +609,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Orange_Mushroom",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2000000, "name": "Red Potion"},
@@ -143,6 +617,13 @@
         {"id": 2061000, "name": "Arrows for Crossbows"},
         {"id": 4000009, "name": "Orange Mushroom Cap"},
         {"id": 4010000, "name": "Bronze Ore"}
+      ],
+      "samples": [
+        {"id": 2000000, "kills": 184, "observed": 4, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2060000, "kills": 184, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 184, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000009, "kills": 184, "observed": 89, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010000, "kills": 184, "observed": 4, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -150,7 +631,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Ribbon_Pig",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2060000, "name": "Arrows for Bows"},
@@ -160,6 +641,15 @@
         {"id": 4000062, "name": "Animal Fur Bundle"},
         {"id": 4003002, "name": "Stiff Feather"},
         {"id": 4010002, "name": "Mithril Ore"}
+      ],
+      "samples": [
+        {"id": 2060000, "kills": 40, "observed": 2, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 40, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000010, "kills": 40, "observed": 19, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000049, "kills": 40, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000062, "kills": 40, "observed": 2, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4003002, "kills": 40, "observed": 5, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010002, "kills": 40, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -167,7 +657,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Dark_Stump",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2000000, "name": "Red Potion"},
@@ -175,6 +665,13 @@
         {"id": 4000005, "name": "Tree Branch"},
         {"id": 4000011, "name": "Leaf"},
         {"id": 4010001, "name": "Iron Ore"}
+      ],
+      "samples": [
+        {"id": 2000000, "kills": 118, "observed": 4, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2060000, "kills": 118, "observed": 2, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000005, "kills": 118, "observed": 24, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000011, "kills": 118, "observed": 56, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010001, "kills": 118, "observed": 2, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -182,7 +679,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Octopus",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2000000, "name": "Red Potion"},
@@ -190,6 +687,13 @@
         {"id": 4000012, "name": "Octopus Leg"},
         {"id": 4000063, "name": "Fragment of Magic"},
         {"id": 4020002, "name": "Aquamarine Ore"}
+      ],
+      "samples": [
+        {"id": 2000000, "kills": 23, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 23, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000012, "kills": 23, "observed": 11, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000063, "kills": 23, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4020002, "kills": 23, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -197,7 +701,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Green_Mushroom",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 1002043, "name": "Green Feather Hat"},
@@ -210,6 +714,18 @@
         {"id": 4000063, "name": "Fragment of Magic"},
         {"id": 4010004, "name": "Silver Ore"},
         {"id": 4020003, "name": "Emerald Ore"}
+      ],
+      "samples": [
+        {"id": 1002043, "kills": 620, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 1061030, "kills": 620, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2000000, "kills": 620, "observed": 22, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2000003, "kills": 620, "observed": 6, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2060000, "kills": 620, "observed": 9, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 620, "observed": 4, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000013, "kills": 620, "observed": 259, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000063, "kills": 620, "observed": 5, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010004, "kills": 620, "observed": 5, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4020003, "kills": 620, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -217,10 +733,13 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Bubbling",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 4000014, "name": "Bubbling's Huge Bubble"}
+      ],
+      "samples": [
+        {"id": 4000014, "kills": 18, "observed": 7, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -228,12 +747,17 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Axe_Stump",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2000000, "name": "Red Potion"},
         {"id": 4000015, "name": "Firewood"},
         {"id": 4010005, "name": "Orihalcon Ore"}
+      ],
+      "samples": [
+        {"id": 2000000, "kills": 37, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000015, "kills": 37, "observed": 17, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010005, "kills": 37, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -241,12 +765,17 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Blue_Mushroom",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2061000, "name": "Arrows for Crossbows"},
         {"id": 4000016, "name": "Blue Mushroom Cap"},
         {"id": 4010006, "name": "Gold Ore"}
+      ],
+      "samples": [
+        {"id": 2061000, "kills": 30, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000016, "kills": 30, "observed": 14, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010006, "kills": 30, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -254,12 +783,17 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Stirge",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2000001, "name": "Orange Potion"},
         {"id": 2061000, "name": "Arrows for Crossbows"},
         {"id": 4000017, "name": "Stirge Wing"}
+      ],
+      "samples": [
+        {"id": 2000001, "kills": 20, "observed": 2, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 20, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000017, "kills": 20, "observed": 6, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -267,7 +801,7 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Horny_Mushroom",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 1060028, "name": "Black Sneak Pants"},
@@ -280,6 +814,18 @@
         {"id": 4000019, "name": "Horny Mushroom Cap"},
         {"id": 4010000, "name": "Bronze Ore"},
         {"id": 4020006, "name": "Topaz Ore"}
+      ],
+      "samples": [
+        {"id": 1060028, "kills": 633, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 1061039, "kills": 633, "observed": 1, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2000001, "kills": 633, "observed": 16, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2000003, "kills": 633, "observed": 6, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2002001, "kills": 633, "observed": 6, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2060000, "kills": 633, "observed": 4, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 2061000, "kills": 633, "observed": 8, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000019, "kills": 633, "observed": 290, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4010000, "kills": 633, "observed": 15, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4020006, "kills": 633, "observed": 2, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -287,10 +833,13 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Dark_Axe_Stump",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 4000015, "name": "Firewood"}
+      ],
+      "samples": [
+        {"id": 4000015, "kills": 10, "observed": 3, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -320,11 +869,15 @@
       "source_name": "MapleClassic Wiki and Classic Maple Wiki contributors",
       "source_url": "https://mapleclassic.wiki/wiki/Evil_Eye",
       "evidence": "firsthand",
-      "checked_on": "2026-11-30",
+      "checked_on": "2026-12-18",
       "context": "Recorded during Founder's Access in October 2026. CC BY-NC-SA 4.0; reformatted by Lupin.",
       "items": [
         {"id": 2000001, "name": "Orange Potion"},
         {"id": 4000022, "name": "Evil Eye Tail"}
+      ],
+      "samples": [
+        {"id": 2000001, "kills": 61, "observed": 4, "build": "founders-2026-10-06", "date": "2026-10-11"},
+        {"id": 4000022, "kills": 61, "observed": 29, "build": "founders-2026-10-06", "date": "2026-10-11"}
       ]
     },
     {
@@ -830,6 +1383,66 @@
   ],
   "boxes": [
     {
+      "box": {"id": 2430002, "name": "Zelya's Magic Box"},
+      "items": [
+        {"id": 1002213, "name": "Blossom Antennae"},
+        {"id": 1002214, "name": "Moonlight Antennae"},
+        {"id": 1002215, "name": "Sprout Antennae"},
+        {"id": 1002216, "name": "Moss Antennae"},
+        {"id": 3000069, "name": "Zelya’s Bronze Statue"},
+        {"id": 3000070, "name": "Zelya’s Golden Statue"},
+        {"id": 3000071, "name": "Zelya’s Platinum Statue"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TheRoadHomePartyQuest",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "context": "Random box rewards pictured in the party quest notes."
+    },
+    {
+      "box": {"id": 2430070, "name": "Maplemas Furniture Box"},
+      "items": [
+        {"id": 3000092, "name": "Maplemas Wooden Doll (Santa)"},
+        {"id": 3000093, "name": "Maplemas Wooden Doll (Reindeer)"},
+        {"id": 3000094, "name": "Maplemas Wooden Doll (Snowman)"},
+        {"id": 3000095, "name": "Potted Poinsettia"},
+        {"id": 3000096, "name": "Winter Snow Globe"},
+        {"id": 3000097, "name": "Maplemas Tree Garland"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#AGiftfromCliff",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "context": "Choose one of these furnishings when opening the box."
+    },
+    {
+      "box": {"id": 2430071, "name": "Maple Claws' Gift Box"},
+      "items": [
+        {"id": 2020032, "name": "Hot Chocolate"},
+        {"id": 2020033, "name": "Christmas Candy"},
+        {"id": 2020034, "name": "Gingerbread Man Cookie"},
+        {"id": 2020035, "name": "Gingerbread Woman Cookie"},
+        {"id": 2020037, "name": "Snow Cake Piece"},
+        {"id": 2020036, "name": "Maplemas Ham"},
+        {"id": 3992000, "name": "Santa Ornament"},
+        {"id": 3992001, "name": "Rudolph Ornament"},
+        {"id": 3992003, "name": "Pig Ornament"},
+        {"id": 3992004, "name": "Slime Ornament"},
+        {"id": 3992035, "name": "Red-Ribboned Giftbox"},
+        {"id": 3992036, "name": "Blue-Ribboned Giftbox"},
+        {"id": 3992037, "name": "Yellow-Ribboned Giftbox"},
+        {"id": 3992024, "name": "Circular Tree Ornament"},
+        {"id": 3992025, "name": "King-sized Star"},
+        {"id": 3992026, "name": "Maplemas Wreath"},
+        {"id": 2070008, "name": "Snowball"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#MapleClawsGiftBox",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "context": "The box grants one random reward from the listed pool."
+    },
+    {
       "box": {"id": 2430000, "name": "Companion's Magic Box"},
       "source_name": "Classic World community box-opening sample",
       "source_url": "https://www.reddit.com/r/MSClassicWorld/comments/1xqqr1m/1000_kpq_box_results_thread/",
@@ -978,6 +1591,514 @@
     }
   ],
   "acquisitions": [
+    {
+      "id": "dec9-road-home-box",
+      "name": "The Road Home",
+      "method": "activity",
+      "target": {"kind": "quests", "id": 10606, "name": "The Road Home"},
+      "items": [
+        {"id": 2430002, "name": "Zelya's Magic Box"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TheRoadHomePartyQuest",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "context": "Enter Zelya’s Home after clearing the party quest."
+    },
+    {
+      "id": "dec9-zelyas-home-breakables",
+      "name": "Zelya’s Home breakables",
+      "method": "activity",
+      "target": {"kind": "maps", "id": 80004600, "name": "Zelya’s Home"},
+      "items": [
+        {"id": 3000064, "name": "Hollow Bakery Basket"},
+        {"id": 3000065, "name": "Glowshroom Planter"},
+        {"id": 3000066, "name": "Hollow Oak Dresser"},
+        {"id": 3000067, "name": "Hollow Nest Bed"},
+        {"id": 3000068, "name": "Firefly Lantern"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TheRoadHomePartyQuest",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "context": "Break objects in Zelya’s Home after the party quest for a chance at these furnishings."
+    },
+    {
+      "id": "dec9-rudi-numbers",
+      "name": "Rudi’s shop in Happyville",
+      "method": "shop",
+      "target": {"kind": "maps", "id": 91000000, "name": "Happyville"},
+      "items": [
+        {"id": 3990000, "name": "Red No. 1"},
+        {"id": 3990001, "name": "Red No. 2"},
+        {"id": 3990002, "name": "Red No. 3"},
+        {"id": 3990003, "name": "Red No. 4"},
+        {"id": 3990004, "name": "Red No. 5"},
+        {"id": 3990005, "name": "Red No. 6"},
+        {"id": 3990006, "name": "Red No. 7"},
+        {"id": 3990007, "name": "Red No. 8"},
+        {"id": 3990008, "name": "Red No. 9"},
+        {"id": 3990009, "name": "Red No. 0"},
+        {"id": 3990010, "name": "Green No. 1"},
+        {"id": 3990011, "name": "Green No. 2"},
+        {"id": 3990012, "name": "Green No. 3"},
+        {"id": 3990013, "name": "Green No. 4"},
+        {"id": 3990014, "name": "Green No. 5"},
+        {"id": 3990015, "name": "Green No. 6"},
+        {"id": 3990016, "name": "Green No. 7"},
+        {"id": 3990017, "name": "Green No. 8"},
+        {"id": 3990018, "name": "Green No. 9"},
+        {"id": 3990019, "name": "Green No. 0"},
+        {"id": 3990020, "name": "Red \" + \""},
+        {"id": 3990021, "name": "Red \" - \""},
+        {"id": 3990022, "name": "Green \" + \""},
+        {"id": 3990023, "name": "Green \" - \""}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#DecoratingtheChristmasTree",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Red and green numbers and the + and − decorations cost 100 mesos each."
+    },
+    {
+      "id": "dec9-rudi-ornaments",
+      "name": "Rudi’s shop in Happyville",
+      "method": "shop",
+      "target": {"kind": "maps", "id": 91000000, "name": "Happyville"},
+      "items": [
+        {"id": 3992000, "name": "Santa Ornament"},
+        {"id": 3992001, "name": "Rudolph Ornament"},
+        {"id": 3992002, "name": "Mushroom Ornament"},
+        {"id": 3992003, "name": "Pig Ornament"},
+        {"id": 3992004, "name": "Slime Ornament"},
+        {"id": 3992005, "name": "Red Gift-Box Ornament"},
+        {"id": 3992006, "name": "Blue Gift-Box Ornament"},
+        {"id": 3992007, "name": "Yellow Gift-Box Ornament"},
+        {"id": 3992008, "name": "Red Star Miniature Bulb"},
+        {"id": 3992009, "name": "Blue Star Miniature Bulb"},
+        {"id": 3992010, "name": "Green Star Miniature Bulb"},
+        {"id": 3992011, "name": "Pink Star Miniature Bulb"},
+        {"id": 3992012, "name": "Orange Star Miniature Bulb"},
+        {"id": 3992013, "name": "Red Miniature Bulb"},
+        {"id": 3992014, "name": "Blue Miniature Bulb"},
+        {"id": 3992015, "name": "Yellow Miniature Bulb"},
+        {"id": 3992016, "name": "Green Miniature Bulb"},
+        {"id": 3992017, "name": "Red Ball Ornament"},
+        {"id": 3992018, "name": "Blue Ball Ornament"},
+        {"id": 3992019, "name": "Yellow Ball Ornament"},
+        {"id": 3992020, "name": "Red Sock"},
+        {"id": 3992021, "name": "The gingerbread man"},
+        {"id": 3992022, "name": "The gingerbread woman"},
+        {"id": 3992023, "name": "Candy Cane"},
+        {"id": 3992027, "name": "Red Candle"},
+        {"id": 3992028, "name": "Blue Candle"},
+        {"id": 3992029, "name": "Yellow Candle"},
+        {"id": 3992030, "name": "Red Candy Canes"},
+        {"id": 3992031, "name": "Blue Candy Canes"},
+        {"id": 3992032, "name": "Yellow Candy Canes"},
+        {"id": 3992033, "name": "Red Fruit Leaves"},
+        {"id": 3992034, "name": "Yellow Fruit Leaves"},
+        {"id": 3992035, "name": "Red-Ribboned Giftbox"},
+        {"id": 3992036, "name": "Blue-Ribboned Giftbox"},
+        {"id": 3992037, "name": "Yellow-Ribboned Giftbox"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#DecoratingtheChristmasTree",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Rudi sells these tree decorations for 150 mesos each."
+    },
+    {
+      "id": "dec9-tree-quest-ornaments",
+      "name": "Decorating the Christmas Tree",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500019, "name": "[Event] Decorating the Christmas Tree"},
+      "items": [
+        {"id": 3992000, "name": "Santa Ornament"},
+        {"id": 3992001, "name": "Rudolph Ornament"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#DecoratingtheChristmasTree",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Branch Snowman gives these when you accept the quest."
+    },
+    {
+      "id": "dec9-snowman-transformation",
+      "name": "Branch Snowman in Happyville",
+      "method": "event",
+      "target": {"kind": "maps", "id": 91000000, "name": "Happyville"},
+      "items": [
+        {"id": 2210008, "name": "Snowman Transformation"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#DecoratingtheChristmasTree",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Ask Branch Snowman once per day for the transformation item."
+    },
+    {
+      "id": "dec9-cliff-cane",
+      "name": "Find the Lost Rudolph",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500021, "name": "[Event] Find the Lost Rudolph"},
+      "items": [
+        {"id": 2270000, "name": "Cliff's Magic Cane"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#FindtheLostRudolph",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Cliff gives the cane when you accept the quest."
+    },
+    {
+      "id": "dec9-tamed-rudolph",
+      "name": "Find the Lost Rudolph",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500021, "name": "[Event] Find the Lost Rudolph"},
+      "items": [
+        {"id": 4031251, "name": "Tamed Rudolph"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#FindtheLostRudolph",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Use Cliff’s Magic Cane on a weakened Lost Rudolph."
+    },
+    {
+      "id": "dec9-rudolphs-horn",
+      "name": "Find the Lost Rudolph",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500021, "name": "[Event] Find the Lost Rudolph"},
+      "items": [
+        {"id": 1003002, "name": "Rudolph's Horn"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#FindtheLostRudolph",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Return a Tamed Rudolph to Cliff in Happyville."
+    },
+    {
+      "id": "dec9-torr-antlers-collect",
+      "name": "Torr’s Antlers",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500022, "name": "[Event] Torr's Antlers"},
+      "items": [
+        {"id": 4031252, "name": "Torr's Antlers"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TorrsAntlers",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Monsters Lv. 10 and above can drop the quest item."
+    },
+    {
+      "id": "dec9-torr-antlers-ornament",
+      "name": "Torr’s Antlers",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500022, "name": "[Event] Torr's Antlers"},
+      "items": [
+        {"id": 3992024, "name": "Circular Tree Ornament"},
+        {"id": 3992025, "name": "King-sized Star"},
+        {"id": 3992026, "name": "Maplemas Wreath"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TorrsAntlers",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Return the antlers to receive one of these decorations."
+    },
+    {
+      "id": "dec9-snowball-collect",
+      "name": "Tasty Snowball from Happyville",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500023, "name": "[Event] Tasty Snowball from Happyville"},
+      "items": [
+        {"id": 4031253, "name": "Delicious Snowball"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TastySnowballfromHappyville",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Monsters Lv. 10 and above can drop Delicious Snowballs for Cliff."
+    },
+    {
+      "id": "dec9-snowball-socks",
+      "name": "Tasty Snowball from Happyville",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500023, "name": "[Event] Tasty Snowball from Happyville"},
+      "items": [
+        {"id": 4031254, "name": "Magic Christmas Socks"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TastySnowballfromHappyville",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Give Cliff 30 Delicious Snowballs to receive 10 Magic Christmas Socks."
+    },
+    {
+      "id": "dec9-socks-ornaments",
+      "name": "Magic Christmas Socks exchange",
+      "method": "exchange",
+      "target": {"kind": "quests", "id": 500023, "name": "[Event] Tasty Snowball from Happyville"},
+      "items": [
+        {"id": 3992000, "name": "Santa Ornament"},
+        {"id": 3992001, "name": "Rudolph Ornament"},
+        {"id": 3992002, "name": "Mushroom Ornament"},
+        {"id": 3992003, "name": "Pig Ornament"},
+        {"id": 3992024, "name": "Circular Tree Ornament"},
+        {"id": 3992025, "name": "King-sized Star"},
+        {"id": 3992026, "name": "Maplemas Wreath"},
+        {"id": 3992030, "name": "Red Candy Canes"},
+        {"id": 3992031, "name": "Blue Candy Canes"},
+        {"id": 3992032, "name": "Yellow Candy Canes"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TastySnowballfromHappyville",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Exchange 5 Magic Christmas Socks with Cliff for one random ornament."
+    },
+    {
+      "id": "dec9-socks-treats",
+      "name": "Magic Christmas Socks exchange",
+      "method": "exchange",
+      "target": {"kind": "quests", "id": 500023, "name": "[Event] Tasty Snowball from Happyville"},
+      "items": [
+        {"id": 2020032, "name": "Hot Chocolate"},
+        {"id": 2020033, "name": "Christmas Candy"},
+        {"id": 2020034, "name": "Gingerbread Man Cookie"},
+        {"id": 2020035, "name": "Gingerbread Woman Cookie"},
+        {"id": 2020037, "name": "Snow Cake Piece"},
+        {"id": 2020036, "name": "Maplemas Ham"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TastySnowballfromHappyville",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Exchange 10 Magic Christmas Socks with Cliff for a random stack of Maplemas treats."
+    },
+    {
+      "id": "dec9-socks-furniture",
+      "name": "Magic Christmas Socks exchange",
+      "method": "exchange",
+      "target": {"kind": "quests", "id": 500023, "name": "[Event] Tasty Snowball from Happyville"},
+      "items": [
+        {"id": 3000098, "name": "Checkered Rocker"},
+        {"id": 3000099, "name": "Maplemas Chandelier"},
+        {"id": 3000100, "name": "Maplemas Light Bulb Tree"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TastySnowballfromHappyville",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Cliff charges 30 socks for Checkered Rocker, 80 for Maplemas Chandelier and 100 for Maplemas Light Bulb Tree."
+    },
+    {
+      "id": "dec9-cliff-weekly-start",
+      "name": "A Gift from Cliff",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500025, "name": "[Event] A Gift From Cliff"},
+      "items": [
+        {"id": 4031255, "name": "Cliff's Gift Box"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#AGiftfromCliff",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Cliff gives the gift box at the start of the delivery quest."
+    },
+    {
+      "id": "dec9-cliff-weekly-furniture",
+      "name": "A Gift from Cliff",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500025, "name": "[Event] A Gift From Cliff"},
+      "items": [
+        {"id": 2430070, "name": "Maplemas Furniture Box"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#AGiftfromCliff",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "The weekly delivery grants a Maplemas Furniture Box."
+    },
+    {
+      "id": "dec9-cliff-weekly-ornaments",
+      "name": "A Gift from Cliff",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500025, "name": "[Event] A Gift From Cliff"},
+      "items": [
+        {"id": 3992024, "name": "Circular Tree Ornament"},
+        {"id": 3992025, "name": "King-sized Star"},
+        {"id": 3992026, "name": "Maplemas Wreath"},
+        {"id": 3992000, "name": "Santa Ornament"},
+        {"id": 3992001, "name": "Rudolph Ornament"},
+        {"id": 3992002, "name": "Mushroom Ornament"},
+        {"id": 3992004, "name": "Slime Ornament"},
+        {"id": 3992027, "name": "Red Candle"},
+        {"id": 3992028, "name": "Blue Candle"},
+        {"id": 3992029, "name": "Yellow Candle"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#AGiftfromCliff",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "The weekly delivery grants a random ornament reward."
+    },
+    {
+      "id": "dec9-cliff-weekly-treats",
+      "name": "A Gift from Cliff",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500025, "name": "[Event] A Gift From Cliff"},
+      "items": [
+        {"id": 2020032, "name": "Hot Chocolate"},
+        {"id": 2020033, "name": "Christmas Candy"},
+        {"id": 2020034, "name": "Gingerbread Man Cookie"},
+        {"id": 2020035, "name": "Gingerbread Woman Cookie"},
+        {"id": 2020037, "name": "Snow Cake Piece"},
+        {"id": 2020036, "name": "Maplemas Ham"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#AGiftfromCliff",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "The weekly delivery grants a random Maplemas treat reward."
+    },
+    {
+      "id": "dec9-maple-claws-weekly",
+      "name": "Maple Claws’ Gift Box",
+      "method": "quest",
+      "target": {"kind": "quests", "id": 500026, "name": "[Event] Maple Claws' Gift Box"},
+      "items": [
+        {"id": 2430070, "name": "Maplemas Furniture Box"},
+        {"id": 2430071, "name": "Maple Claws' Gift Box"}
+      ],
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#MapleClawsGiftBox",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2027-01-05",
+      "context": "Give Maple Claws 5 Red-Nose Gift Boxes to receive 10 gift boxes and a Maplemas Furniture Box."
+    },
+    {
+      "id": "dec9-holiday-permit",
+      "name": "Holiday Store Permit",
+      "method": "cash-shop",
+      "items": [
+        {"id": 5140007, "name": "Holiday Store Permit"}
+      ],
+      "source_name": "Nexon · Dec. 9 Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/49176/classic-world-cash-shop-update-dec-9",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2026-12-30",
+      "context": "The 30-day permit costs 1,200 NX during the sale."
+    },
+    {
+      "id": "dec9-aurora-chairs",
+      "name": "Aurora Stamp Shop",
+      "method": "exchange",
+      "items": [
+        {"id": 2430075, "name": "Green Christmas Recharger Chair Exchange Coupon"},
+        {"id": 2430076, "name": "Red Christmas Recharger Chair Exchange Coupon"}
+      ],
+      "source_name": "Nexon · Dec. 9 Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/49176/classic-world-cash-shop-update-dec-9",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2026-12-29",
+      "context": "Each Christmas Recharger Chair coupon costs 150 Aurora Stamps."
+    },
+    {
+      "id": "dec9-aurora-effects",
+      "name": "Aurora Stamp Shop",
+      "method": "exchange",
+      "items": [
+        {"id": 2430077, "name": "Christmas Tree Exchange Coupon"},
+        {"id": 2430078, "name": "Snowman Exchange Coupon"}
+      ],
+      "source_name": "Nexon · Dec. 9 Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/49176/classic-world-cash-shop-update-dec-9",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "event_ends_on": "2026-12-29",
+      "context": "Each holiday effect coupon costs 200 Aurora Stamps."
+    },
+    {
+      "id": "dec9-redeem-green-chair",
+      "name": "Green Christmas Recharger Chair Exchange Coupon",
+      "method": "exchange",
+      "target": {"kind": "items", "id": 2430075, "name": "Green Christmas Recharger Chair Exchange Coupon"},
+      "items": [
+        {"id": 3015050, "name": "Green Christmas Recharger Chair"}
+      ],
+      "source_name": "Nexon · Dec. 9 Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/49176/classic-world-cash-shop-update-dec-9",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "context": "Redeem the matching holiday coupon to obtain this item permanently."
+    },
+    {
+      "id": "dec9-redeem-red-chair",
+      "name": "Red Christmas Recharger Chair Exchange Coupon",
+      "method": "exchange",
+      "target": {"kind": "items", "id": 2430076, "name": "Red Christmas Recharger Chair Exchange Coupon"},
+      "items": [
+        {"id": 3015051, "name": "Red Christmas Recharger Chair"}
+      ],
+      "source_name": "Nexon · Dec. 9 Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/49176/classic-world-cash-shop-update-dec-9",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "context": "Redeem the matching holiday coupon to obtain this item permanently."
+    },
+    {
+      "id": "dec9-redeem-tree-effect",
+      "name": "Christmas Tree Exchange Coupon",
+      "method": "exchange",
+      "target": {"kind": "items", "id": 2430077, "name": "Christmas Tree Exchange Coupon"},
+      "items": [
+        {"id": 5010009, "name": "Christmas Tree"}
+      ],
+      "source_name": "Nexon · Dec. 9 Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/49176/classic-world-cash-shop-update-dec-9",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "context": "Redeem the matching holiday coupon to obtain this item permanently."
+    },
+    {
+      "id": "dec9-redeem-snowman-effect",
+      "name": "Snowman Exchange Coupon",
+      "method": "exchange",
+      "target": {"kind": "items", "id": 2430078, "name": "Snowman Exchange Coupon"},
+      "items": [
+        {"id": 5010010, "name": "Snowman"}
+      ],
+      "source_name": "Nexon · Dec. 9 Cash Shop",
+      "source_url": "https://www.nexon.com/maplestory/news/sale/49176/classic-world-cash-shop-update-dec-9",
+      "checked_on": "2026-12-10",
+      "evidence": "official",
+      "context": "Redeem the matching holiday coupon to obtain this item permanently."
+    },
     {
       "id": "founder-crate",
       "name": "Founder's Mystery Fashion Crate",
@@ -3388,6 +4509,136 @@
       "evidence": "reference",
       "checked_on": "2026-11-30",
       "context": "The item page marks the Yeti drop as area unavailable in Classic World."
+    }
+  ],
+  "releases": [
+    {
+      "kind": "items",
+      "entries": [
+        {"id": 1092023, "name": "Manhole Cover"},
+        {"id": 1312013, "name": "Kaiser"},
+        {"id": 1322027, "name": "Iron Truncheon"},
+        {"id": 1412010, "name": "Bardiche"},
+        {"id": 1422010, "name": "Spiked Mace"},
+        {"id": 1432010, "name": "Heavenpiercer"},
+        {"id": 1442013, "name": "Ascetic Path"}
+      ],
+      "released_on": "2026-12-09",
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#NewEquipment",
+      "checked_on": "2026-12-10",
+      "evidence": "official"
+    },
+    {
+      "kind": "monsters",
+      "entries": [
+        {"id": 800035, "name": "Darkwood"}
+      ],
+      "released_on": "2026-12-09",
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TheRoadHomePartyQuest",
+      "checked_on": "2026-12-10",
+      "evidence": "official"
+    },
+    {
+      "kind": "monsters",
+      "entries": [
+        {"id": 700010, "name": "King Clang"}
+      ],
+      "released_on": "2026-12-09",
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#NewBossKingClang",
+      "checked_on": "2026-12-10",
+      "evidence": "official"
+    },
+    {
+      "kind": "monsters",
+      "entries": [
+        {"id": 900002, "name": "Lost Rudolph"}
+      ],
+      "released_on": "2026-12-09",
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#FindtheLostRudolph",
+      "checked_on": "2026-12-10",
+      "evidence": "official"
+    },
+    {
+      "kind": "maps",
+      "entries": [
+        {"id": 10007041, "name": "Scorching Sand"},
+        {"id": 10007042, "name": "The King's Sandbar"}
+      ],
+      "released_on": "2026-12-09",
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#NewBossKingClang",
+      "checked_on": "2026-12-10",
+      "evidence": "official"
+    },
+    {
+      "kind": "maps",
+      "entries": [
+        {"id": 10006141, "name": "Rotting Shaft I"},
+        {"id": 10006142, "name": "Rotting Shaft II"}
+      ],
+      "released_on": "2026-12-09",
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#MapandMobChanges",
+      "checked_on": "2026-12-10",
+      "evidence": "official"
+    },
+    {
+      "kind": "maps",
+      "entries": [
+        {"id": 10006003, "name": "The Faded Threshold"},
+        {"id": 80004500, "name": "The Abandoned House"},
+        {"id": 80004600, "name": "Zelya’s Home"}
+      ],
+      "released_on": "2026-12-09",
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TheRoadHomePartyQuest",
+      "checked_on": "2026-12-10",
+      "evidence": "official"
+    },
+    {
+      "kind": "maps",
+      "entries": [
+        {"id": 91000000, "name": "Happyville"}
+      ],
+      "released_on": "2026-12-09",
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#Happyville",
+      "checked_on": "2026-12-10",
+      "evidence": "official"
+    },
+    {
+      "kind": "quests",
+      "entries": [
+        {"id": 10605, "name": "Light for the Road"},
+        {"id": 10606, "name": "The Road Home"}
+      ],
+      "released_on": "2026-12-09",
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#TheRoadHomePartyQuest",
+      "checked_on": "2026-12-10",
+      "evidence": "official"
+    },
+    {
+      "kind": "quests",
+      "entries": [
+        {"id": 500018, "name": "[Event] Welcome to Happyville!"},
+        {"id": 500019, "name": "[Event] Decorating the Christmas Tree"},
+        {"id": 500020, "name": "[Event] In preparation for the Party"},
+        {"id": 500021, "name": "[Event] Find the Lost Rudolph"},
+        {"id": 500022, "name": "[Event] Torr's Antlers"},
+        {"id": 500023, "name": "[Event] Tasty Snowball from Happyville"},
+        {"id": 500025, "name": "[Event] A Gift From Cliff"},
+        {"id": 500026, "name": "[Event] Maple Claws' Gift Box"}
+      ],
+      "released_on": "2026-12-09",
+      "source_name": "Nexon · Hearth and Hollow",
+      "source_url": "https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#Happyville",
+      "checked_on": "2026-12-10",
+      "evidence": "official"
     }
   ]
 }

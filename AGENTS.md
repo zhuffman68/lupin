@@ -3,17 +3,18 @@
 This is a screen-only companion for **MapleStory Classic World**.
 
 - Never attach to, inspect or enumerate the game process, read game memory/files/packets, hook a renderer, send game input/messages, or parent an overlay to the game window.
-- Observe through ordinary OS capture. OS pointer coordinates are allowed; input/event hooks are not. Annotation canvases are independent and click-through. The explicitly opened clipboard-only Korean writer is a separate, managed, focusable Lupin surface; never make the canvas interactive. Tests may drive our own UI or fixtures; game actions must remain user-driven.
+- Observe through ordinary OS capture. OS pointer coordinates are allowed; input/event hooks are not. Annotation canvases are independent and click-through. Tests may drive our own UI or fixtures; game actions must remain user-driven.
 - Configurable hotkeys must use OS shortcut registration only: Windows RegisterHotKey, the Wayland GlobalShortcuts portal or an X11 passive grab for the chosen chord. Never use keyboard hooks/listeners, poll keyboard state or synthesize game input. Test hotkeys through our own messages or an isolated X server, without sending game input.
 - Shop-row labels remain visible while a shop is open. A pointer over its listing uses only the shop reference; hovering inventory or equipment outside the list can show its own card at the same time. Inventory hover pricing defaults on, with a persistent toggle.
 - Equipment is assumed unscrolled. Validate exact item IDs, handle duplicate names conservatively, and never substitute NX retail costs for meso market prices.
 - Full-market rows whose well-formed listing and catalog IDs differ are unverified aliases: omit them without mapping either ID or blocking unrelated exact rows. Reject malformed identities, duplicates, wrong worlds and generations with no exact rows.
 - Cache successful, empty, unsupported and old-report responses for the selected TTL. Market-data validity and HTTP-cache validity are separate. Never fetch on every frame.
-- Full-market snapshots refresh asynchronously on launch and at the selected interval. All price views use this snapshot; do not restore individual price API requests. Keep them local, preserve last-good data on failures, validate Classic World/exact IDs/names/units, and keep publication/check/report ages distinct. Use only the short-lived native system-web-view helper: WebKitGTK on Linux, production WebView2 on Windows. It exits after each update, uses no personal browser profile or DevTools socket and never touches the game. Keep the subprocess pipe/deadline bounded and reject cancelled/late output.
+- Download the shared market archive on launch and daily. Refresh market is a deliberate, coalesced full-market request with a two-minute cooldown. Search and screen observations use the local reference. Protect newer live references during archive imports, preserve last-good data and source ages, and validate Classic World, exact identities and units. Direct market requests use the bounded, short-lived native system-web-view helper (WebKitGTK or production WebView2), with no personal browser profile, DevTools or game access.
 - Preserve the user's active sharing session during a Linux UI update: SIGUSR1 to our main process performs a handoff; normal close stops sharing. Do not restart the capture helper for routine UI changes.
-- `python -m unittest discover -s tests -q` checks prices, real OCR fixtures, local frame IPC and UI context. Use offscreen Qt for automated UI tests. Native Windows game capture is not proven by Wine/offscreen tests.
+- Run `python -m unittest discover -s tests -q` in Lupin's project virtual environment to check prices, real OCR fixtures, local frame IPC and UI context. Use offscreen Qt for automated UI tests. Native Windows game capture is not proven by Wine/offscreen tests.
 - Windows packaging: `scripts/package_windows.py` stages verified runtime downloads and the compiled Windows reader; `scripts/build_windows_installer.py` creates Setup. Normal release checksums and signed metadata contain only Windows Setup, Arch and DEB packages. Portable Windows archives are retired. `setup-windows.ps1` supports a native source build. See docs/DEVELOPING.md, README and VERIFICATION for the current workflow, evidence and platform limits.
 - Installer/package builds: see `packaging/README.md`. Keep install roots read-only during normal use; write logs, settings and price caches only to per-user paths. Windows upgrade/removal may close only our app via its local control socket. Never use a generic process killer or global Wine prefix. Validate package transactions in isolated roots, preserving active host sharing.
+- Before every Lupin handoff, review `ARCHITECTURE.md` and the relevant design and verification notes against the current code. Update the sections affected by the work and record the checks that actually ran.
 
 Keep vendor Minerva at its pinned revision; read its own AGENTS.md before changing it. Do not include private `evidence/`, live screenshots, caches or database files in a package.
 
@@ -26,10 +27,20 @@ On a Linux desktop, run GUI/native-helper QA and Wine UI tests inside an isolate
 
 Lupin keeps legacy internal application/settings/socket IDs for upgrade compatibility. Price Search works without capture and reads the same full-market snapshot as overlays and watched items. Typing, selecting, hovering or watching items must not issue individual price requests.
 
-The explicitly opened Where seen and History item subtabs share one demand-driven
+The shared archive keeps one publication per UTC date over 30 dates. A single
+scheduled collector reads the full market and publishes the validated archive
+separately from app updates. Top Movers compares the newest archived date with
+the exact dates one and seven days earlier. Verify exact IDs, market names,
+item/set units and at least 15 reported sales at both ends. Rank moves of at least
+5,000 mesos in either direction. The History reference chart
+uses archived prior dates and the latest comparable publication for today only.
+Both views read their saved rows off the GUI thread and leave missing dates visible.
+
+Where seen and the explicitly opened Reported sales view in History share one demand-driven
 ListingService across Prices and Database. Both use a 15-minute positive/empty/failure
 cache and exact Classic World ID/name/unit checks. Native listing mode uses the
-system web view and one bounded same-origin detail fetch. Keep up to 30 daily sale
+system web view for bounded same-origin item snapshot and optional shop feed
+requests. Keep up to 30 daily sale
 aggregates and four verified anonymous prices per sparse day. Exclude raw sales from
 IPC and cache. Preserve each panel's last-good data and ages on failure. Full-market
 references remain the sole price authority for comparisons.
@@ -74,25 +85,36 @@ references/timers after finish, interruption or hide.
 
 EXP tracking starts only after the user presses Start tracking, always begins stopped on app launch, and disables its reader when stopped; percentage rates are the default, with raw/both settings. Keep header/display/tabs fixed between pages. Respect Reduce motion and stop the header movie while hidden. Market coverage never establishes item identity. Unique exact-ID search selections remain independent of snapshot availability; ambiguous names require current visual or explicit selection evidence.
 
-Linux packages are named `lupin` and replace `classic-price-lens`. Preserve existing per-user data and the desktop/portal identity during migration. Prices includes manual search; Translation has its own tab. Shortcuts default on both platforms to Super/Win+F9 prices, +F10 EXP, +F11 reading Korean and +F8 writing Korean; retain explicitly customized assignments. Shop labels stay fully opaque and in place for the verified current page, except where a verified add-item form overlaps their measured rectangles. Native shop descriptions may refine a clipped listing identity, but never create another price overlay or replace the shop list in Prices.
-
-Super/Win+F8 opens the clipboard-only Korean writer, independently of capture and incoming translation. Only explicit Enter/Translate & Copy may write the current validated draft to the OS clipboard; edit/cancel must invalidate pending copies. Never paste, send keys or focus a game field. Keep known item names, explicit numeric scales/currency/percent roles, UTF-8 pipes and local-only processing. All Wayland portal callbacks must marshal onto the Qt GUI thread; activation tokens may focus only our own surface. Both verified local model bundles ship on Windows and Linux; no chat/drafts may enter logs or packages.
-
-With fresh verified game bounds, the hotkey writer occupies a compact bottom-right corner beside the measured HUD, expanding upward; use an above-HUD fallback when the side lane is too narrow. Translation/draft/clipboard authority remains in the main GUI; the annotation helper hosts only a managed writer surface with bounded, session/sequence-checked state messages. A stale draft acknowledgment cannot block geometry/close commands. Keep writer rectangles out of translation, pickup and price OCR and reserve notification space above them. Check activation only on our own window, offer click-to-type/native-dialog fallback if denied, and preserve the ordinary dialog when capture/geometry/helper is unavailable. Never force a keyboard grab or activate a game field.
+Linux packages are named `lupin` and replace `classic-price-lens`. Preserve existing per-user data and the desktop/portal identity during migration. Prices includes manual search. Shortcuts default on both platforms to Super/Win+F9 for prices and +F10 for tracking. Retain explicitly customized assignments. Shop labels stay fully opaque and in place for the verified current page, except where a verified add-item form overlaps their measured rectangles. Native shop descriptions may refine a clipped listing identity, but never create another price overlay or replace the shop list in Prices.
 
 Price-search thumbnails use exact game IDs from the current Classic World OSMS image route. Keep image demand separate from price calls, bound downloads/cache sizes, cache misses, and show a placeholder for missing/ambiguous identities. Do not ship fetched images or user caches.
 
 Program packaging uses /opt/lupin, the lupin launcher and lupin-screen-reader binaries; Windows installs to Programs\Lupin and moves the old program directory during upgrade. Retain stable settings/socket/portal identities so the rename preserves data and approved sharing.
 
-The control panel cannot be pinned on top or maximized. Clear the removed keep-on-top preference during migration. Watched-item rows show thumbnails and cached references, with three visible before scrolling. Expanding shows the list only; a click opens an item card. Deselecting keeps the watched view; collapsing clears it and returns to store cards. Watch alerts shimmer twice inside the annotation, with a steady border. GUI currency words use the small coin except MESO on the tracking panel and EXP/Meso Tracking on the tab. Price-overlay text remains plain; the tracking meso gain uses a tiny coin aligned with the EXP percent symbol. Hide tracking coin units until their values exist.
+The control panel cannot be pinned on top or maximized. Clear the removed keep-on-top preference during migration. Watched-item rows show thumbnails and cached references, with three visible before scrolling. Expanding shows the list only; a click opens an item card. Deselecting keeps the watched view; collapsing clears it and returns to store cards. Watch alerts shimmer twice inside the annotation, with a steady border. GUI currency words use the small coin except MESO on the Training panel. Price-overlay text remains plain; the tracking meso gain uses a tiny coin aligned with the EXP percent symbol. Hide tracking coin units until their values exist.
 
 Fresh windows use 27.0833% of the logical screen width and 77.7778% of its height (520 × 840 at 1920 × 1080), bounded to the available area. Remember manual resizing as screen-relative fractions and retain the 460-pixel minimum width. All price cards share the exact-ID watch control. An expanded watch list alone does not hide the ready/shop view; only a selected item takes priority. Tabs use plain labels and a filled active-tab background. Shop labels never dim for a cursor or item description. Tooltip geometry remains an OCR exclusion, not a presentation mode. Listing amounts can return without another OCR pass only when the exact previously read row pixels and page guards match. A tall description may cross the footer rim: cached game bounds require the independent LV anchor and caption to remain verified. Clicked item-link descriptions may be located away from the cursor using the same pixel-only reader, followed by catalog and panel validation.
 
-Meso tracking counts confirmed visible pickup-log arrivals, independently of EXP gains; it does not scan the wallet or infer potion costs/profit. Seed messages already visible at Start/Resume or after lost coverage. Keep the ledger bounded, distinguish repeated amounts in different arrivals, and hold when known windows cover the log. EXP and meso overlays are separate compact cards stacked in the empty corner left of the HUD, with an above-HUD fallback when that corner is too narrow and independent checkboxes. Preserve the native locator's guard pixels instead of weakening detection to tolerate our overlays. Gains, rates and ETA update every two seconds; elapsed clocks tick each second, with immediate pause/context changes. User Pause freezes identity, map, run, watch totals and pickup state; another visible character must not reset or switch them. Reconfirm the original captured identity before showing its paused cards or enabling Resume on a changed game area. Preserve the basis of legacy wallet-history records. Enter in the Korean popup submits its current draft, animates the popup closed without canceling that authorization, then copies and shows an expiring overlay notification. Escape/edit still revoke pending copies.
+Meso tracking counts confirmed visible pickup-log arrivals, independently of EXP gains; it does not scan the wallet or infer potion costs/profit. Seed messages already visible at Start/Resume or after lost coverage. Keep the ledger bounded, distinguish repeated amounts in different arrivals, and hold when known windows cover the log. EXP and meso overlays are separate compact cards stacked in the empty corner left of the HUD, with an above-HUD fallback when that corner is too narrow and independent checkboxes. Preserve the native locator's guard pixels instead of weakening detection to tolerate our overlays. Gains, rates and ETA update every two seconds; elapsed clocks tick each second, with immediate pause/context changes. User Pause freezes identity, map, run, watch totals and pickup state; another visible character must not reset or switch them. Reconfirm the original captured identity before showing its paused cards or enabling Resume on a changed game area. Preserve the basis of legacy wallet-history records.
 
 EXP warmup requires 30 seconds of clear accepted readings, not wall-clock time. Both EXP and meso rates average up to five active minutes; pickup rates have a ten-second minimum. Pause preserves the displayed pace/ETA and both recent windows. Map-history segments must never reset rate history or cumulative gains. Stop and save ends the session; a new Start resets it. Elapsed clocks update every second independently of two-second gains/rates/ETA snapshots. Meso uses bounded one-second pickup buckets and retains the last confirmed pickup across pauses/maps. The MESO header omits its normal basis text while retaining Paused/Log hidden states; its footer shows Last pickup. Use plus signs and the overlay's green for GUI meso figures.
 
-Distinguish held readings from numerical validation or reacquisition. Relearn an inconsistent numerical baseline only from bounded, fresh, changing and mutually consistent observations for the same captured identity/level; retain confirmed gains and exclude the untrusted interval. Captured name proofs come from the same submitted frame as the EXP result. Keep visual identity stable through OCR spelling changes, with bounded template variants and conservative confirmation for genuinely changed pixels; never globally alias characters such as Z and 2. Tracking gains use a large rolling font, bold headings, a larger percent unit and aligned units in 56-pixel cards. Narrow down to 200 logical pixels before using the above-HUD fallback. The tracking page explains both rate windows once with “Rates based on the last 5 minutes”; normal overlay headers omit a rolling-window label. Keep warmup/paused/held states, and indent EXP/MESO headings past the plus-sign gutter. Use Level X · ETA on both displays.
+The Training tab aligns headings, captions and totals across all three
+cards, with separate raw figures in Both mode and a reserved status row for
+warmup, pause and coverage. The latest receipt spans both rate columns in the
+Items card, with View pickups in its heading. All three panels fit at default height
+and 460-pixel width without page scrolling. Item artwork uses the shared
+cache and releases its demand when the page is hidden. The optional item overlay
+uses the same receipts. Keep EXP and meso card positions fixed when the item
+strip appears. The strip uses count-only layout in a tight corner and releases
+image demand when hidden. Both surfaces honor Reduce motion.
+Resolve unique same-category clipped receipt names before comparing their
+literal readings. A changed quantity at a stationary item slot needs separate
+arrival evidence. Break scroll ties with readable slot conflicts and recover a
+missed middle row only below the uniquely matched former bottom and between
+known arrivals. Require two agreeing literal readings per counted receipt.
+
+Distinguish held readings from numerical validation or reacquisition. Relearn an inconsistent numerical baseline only from bounded, fresh, changing and mutually consistent observations for the same captured identity/level; retain confirmed gains and exclude the untrusted interval. Captured name proofs come from the same submitted frame as the EXP result. Keep visual identity stable through OCR spelling changes, with bounded template variants and conservative confirmation for genuinely changed pixels; never globally alias characters such as Z and 2. Tracking gains use a large rolling font, bold headings, a larger percent unit and aligned units in 56-pixel cards. Narrow down to 200 logical pixels before using the above-HUD fallback. The tracking page explains both rate windows once with “Rates based on the last 5 minutes.” Align the overlay headings with their rates. Show ETA below the large EXP gain and place the raw hourly rate at left in percentage and Both modes. The Training page labels its forecast Level X · ETA. Keep Paused immediate, show Log covered after a second of continuous obstruction, and put pickup retry details in the Training tab.
 
 Shop occlusion geometry requires a native dark body and structural frame evidence.
 A bounded cyan-marker/frame probe may find a description before OCR when a
@@ -115,14 +137,17 @@ Generic/shop title policies stay strict. Do not weaken shop-row or asking-price
 proofs to achieve this. Inventory source cells and interior header/frame guards
 remain independently verified. With an explicit native sourceTab, require the
 same visible pink selection. The shared colour-direction fit allows bounded
-white flashes in measured tab sprites. Inactive tabs and peak flashes need a
-coherent gain across each interior scanline to preserve letter shapes. Caption,
-buttons and pixels outside the tab sprites remain exact.
+white flashes in measured tab sprites. Near-white pixels can preserve the
+selection when their red and blue levels still follow the native pink hue.
+Inactive tabs and peak flashes need a coherent gain across each interior
+scanline to preserve letter shapes. Caption, buttons and pixels outside the
+tab sprites remain exact.
 Changed native-gold rim pixels may animate within the scaled outermost cell
 pixel. A second inset scanline and its blended fringe are allowed only with
 enough exposed, aligned rim anchors and bounded native colours. Anchors may
 be gold in both frames, gold against the native plain bevel, or two partial
-phases that fit the same measured bevel-to-gold colour range.
+phases that fit the same resampled bevel. A faint rim without a strong gold
+anchor needs aligned pixels that move coherently toward or away from gold.
 Exposed icon interiors must
 match exactly with a scaled 16-pixel
 minimum even on a byte-identical cursor frame. Older metadata retains strict
@@ -136,6 +161,10 @@ black out that paint for OCR. Python checks the old frame with its submitted
 masks and the latest frame with current masks. Require exposed native rails and
 corners; these masks never excuse changed cell/header/title pixels or borrow a
 comparison name. Completely hidden geometry remains unverified.
+A capped inventory pane at the verified game or capture boundary can lose up to
+one scaled outer-stroke width on the right. Require its exposed middle stroke,
+dark inner stroke and cap corners. Keep the same hovered-cell and title proof
+and revalidate the exposed strokes against the current boundary.
 Shop epochs/retries must not discard independently current inventory proofs.
 Discard stale shop/hover authority without allowing its old description to
 become an inventory reference. Clear cached shop routing when its container is
@@ -206,10 +235,14 @@ Owner tags do not set title-to-cap padding. A separately framed comparison can
 split a common-rim union without supplying the primary's title. Version-three
 inventory proofs bind both single descriptions and primary-left pairs to exact
 source/header/cell/title pixels; translucent rails use the same scaled structural
-predicate in Rust and Python. Protect the complete source and both native panels
-from our annotations. A positively verified shop price-entry form fades only
-shop labels whose actual annotation rectangles overlap it, retaining stable
-labels/observations/history. Closing the form restores opacity, while source and
+predicate in Rust and Python. A verified cursor slot permits a 960-logical-pixel
+rail search for wide descriptions. More distant markers still need a measured
+pane near the slot or one directly adjoining that pane. Without a verified
+source, extended geometry can only reject an ambiguous pair. Protect the
+complete source and both native panels from our annotations. A positively
+verified shop price-entry form fades only shop labels whose actual annotation
+rectangles overlap it, retaining stable labels/observations/history.
+Closing the form restores opacity, while source and
 offer updates still require a newly submitted, verified shop read. Exposed table
 rims must remain current throughout; losing the container removes the labels.
 Late replies cannot mutate held observations. Form evidence excludes Lupin's
@@ -271,6 +304,16 @@ the single worker is busy; pause, holds, obstruction and source changes revoke
 queued work. Unknown arrivals cannot be consumed as non-currency anchors, and
 recovered amounts still need two literal observations. Native learned meso
 prefixes affect OCR scheduling only and never authorize an amount or arrival.
+Textured pickup recovery allows a bounded right inset with a visible closing
+stroke. Aligned endings can filter stray ink. Splitting an overheight focused
+band requires at least two independently shaped endings in the same column
+and clear gaps on the text side.
+Quantity retries still require the same item and category with literal digits.
+Pickup background comparison uses one bounded crop with a small margin, seeded
+from a clear read and retained only in memory. Reuse needs matching captured
+scenery and the same source, tracking epoch and coverage context. It supplies
+contrast from current pixels while the normal OCR and arrival proofs decide
+what to count. An unresolved changed area cannot establish an empty log.
 
 The native complete-page cache requires capture_generation, shop_epoch, a
 current shop_area and exact table/icon/rim pixels. It must never bypass Python's

@@ -156,3 +156,15 @@ def read_reference_days(cache, published, item, guard=lambda: None):
             if sample:
                 points.append(SaleDay(datetime.fromtimestamp(stamp, timezone.utc).date(), sample[2], sample[3]))
     return tuple(points)
+
+
+def prepare_daily(document, previous, day, checked_at):
+    from .snapshot import parse_snapshot
+    meta, rows = parse_snapshot(document, checked_at)
+    published = meta['published_at']
+    if utc_day(published) != day:
+        raise ValueError('MesoWatch has not published a snapshot for the collection date')
+    latest = compact_latest(document, meta, rows)
+    oldest = day - HISTORY_DAYS + 1
+    retained = tuple(entry for entry in previous.days if oldest <= entry.day < day) if previous else ()
+    return encode_archive(latest, (*retained, MarketDay(published, day_samples(rows, published))))

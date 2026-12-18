@@ -5,6 +5,8 @@ from unittest.mock import patch
 from PySide6.QtWidgets import QApplication
 from price_lens.domain import Item,compare
 from price_lens.service import PriceService
+from price_lens.snapshot import MAX_REFERENCE_AGE
+from test_market_movers import archive_feed
 from test_snapshot import document
 
 
@@ -22,21 +24,26 @@ class PriceSchedulingTests(unittest.TestCase):
         while not condition() and time.monotonic()<end:self.app.processEvents();time.sleep(.001)
         self.assertTrue(condition())
 
-    def test_launch_and_expiry_refresh_one_generation_without_item_calls(self):
-        with patch('price_lens.service.load_catalog',return_value=object()),patch('price_lens.snapshot_updater.SnapshotFetcher.start') as browser,patch('price_lens.data.get_json',side_effect=AssertionError('Individual HTTP call')):
-            self.service.refresh_snapshot=True;self.service.set_refresh_interval(300);self.service.start()
-            self.until(lambda:browser.call_count==1)
-            self.service.snapshot_updater.accept(document(self.now))
+    def test_launch_and_daily_check_use_only_the_shared_feed_without_item_calls(self):
+        data = archive_feed(document(self.now))
+        with patch('price_lens.service.load_catalog',return_value=object()), \
+                patch('price_lens.snapshot_updater.SnapshotFetcher.start') as browser, \
+                patch('price_lens.snapshot_updater.get_bytes', return_value=data) as archive, \
+                patch('price_lens.data.get_json',side_effect=AssertionError('Individual HTTP call')):
+            self.service.refresh_snapshot=True;self.service.start()
+            self.until(lambda:self.service.snapshot.archive_published is not None)
             for _ in range(500):self.service.observe([self.item,Item(9999999,'Missing item')])
-            self.assertEqual(browser.call_count,1)
+            self.assertEqual(archive.call_count,1)
             self.assertEqual(self.service.delivered[self.item.game_id].price,100)
             self.assertIsNone(self.service.delivered[9999999].price)
             self.until(lambda:not self.service.snapshot_updater.busy)
-            self.assertGreater(self.service.snapshot_updater.timer.interval(),295000)
-            self.assertLessEqual(self.service.snapshot_updater.timer.interval(),300000)
             self.service.snapshot_updater.timer.timeout.emit()
-            self.assertEqual(browser.call_count,2)
-            self.service.snapshot_updater.refresh();self.assertEqual(browser.call_count,2)
+            self.until(lambda:not self.service.snapshot_updater.busy)
+            self.assertEqual(archive.call_count,2)
+            browser.assert_not_called()
+            self.assertTrue(self.service.refresh_market())
+            self.assertFalse(self.service.refresh_market())
+            browser.assert_called_once_with()
 
     def test_expired_prices_cannot_gain_freshness_from_repeated_views(self):
         quote=self.service.cached(self.item)
@@ -44,8 +51,8 @@ class PriceSchedulingTests(unittest.TestCase):
             for _ in range(500):self.service.observe([self.item])
         shown=self.service.delivered[self.item.game_id]
         self.assertEqual(shown.fetched_at,quote.fetched_at)
-        self.assertFalse(shown.cache_valid(self.now+901,900))
-        self.assertEqual(compare(self.item,1,10,shown,self.now+901,900).tone,'muted')
+        self.assertFalse(shown.cache_valid(self.now+MAX_REFERENCE_AGE,900))
+        self.assertEqual(compare(self.item,1,10,shown,self.now+MAX_REFERENCE_AGE,900).tone,'muted')
 
     def test_manual_search_and_saved_watch_references_share_the_snapshot(self):
         with patch('price_lens.data.get_json',side_effect=AssertionError('Individual HTTP call')):

@@ -89,4 +89,4 @@ def trim(out,platform):
     debug=strip_debug(site,ROOT/'.build-tools/debug-symbols/linux') if platform=='linux' else []
     total=sum(p['bytes'] for p in removed)+sum(p['bytesRemoved'] for p in debug)
     report=out/'runtime-trim.json';report.write_text(json.dumps({'platform':platform,'bytesRemoved':total,'removed':removed,'debugSymbols':debug,'retainedQtBindings':sorted(QT_MODULES)},indent=2)+'\n')
-    print('Trimmed',platform,round(total/1048576,1),'MiB; capture/plugins/model bundles retained',flush=True)
+    print('Trimmed',platform,round(total/1048576,1),'MiB; capture and required plugins retained',flush=True)

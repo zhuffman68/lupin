@@ -2,7 +2,7 @@
 import weakref
 from PySide6.QtCore import Signal,Qt,QTimer,QPoint,QRect
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QPushButton,QVBoxLayout,QWidget
+from PySide6.QtWidgets import QHBoxLayout,QPushButton,QVBoxLayout,QWidget
 from shiboken6 import isValid
 
 from .motion import ContentArea
@@ -29,11 +29,13 @@ class _PaneFrame(QWidget):
 
 class PriceViews(ContentArea):
     view_changed=Signal()
+    movers_requested=Signal()
 
     def __init__(self,detail,screen,parent=None):
         super().__init__(parent)
-        self.detail=detail;self.screen_view=screen;self.pane=None;self.view_key=None
-        self.positions={'detail':0,'screen':0}
+        self.detail=detail;self.pane=None;self.view_key=None
+        self.areas={'screen':screen,'detail':detail}
+        self.positions=dict.fromkeys(self.areas,0)
         self.identity=None;self.reset_detail=False
         self.route_before=None;self.dirty_frame=None
         self.route_positions={};self.route_layout_enabled=None
@@ -43,21 +45,29 @@ class PriceViews(ContentArea):
         self.switch_button=QPushButton('Back to on-screen items')
         self.switch_button.setCheckable(True)
         self.switch_button.toggled.connect(lambda *_:self.view_changed.emit())
+        self.movers_back=QPushButton('← Back to Top Movers')
+        self.movers_back.clicked.connect(lambda *_:self.movers_requested.emit())
+        self.navigation=QWidget()
+        controls=QHBoxLayout(self.navigation)
+        controls.setContentsMargins(0,0,0,0)
+        controls.addWidget(self.movers_back)
+        controls.addWidget(self.switch_button)
         layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0);layout.setSpacing(8)
-        layout.addWidget(self.switch_button,0,Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.navigation,0,Qt.AlignmentFlag.AlignTop)
         layout.addWidget(detail,1);layout.addWidget(screen,1)
-        self.switch_button.hide();detail.hide()
+        self.navigation.hide();self.switch_button.hide();self.movers_back.hide();detail.hide()
 
     def begin(self):
         prior=self.pane;super().begin();self.route_before=prior
 
     def make_frame(self,before,after,old_card,new_card):
         self.watch_destination()
-        if self.route_before in ('detail','screen') and self.pane in ('detail','screen') and self.route_before!=self.pane:
-            page=self.detail if self.pane=='detail' else self.screen_view
-            self.route_positions={widget:QRect(widget.geometry()) for widget in (page,self.switch_button) if not widget.isHidden()}
+        if self.route_before in self.areas and self.pane in self.areas and self.route_before!=self.pane:
+            page=self.areas[self.pane]
+            self.route_positions={widget:QRect(widget.geometry()) for widget in (page,self.navigation) if not widget.isHidden()}
             self.route_layout_enabled=self.layout().isEnabled();self.layout().setEnabled(False)
-            return _PaneFrame(before,after,self,1 if self.pane=='detail' else -1)
+            order=list(self.areas)
+            return _PaneFrame(before,after,self,1 if order.index(self.pane)>order.index(self.route_before) else -1)
         return super().make_frame(before,after,old_card,new_card)
 
     def position_route(self,progress):
@@ -77,7 +87,8 @@ class PriceViews(ContentArea):
         finally:self.position_route(float(self.animation.currentValue() or 0))
 
     def watch_destination(self):
-        page=self.detail if self.pane=='detail' else self.screen_view
+        page=self.areas.get(self.pane)
+        if page is None:return
         for widget in (page,*page.findChildren(QWidget)):
             if widget in self.destination_nodes:continue
             refs=tuple(ref for ref in getattr(widget,'_motion_surfaces',()) if ref() is not None)
@@ -118,29 +129,31 @@ class PriceViews(ContentArea):
             blocked=self.switch_button.blockSignals(True)
             self.switch_button.setChecked(False);self.switch_button.blockSignals(blocked)
 
-    def apply(self,*,detail,active,count,available):
+    def apply(self,*,detail,active,count,available,movers_return=False):
         if not active:self.select_detail()
         screen=not active or self.switch_button.isChecked()
         pane='screen' if screen else 'detail' if detail else None
+        return_to_movers=movers_return and pane=='detail'
         navigation=active and available and not screen
-        key=(pane,navigation)
+        key=(pane,navigation,return_to_movers)
         layout_changed=key!=self.view_key
         if layout_changed:
             if self.before is None:self.begin()
             self.view_key=key
         changed=pane!=self.pane
-        areas={'detail':self.detail,'screen':self.screen_view}
-        if changed and self.pane:self.positions[self.pane]=areas[self.pane].verticalScrollBar().value()
+        if changed and self.pane:self.positions[self.pane]=self.areas[self.pane].verticalScrollBar().value()
         self.pane=pane
         text=f'← On-screen items · {count}'
         if self.switch_button.text()!=text:
             self.switch_button.setText(text);self.switch_button.setAccessibleName(text)
+        self.movers_back.setVisible(return_to_movers)
         self.switch_button.setVisible(navigation)
-        self.detail.setVisible(pane=='detail');self.screen_view.setVisible(pane=='screen')
+        self.navigation.setVisible(navigation or return_to_movers)
+        for name, area in self.areas.items():area.setVisible(pane==name)
         self.layout().activate()
         if pane=='detail' and self.reset_detail:
             self.detail.verticalScrollBar().setValue(0);self.reset_detail=False
-        elif changed and pane:areas[pane].verticalScrollBar().setValue(self.positions[pane])
+        elif changed and pane:self.areas[pane].verticalScrollBar().setValue(self.positions[pane])
         self.complete()
         if not layout_changed:self.queue_refresh()
         return layout_changed

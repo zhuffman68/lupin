@@ -8,7 +8,6 @@ REQUIRED_STAGE_FILES = (
     "bin/libunwind.dll", "bin/lupin-market-fetch.exe", "bin/WebView2Loader.dll",
     "MicrosoftEdgeWebview2Setup.exe", "price_lens/__init__.py", "price_lens/__main__.py",
     "price_lens/resources/update-windows.ps1", "price_lens/resources/update-keys.json",
-    "models/korean-chat/manifest.json", "models/english-korean/manifest.json",
     "lupin-scaled.ico", "run-windows.bat", "selftest-windows.bat", "runtime-trim.json",
 )
 

@@ -80,5 +80,5 @@ def load_local_drop_notes(database):
     notes = load_drop_notes(database.with_name(DROP_NOTES_FILE))
     workbook = load_drop_notes(database.with_name(DROP_WORKBOOK_FILE), max_bytes=WORKBOOK_BYTES, max_reports=WORKBOOK_REPORTS)
     for key, rows in workbook.items():
-        notes.setdefault(key, []).extend(rows)
+        notes.setdefault(key, []).extend(dict(r,origin='workbook') for r in rows)
     return notes

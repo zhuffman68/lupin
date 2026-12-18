@@ -6,6 +6,7 @@ evidence/
 .venv/
 *.sqlite*
 .cache/
+.wrangler/
 .build-tools/
 /models/
 dist/
@@ -15,3 +16,5 @@ dist/
 /artwork/icon-proposal-v*.md
 
 /artwork/lupin-skill-icon-proposal-*
+
+/services/usage/wrangler.toml

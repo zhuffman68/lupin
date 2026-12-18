@@ -18,6 +18,14 @@ selected display without a portal chooser. Linux Wayland uses the desktop's
 screen-sharing portal. A normal launch waits for Start reading, even when the
 previous display is remembered.
 
+If shop results appear in Prices but labels are missing, check that the
+dropdown and the shared monitor agree, especially on desktops with several
+displays of the same size. A wrong selection also puts inventory hovers
+outside the expected cursor area. On Wayland, Lupin can realign a single
+shared monitor when it can verify its own visible panel there twice. This
+check skips manual crops, active Training sessions and older sharing helpers.
+For full-workspace sharing the dropdown still controls the selected region.
+
 The primary control changes between Start, Pause and Resume reading. Pause holds
 screen reading and tracking; Resume reuses the sharing session. Connection
 problems offer an explicit reconnect action. **Settings → Connection details**
@@ -47,23 +55,23 @@ artificial consent timeout.
 
 ## Market prices and item cards
 
-The Classic World regular/cash catalog comes from OSMS Data Explorer. Prices use
-one validated MesoWatch full-market snapshot, refreshed asynchronously on launch
-and before the earlier of the selected 5/15/30/60-minute interval and the source
-publication's one-hour expiry. An old publication uses bounded retries rather
-than a rapid refetch loop. Item views, searches, watches and
-OCR frames do not make individual price requests.
+The Classic World regular/cash catalog comes from OSMS Data Explorer. One
+scheduled collector publishes the MesoWatch reference and 30 dated snapshots
+through GitHub. Lupin checks the shared file on launch and daily. An explicit
+**Refresh market** request can check for a newer full-market reference with a
+two-minute cooldown. Search, watches and OCR frames read the local reference.
 
 A short-lived native helper loads the public market page through WebKitGTK on
 Linux or the shared production WebView2 runtime on Windows, then exits. No browser
 application, personal browser profile or DevTools connection is needed. Screen
-images, OCR text and searched names stay local; there is no telemetry.
+images, OCR text and searched names stay local. The separate
+[weekly usage count](USAGE_COUNT.md) reports only a week and a rotating code.
 
-A complete generation replaces the previous snapshot atomically. Failed updates
-preserve last-good prices and their original ages. Source publication, fetch/check
-time and latest observed sale are distinct. Validity respects the chosen interval
-and the publication-age limit. Missing, thin, uncertain or old observations do not
-receive deal colors.
+A validated archive and its reference install atomically. A newer manual reference
+takes priority over an older archive. Failed updates preserve last-good prices and
+their original ages. Source publication, fetch/check time and latest observed
+sale are distinct. Reference validity allows 25 hours from publication. Deal
+colors require a verified match, sufficient samples and a sale within 24 hours.
 
 Prices require exact verified game IDs, names, clean condition and item/set units.
 Well-formed listing/catalog ID mismatches are omitted, not guessed. Malformed IDs,
@@ -72,10 +80,16 @@ Equipment comparisons assume unscrolled items and do not value individual stat
 rolls. NX retail prices never substitute for resale prices. Stars and bullets use
 set units. A median is not presented as the amount of a particular sale.
 
-Shop labels remain in place. Labels overlapped by a verified native description
-fade to 25% opacity instead of disappearing. Only that recognized panel can cause
-dimming; scenery and bright shop panes cannot. Inventory/equipped-item references
-can coexist with a shop where supported. Hover pricing has a persistent setting.
+Player-shop labels stay visible while hovering over merchandise. Only an
+overlapping verified add-item form fades the affected labels. Inventory
+and equipment descriptions outside the list can show their own prices
+while the shop is open. NPC vendor rows do not receive price labels.
+
+**Where seen** sorts the complete returned list locally and can request a
+verified room position for the selected listing. [Location evidence and
+refresh limits](MARKET_LISTINGS.md) are separate from the market reference.
+[Top Movers](../README.md#prices) uses shared daily history. An item can have
+a history chart without qualifying for the rankings.
 
 The Prices page combines search, compact on-screen listings, watched items and
 shared selected-item cards. Search and Database use the same item identity and
@@ -101,6 +115,9 @@ windows cover up to five active minutes; meso rates have a separate ten-second
 minimum. Timers tick each second, while gains, rates and ETA use two-second
 snapshots. Pause and context changes appear immediately. A paused session does not
 switch to another visible character. Identity must be reconfirmed before Resume.
+Percentage progress remains available on a confirmed level-up when raw EXP for
+that interval is unavailable. Raw rates and the History coverage note use the
+same measured intervals.
 
 Losing visual recognition automatically holds the session, independently of
 manual Pause. Timers stop at the last verified frame; the original character
@@ -112,41 +129,55 @@ Meso tracking counts confirmed visible pickup-log arrivals. It does not read the
 wallet, subtract potion costs, count trades or estimate profit. Start/Resume and
 coverage gaps seed existing messages so an old line is not counted again. Equal
 amounts in distinct arrivals can count separately. Fast or hidden arrivals may be
-missed; missing coverage is not treated as zero gain.
+missed. Each total requires two agreeing observations of a new pickup.
+Active Training targets ten full frames per second. On supported displays,
+intermediate log and HUD tiles can bring pickup sampling to about 20 readings
+per second. Actual rates depend on the desktop and reader workload. The history tooltip
+and CSV separate coverage interruptions from unconfirmed pickup readings.
+A legacy warning can be a single uncertain frame. Neither count indicates
+how many drops were missed.
 
 A separate lightweight worker reads only the pickup crop, so shop OCR cannot
 hold up its queue. Per-line position and visual evidence follow scrolling and
-fading; EXP, party and item receipts provide non-currency anchors. Unknown or
-partly faded text does not clear the log or create a guessed amount. Both the
-work queue and arrival history are bounded, and Stop releases the worker.
+fading. EXP and party messages also anchor the log. The **Items** panel shows
+the session's unit total and latest pickup. **View pickups** opens an alphabetical
+breakdown by name, inventory category and quantity. It keeps ambiguous clipped
+names as displayed. In History,
+select a saved map segment and choose **Items picked up** to see that segment's
+breakdown. CSV includes the total and the item list in the segment's row. Each
+breakdown can list up to 512 different name/category pairs, and the total
+includes any extra units. The receipt supplies the item, category and quantity.
+Both the work queue and arrival history are bounded, and Stop releases the worker.
 
 EXP and MESO have separate visibility checkboxes. Their compact overlays stack
 beside the bottom-left HUD, narrowing before using the above-HUD fallback. Native
 locator pixels stay clear. The page states the five-minute rate basis once;
 paused, warmup, checking and hidden states remain distinct from accepted values.
+The EXP overlay shows ETA below the cumulative gain and adds raw EXP per hour
+in Percent and Both modes. The meso overlay shows Paused immediately and Log
+covered after one second of obstruction. The Training tab carries pickup
+reader diagnostics.
 
-## Translation, shortcuts and motion
+The optional item overlay and local **History → Drop journal** use the
+same confirmed receipts. A suggested source is not evidence of a kill
+or a drop probability. **Connection details** can retain a short pickup
+replay in memory when explicitly enabled. Only **Save locally** exports
+the crops. [Pickup diagnostics](TRACKING_AND_READER_PERFORMANCE.md)
 
-Both Korean directions run locally with the verified model bundles included in
-releases. See the [translation guide](KOREAN_CHAT.md) for supported contexts,
-slang, numeric safeguards and limitations. English-to-Korean writing copies only
-a current validated draft after explicit Enter or Translate & Copy. Editing or
-canceling revokes pending copies. It never pastes, sends keys or focuses game chat.
+## Database and sources
 
-With a freshly identified game, the writing shortcut opens a compact independent
-editor at bottom right, beside the status bar or above it on narrower layouts.
-The preview expands upward, Enter submits and closes it, and feedback appears
-above it. If the desktop denies focus, click the message field or choose Open in
-Lupin. Without capture or safe placement, the ordinary writer window is used.
-The Translation tab retains its full inline writer. The helper only mirrors the
-draft; translation, validation and explicit clipboard authorization remain shared.
+The shared drop pack and the optional [local workbook](DATABASE_SOURCES.md#downloaded-monster-workbook)
+have independent update checks. The shared pack comes from GitHub. A workbook
+download uses GMS Hub's English Excel file. The user reviews changes before
+applying them. Reports keep their sources and measured samples keep their dates.
 
-Defaults on both platforms are Super/Win+F9 for prices, +F10 for tracking, +F11
-for reading Korean and +F8 for writing Korean. Customized bindings are preserved.
+## Shortcuts and motion
+
+Defaults on both platforms are Super/Win+F9 for prices and +F10 for tracking.
+Customized bindings are preserved.
 Shortcut buttons share one configuration flow. Registration uses Windows
 RegisterHotKey, the Wayland GlobalShortcuts portal or an X11 passive grab, never
-keyboard hooks, key-state polling or synthesized game input. Wayland activation
-tokens may focus only Lupin's own surfaces.
+keyboard hooks, key-state polling or synthesized game input.
 
 Panel, card and overlay transitions are short and interruptible. Reduce motion
 disables decorative motion and pauses the header sprite. Hidden/minimized headers

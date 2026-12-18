@@ -5,6 +5,7 @@ from unittest.mock import Mock,patch
 import tempfile
 
 from price_lens.capture import PixelReader
+from price_lens.experience import ExperienceTracker
 from price_lens.ui import LensWindow
 from price_lens.reader_request import SubmittedRequest
 from price_lens.price_observations import PriceObservations
@@ -25,7 +26,7 @@ class CaptureRequestTests(unittest.TestCase):
             inventory_absence=None,
             shop_rect=native,shop_context=native,shop_context_provider=lambda:full,
             shop_fingerprint=None,roi_clean=True,pending_since=0,last_pointer=(180,160),
-            temp=temp,last_frame=100,last_geometry_check=0,writer_regions=lambda:[],annotation_regions=lambda:[],submit=Mock())
+            temp=temp,last_frame=100,last_geometry_check=0,annotation_regions=lambda:[],submit=Mock())
         reader.current_shop_context=MethodType(PixelReader.current_shop_context,reader)
         return reader,full
 
@@ -97,6 +98,35 @@ class CaptureRequestTests(unittest.TestCase):
                     reader.submit.assert_called_once();reader.scan_experience.assert_not_called()
                     self.assertTrue(reader.submit.call_args.args[0]['progressive_shop'])
                 else:reader.scan_experience.assert_called_once_with(100);reader.submit.assert_not_called()
+
+    def test_training_without_a_shop_samples_exp_every_second(self):
+        reader,_=self.scanning_reader()
+        reader.shop_rect=reader.shop_context=None
+        reader.shop_context_provider=lambda:None
+        reader.shop_browsing=SimpleNamespace(epoch=1);reader.last_price_epoch=1
+        reader.experience_enabled=True;reader.pickups_enabled=False;reader.tracking_ready=True
+        reader.live_source=True;reader.last_experience=100
+        tracker=ExperienceTracker()
+
+        def sample(now):
+            reader.last_experience=now
+            second=int(now-100)
+            amount=100+second*10
+            bar={'exp':amount,'percentHundredths':amount} if second%2==0 else None
+            tracker.ingest({'level':40,'character':'Fixture','bar':bar},now)
+
+        sample(100);tracker.start()
+        reader.scan_experience=Mock(side_effect=sample)
+        for second in range(1,33):
+            reader.last_frame=now=100+second
+            reader.pending_since=now-.05
+            reader.image_sequence+=1
+            with patch('price_lens.capture.time.monotonic',return_value=now):PixelReader.scan(reader)
+        self.assertEqual(reader.scan_experience.call_count,32)
+        self.assertEqual(tracker.window(300)['seconds'],32)
+        self.assertIsNotNone(tracker.window(300)['rate'])
+        self.assertEqual(tracker.run.gaps,0)
+        reader.submit.assert_not_called()
 
     def test_stationary_tooltip_uses_its_native_title_proof_instead_of_repeating_ocr_for_background(self):
         from PySide6.QtGui import QPainter

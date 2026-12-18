@@ -4,11 +4,13 @@ from types import SimpleNamespace
 import unittest
 
 from PySide6.QtCore import QPoint,QRect
-from PySide6.QtGui import QColor,QPainter
+from PySide6.QtGui import QColor,QImage,QPainter
 
 import test_shop_ui_identity as shop_fixtures
 import test_ui_context as fixtures
-from price_lens.domain import Quote
+from price_lens.domain import Catalog,Quote
+from price_lens.ui import COLORS
+from test_reference import documents,generation
 
 
 class ObservedIdentityIntegrationTests(unittest.TestCase):
@@ -16,8 +18,80 @@ class ObservedIdentityIntegrationTests(unittest.TestCase):
     setUp=fixtures.ContextUiTests.setUp
     tearDown=fixtures.ContextUiTests.tearDown
     reading=fixtures.ContextUiTests.reading
+    primary_inventory_reading=fixtures.ContextUiTests.primary_inventory_reading
     icon=staticmethod(shop_fixtures.ShopIdentityUiTests.icon)
     blue_moon=shop_fixtures.ShopIdentityUiTests.blue_moon
+
+    def potion_references(self):
+        w = self.window
+        variants = []
+        released = []
+        now = time.time()
+        quotes = {}
+        for name, standard, alternate, hp_or_mp, effect, price in (
+                ('Red Potion', 2000000, 2000007, 'hp', 100, 35),
+                ('Blue Potion', 2000003, 2000008, 'mp', 200, 210)):
+            fields = dict(name=name, category='Consumable', description=f'Restores {effect} {hp_or_mp.upper()}.',
+                          spec={hp_or_mp:effect})
+            variants.extend([dict(fields, id=standard), dict(fields, id=alternate)])
+            released.append(dict(kind='items', id=standard, name=name))
+            quotes[standard] = Quote(standard, price, now, now, 20, 'MesoWatch', '', '24h')
+        docs = documents()
+        docs['items.json'].extend(variants)
+        w.reference.store.replace(*generation(docs))
+        w.reference.store.confirm(released, 'nia-release')
+        w.on_catalog(Catalog({'items':variants}))
+        w.service.cached_values = quotes
+        screen = w.screens[w.screen_index].geometry()
+        w.reader.image = QImage(screen.width(), screen.height(), QImage.Format.Format_RGBA8888)
+        w.reader.image.fill(QColor('#171c25'))
+
+    def test_matching_potions_show_inventory_references_without_assigning_a_variant(self):
+        w = self.window
+        self.potion_references()
+        w.watchlist.toggle(w.catalog.by_id[2000000])
+        for name, price in (('Red Potion', 35), ('Blue Potion', 210)):
+            with self.subTest(name=name):
+                w.reader.pointer = (340, 240)
+                frame = self.primary_inventory_reading()
+                frame['tooltip']['found']['name'] = name
+                w.on_reading(frame)
+                self.assertEqual(w.tooltip_result['name'], name)
+                self.assertIsNone(w.item_for(w.tooltip_result))
+                label, = (row for row in w.overlay.rows if row['kind'] == 'item')
+                self.assertIn(f'FM {price} mesos • standard variant', label['text'])
+                self.assertIsNone(label['item_id'])
+                self.assertTrue(label['source_bound'])
+                self.assertFalse(label['watched'])
+                card = next(card for card in w.card_views.values() if hasattr(card, 'market_caption'))
+                self.assertEqual(card.market_caption.text(), 'Standard variant reference')
+                self.assertIn(str(price), card.fields['market'].text())
+                self.assertIsNone(card.content_item)
+                self.assertFalse(w.recent_items.entries)
+                self.assertEqual(w.service.visible, [])
+                w.on_pointer(376, 245)
+                self.assertFalse(w.overlay.rows)
+
+    def test_standard_shop_reference_is_neutral_and_reacts_to_new_market_or_release_data(self):
+        w = self.window
+        self.potion_references()
+        frame = self.reading(shop_hover=True)
+        frame['shop']['rows'][0].update(name='Red Potion', area=dict(x=340,y=220,width=162,height=35))
+        w.on_reading(frame)
+        self.assertIsNone(w.item_for(w.rows[0]))
+        label, = (row for row in w.overlay.rows if row['kind'] == 'shop')
+        self.assertIn('FM 35 • standard variant', label['text'])
+        self.assertEqual(label['color'], COLORS['muted'])
+        self.assertEqual(label['deal_delta'], '')
+        self.assertFalse(w.recent_items.entries)
+
+        now = time.time()
+        w.service.cached_values[2000000] = Quote(2000000, 42, now, now, 20, 'MesoWatch', '', '24h')
+        w.on_price_state()
+        self.assertTrue(any('FM 42 • standard variant' in row['text'] for row in w.overlay.rows))
+        w.reference.store.confirm([dict(kind='items', id=2000007, name='Red Potion')], 'patch-notes')
+        w.on_reference_data()
+        self.assertTrue(any(row['text'] == 'FM • item ambiguous' for row in w.overlay.rows))
 
     def test_new_icon_during_ocr_cannot_publish_submitted_frames_old_identity(self):
         result,images=self.blue_moon();w=self.window

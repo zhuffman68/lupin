@@ -1,5 +1,6 @@
 """Navigate full-size Prices views without losing the selected item or position."""
 from unittest.mock import patch
+from pathlib import Path
 import time
 import unittest
 
@@ -7,7 +8,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtGui import QImage
 from price_lens.domain import Catalog,Quote
+from price_lens.data import Cache
+from price_lens.market_movers import PERIODS
+from price_lens.movers_ui import MOVE_ROLE
 from price_lens.motion import MotionLabel
+from price_lens.snapshot import SnapshotStore
+from test_market_movers import archive_feed, publication
 import test_ui_context as fixture
 
 
@@ -35,6 +41,13 @@ class PriceViewsTests(unittest.TestCase):
 
     def click_switch(self):
         QTest.mouseClick(self.window.onscreen_button,Qt.MouseButton.LeftButton);self.app.processEvents()
+
+    def wait_movers(self):
+        panel = self.window.top_movers
+        deadline = time.monotonic() + 4
+        while panel.loading and time.monotonic() < deadline:
+            QTest.qWait(5)
+        self.assertFalse(panel.loading)
 
     def reopen(self):
         p=self.window.search_panel;p.select_observed(p.selected,p.selected_row or {'name':p.selected.name})
@@ -121,6 +134,107 @@ class PriceViewsTests(unittest.TestCase):
         self.assertEqual(w.price_content.pane,'screen');self.assertIsNone(p.selected)
         p.query.setText('Example H');p.timer.stop();p.find_items();self.app.processEvents()
         self.assertIsNone(w.price_content.pane);self.assertFalse(w.onscreen_button.isChecked())
+
+    def test_top_movers_uses_saved_periods_and_opens_a_normal_item_card(self):
+        w = self.window
+        panel = w.top_movers
+        w.resize(460, 840)
+        cache = Cache(Path(self.exp_directory.name) / 'movers.sqlite')
+        store = SnapshotStore(cache)
+        now = time.time() - 60
+        day, week = PERIODS
+        feed = archive_feed(*(publication(stamp, [(1, 'Example Hat', price)], sales=20)
+                              for stamp, price in ((now - week, 200_000), (now - day, 80_000), (now, 120_000))))
+        store.adopt(store.prepare_archive(feed, now + 60))
+        panel.set_source(store, w.search_panel.catalog)
+        self.assertIsNone(panel.job.future)
+        w.movers_button.click()
+        self.wait_movers()
+        self.assertEqual(w.price_routes.currentIndex(),1)
+        self.assertFalse(w.search_panel.results_area.isVisible())
+        self.assertFalse(w.search_panel.watched_items.isVisible())
+        self.assertFalse(w.scroll.isVisible())
+        self.assertEqual(panel.list.item(0).data(MOVE_ROLE).percent, 50)
+        self.assertEqual(panel.list.horizontalScrollBar().maximum(), 0)
+        panel.period.button(week).click()
+        self.assertIn('No gainers', panel.empty.text())
+        panel.direction.button(1).click()
+        move = panel.list.item(0).data(MOVE_ROLE)
+        self.assertEqual((move.price, move.change, move.percent), (120_000, -80_000, -40))
+        QTest.mouseClick(panel.list.viewport(), Qt.MouseButton.LeftButton,
+                         pos=panel.list.visualItemRect(panel.list.item(0)).center())
+        self.assertEqual(w.search_panel.selected.game_id, move.item.game_id)
+        self.assertEqual(w.price_content.pane, 'detail')
+        self.assertTrue(w.search_panel.price_view.isVisible())
+        self.assertFalse(panel.active)
+        self.assertTrue(w.price_content.movers_back.isVisible())
+        QTest.mouseClick(w.price_content.movers_back,Qt.MouseButton.LeftButton)
+        self.assertTrue(w.movers_button.isChecked())
+        self.assertEqual((panel.period.checkedId(), panel.direction.checkedId()), (week, 1))
+        w.search_panel.query.setText('New search')
+        self.assertFalse(w.movers_button.isChecked())
+        self.assertFalse(panel.active)
+
+    def test_movers_slides_the_whole_prices_body_and_reverses_without_jumping(self):
+        w=self.window
+        watch=w.search_panel.watched_items
+        w.watchlist.toggle(w.catalog.by_id[1]);watch.set_expanded(True)
+        self.app.processEvents()
+        for width in (460,520):
+            w.resize(width,840);self.app.processEvents()
+            routes=w.price_routes
+            body=routes.geometry()
+            watch_position=watch.pos()
+            self.app.setProperty('reduceMotion',False)
+            before=w.regular_prices.grab().toImage()
+            w.movers_button.click()
+            routes.animation.pause();routes.animation.setCurrentTime(57);self.app.processEvents()
+            self.assertTrue(routes.sliding)
+            self.assertEqual(routes.geometry(),body)
+            self.assertEqual(routes.surface.pictures[0].toImage(),before)
+            self.assertEqual(watch.pos(),watch_position)
+            position=routes.scroll
+            w.movers_button.click()
+            routes.animation.pause()
+            self.assertAlmostEqual(routes.scroll,position,places=5)
+            self.assertEqual(routes.geometry(),body)
+            self.assertTrue(watch.expanded)
+            routes.finish_slide()
+            self.assertIsNone(routes.surface)
+            self.assertEqual(watch.pos(),watch_position)
+            self.assertFalse(w.top_movers.isVisible())
+            self.app.setProperty('reduceMotion',True)
+
+    def test_typing_from_movers_uses_the_prices_route_without_losing_focus(self):
+        w=self.window
+        w.movers_button.click()
+        self.app.setProperty('reduceMotion',False)
+        w.search_panel.query.setFocus()
+        w.search_panel.query.setText('Example')
+        w.search_panel.timer.stop()
+        w.search_panel.find_items()
+        self.assertTrue(w.price_routes.sliding)
+        self.assertEqual(w.price_routes.currentIndex(),0)
+        self.assertTrue(w.search_panel.query.hasFocus())
+        w.price_routes.finish_slide()
+
+    def test_importing_the_first_shared_date_updates_top_movers_even_with_a_cached_price(self):
+        w = self.window
+        panel = w.top_movers
+        cache = Cache(Path(self.exp_directory.name) / 'bootstrap.sqlite')
+        store = SnapshotStore(cache)
+        now = time.time() - 60
+        document = publication(now, [(1, 'Example Hat', 80)])
+        store.save(document, now + 60)
+        panel.set_source(store, w.search_panel.catalog)
+        w.movers_button.click()
+        self.wait_movers()
+        self.assertIn('shared market archive', panel.empty.text())
+        store.adopt(store.prepare_archive(archive_feed(document), now + 90))
+        panel.set_source(store, w.search_panel.catalog)
+        self.wait_movers()
+        self.assertEqual(panel.report.earliest_at, store.meta['published_at'])
+        self.assertIn('First saved prices', panel.status.text())
 
     def test_departing_prices_page_releases_external_image_demand_while_still_sliding(self):
         w=self.window;self.select();self.app.setProperty('reduceMotion',False)

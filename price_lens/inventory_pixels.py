@@ -7,6 +7,8 @@ from PySide6.QtCore import QRect
 from PySide6.QtGui import QImage
 
 CELL_BEVEL=((206,201,190),(225,223,213),(245,246,247))
+BEVEL_SEGMENTS=tuple((CELL_BEVEL[i],CELL_BEVEL[j]) for i,j in ((0,1),(1,2),(0,2)))
+TAB_PAPER_BLENDS=((2,2,2),(4,4,3),(6,5,5),(8,7,6),(10,9,8))
 
 
 def tab_bounds(width,height,tab):
@@ -24,10 +26,11 @@ def _white_pulse(old,new,active,fringe):
     a,b=255-old.astype(np.int32),255-new.astype(np.int32)
     ma,mb=a.max(2),b.max(2)
     lo,hi=np.minimum(ma,mb),np.maximum(ma,mb)
-    if np.any(np.where(lo==0,hi>2,hi>8*lo)):return False
+    limit=np.where(lo<=30,14,8)
+    if np.any(np.where(lo==0,hi>2,hi>limit*lo)):return False
+    edge=fringe+1
     changed=np.any(np.abs(a*mb[:,:,None]-b*ma[:,:,None])>3*(ma+mb)[:,:,None],axis=2)
     if changed.any():
-        edge=fringe+1
         bright=(old.min(2)>=218)|(new.min(2)>=218)
         inner=changed[edge:-edge,edge:-edge]
         if inner.any() or np.any(changed&~bright):return False
@@ -35,20 +38,28 @@ def _white_pulse(old,new,active,fringe):
         fitted=np.zeros(len(ar),dtype=bool)
         # At the sprite edge the raster mixes white with the stationary
         # header paper (245, 246, 247). Fit only those native endpoints.
-        for offset in ((2,2,2),(4,4,3),(6,5,5),(8,7,6),(10,9,8)):
+        for offset in TAB_PAPER_BLENDS:
             aa,bb=ar-offset,br-offset
             am,bm=np.abs(aa).max(1),np.abs(bb).max(1)
             fitted|=np.all(np.abs(aa*bm[:,None]-bb*am[:,None])<=3*(am+bm)[:,None],axis=1)
         if not fitted.all():return False
-    if active:
-        # A peak flash must still preserve the letter shapes along each row.
-        peak_rows=np.any((lo>0)&(hi>6*lo),axis=1)
-        if not peak_rows.any():return True
-        a,b=a[peak_rows],b[peak_rows]
-    # Gray tab ink needs a shared gain along each interior scanline.
-    a,b=a[:,fringe:-fringe],b[:,fringe:-fringe]
-    sa,sb=a.sum(axis=(1,2))[:,None,None],b.sum(axis=(1,2))[:,None,None]
-    return bool(np.all(np.abs(a*sb-b*sa)<=3*(sa+sb)))
+    height=a.shape[0]
+    rows=np.flatnonzero(np.any((lo>0)&(hi>6*lo),axis=1)) if active else np.arange(height)
+    if not len(rows):return True
+    a,b=a[rows,fringe:-fringe],b[rows,fringe:-fringe]
+    # Gray tab ink and peak flashes need a shared gain across each row.
+    def coherent(first,second):
+        sa,sb=first.sum(axis=(1,2))[:,None,None],second.sum(axis=(1,2))[:,None,None]
+        gain=np.abs(first*sb-second*sa)<=3*(sa+sb)
+        return (sa[:,0,0]>=0)&(sb[:,0,0]>=0)&gain.all(axis=(1,2))
+    failed=~coherent(a,b)
+    if np.any(failed&(rows>=edge)&(rows<height-edge)):return False
+    # A resampled outer row may include the same stationary paper in both
+    # captures. It still needs coherent ink after a single shared offset.
+    for offset in TAB_PAPER_BLENDS:
+        if not failed.any():break
+        failed[failed]=~coherent(a[failed]-offset,b[failed]-offset)
+    return not failed.any()
 
 
 def same_header(before,after,tab):
@@ -62,7 +73,10 @@ def same_header(before,after,tab):
     minimum=max(24,floor(64*scale*scale+.5))
     def selected(rgb):
         r,g,b=rgb.astype(np.int16).transpose(2,0,1)
-        return int(((r>=180)&(r-g>=8)&(b-g>=4)&(b-g<55)&(g>=45)&(b>=60)).sum())>=minimum
+        red,blue=r-g,b-g
+        pink=(r>=180)&(g>=45)&(b>=60)&(blue>=4)&(blue<55)
+        faded=(r>=242)&(g>=225)&(blue>=2)&(blue<4)&(3*blue<=red+2)&(red<=7*blue+3)
+        return int(((red>=8)&(pink|faded)).sum())>=minimum
     for index in range(6):
         rect=tab_bounds(width,height,index)
         if rect is None:return False
@@ -102,22 +116,36 @@ class InventoryHeader:
         return np.array_equal(old,current) or same_header(old,current,self.tab)
 
 
-def _same_bevel_tint(old,new):
-    """Check two partial phases against the same native bevel colour."""
-    def on_ramp(channels,base):
+def _same_bevel_tint(old,new,edge):
+    """Fit both captures to the same native bevel, including resampled shades."""
+    def fit(channels,low,high):
         r,g,b=channels
-        red,green,blue=base
-        remaining=np.minimum(b,blue)
-        tolerance=4*blue
-        # The native rim has red=255, blue=0 and green=136–221. Blue tracks
-        # its contribution to the blend against this specific bevel colour.
-        return ((b<=blue+4)&(np.abs((r-255)*blue+(255-red)*remaining)<=tolerance)
-                &((g-136)*blue>=(green-136)*remaining-tolerance)
-                &((g-221)*blue<=(green-221)*remaining+tolerance))
-    result=np.zeros(old.shape[:2],dtype=bool)
-    before=old[:,:,:3].astype(np.int32).transpose(2,0,1)
-    after=new[:,:,:3].astype(np.int32).transpose(2,0,1)
-    for base in CELL_BEVEL:result|=on_ramp(before,base)&on_ramp(after,base)
+        r0,g0,b0=low
+        dr,dg,db=(end-start for start,end in zip(low,high))
+        denominator=(255-r0)*db+dr*b0
+        # Solve red and blue for the part of the pixel still showing the base
+        # bevel and how far that base sits between its two native shades.
+        bevel=np.clip((255-r)*db+dr*b,0,denominator)
+        shade=np.clip((r-255)*b0+(255-r0)*b,0,bevel)
+        gold=denominator-bevel
+        tolerance=4*denominator
+        green=g0*bevel+dg*shade
+        fits=((np.abs(r*denominator-(r0*bevel+dr*shade+255*gold))<=tolerance)
+              &(np.abs(b*denominator-(b0*bevel+db*shade))<=tolerance)
+              &(g*denominator>=green+136*gold-tolerance)
+              &(g*denominator<=green+221*gold+tolerance))
+        return bevel,shade,fits
+
+    before=old[edge,:3].T.astype(np.int64)
+    after=new[edge,:3].T.astype(np.int64)
+    matched=np.zeros(before.shape[1],dtype=bool)
+    for low,high in BEVEL_SEGMENTS:
+        a,shade_a,fit_a=fit(before,low,high)
+        b,shade_b,fit_b=fit(after,low,high)
+        # Both frames need the same untinted shade to raster precision.
+        matched|=fit_a&fit_b&(12*np.abs(shade_a*b-shade_b*a)<=a*b)
+    result=np.zeros(edge.shape,dtype=bool)
+    result[edge]=matched
     return result
 
 
@@ -158,22 +186,33 @@ def same_cell(before,after,width,height,visible,scale):
         rgb=rgb[:,:,:3].astype(np.int16)
         # A scaled plain bevel can blend the adjacent native colours. Fit
         # the same blend in every channel, with a small raster tolerance.
-        palette=np.array(CELL_BEVEL,dtype=np.int16)
         plain=np.zeros(rgb.shape[:2],dtype=bool)
-        for left,right in ((0,1),(1,2),(0,2)):
-            base=palette[left];direction=palette[right]-base;span=int(direction[0])
+        for low,high in BEVEL_SEGMENTS:
+            base=np.asarray(low,dtype=np.int16);direction=np.asarray(high,dtype=np.int16)-base
+            span=int(direction[0])
             delta=rgb-base;mix=np.clip(delta[:,:,0],0,span)
             plain|=np.all(np.abs(delta*span-mix[:,:,None]*direction)<=4*span,axis=2)
         return plain
     old_bare,new_bare=bare_cell(old),bare_cell(new)
-    tint_pair=_same_bevel_tint(old,new)
+    raster_depth=depth+int(abs(scale-1)>.02)
+    bevel_edge=exposed.copy()
+    bevel_edge[raster_depth:-raster_depth,raster_depth:-raster_depth]=False
+    tint_pair=_same_bevel_tint(old,new,bevel_edge)
     # Require a visible, aligned native edge. Unchanged bare bevel alone
     # cannot attest to a flash.
     tint_anchor=tint_pair&~(old_bare&new_bare)&((old[:,:,2]<160)|(new[:,:,2]<160))
+    # A dim outline may have no fully gold pixels. Require a measurable shift
+    # along the same bevel-to-gold ramp in one direction across the exposed
+    # edge. Neither a lone tinted pixel nor opposing changes prove a pulse.
+    blue_delta=new[:,:,2].astype(np.int16)-old[:,:,2]
+    lighter=tint_pair&(blue_delta>0)
+    stronger=tint_pair&(blue_delta<0)
     decorations=((paired_gold,old_fringe&new_fringe,None),
                  (old_bare&new_gold,old_bare&(new_gold|new_fringe),old_bare&new_fringe&~new_gold),
                  (new_bare&old_gold,new_bare&(old_gold|old_fringe),new_bare&old_fringe&~old_gold),
-                 (tint_anchor,tint_pair,None))
+                 (tint_anchor,tint_pair,None),
+                 (lighter&(blue_delta>=5),lighter,lighter),
+                 (stronger&(blue_delta<=-5),stronger,stronger))
     minimum=max(8,ceil(8*scale))
     for axis in (0,1):
         for reverse in (False,True):

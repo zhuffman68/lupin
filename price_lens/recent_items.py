@@ -4,7 +4,7 @@ from copy import deepcopy
 import math
 import time
 from PySide6.QtCore import Qt,QSize,QRectF,QRect,QPoint,QObject,QTimer,Signal,QVariantAnimation,QEasingCurve
-from PySide6.QtGui import QColor,QFont,QIcon,QPixmap,QPainter,QRegion
+from PySide6.QtGui import QColor,QFont,QPixmap,QPainter,QRegion
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QListWidget,QListWidgetItem,QPushButton,QStyledItemDelegate,QStyle,QStyleOptionViewItem
 from .motion import MotionLabel,enabled
 from .domain import age_text,compare
@@ -12,6 +12,7 @@ from .gui_currency import paint_icon
 from .number_motion import NumberRoll
 from .item_identity import observed_item
 from .slide_surface import invalidate_surface
+from .thumbnails import ThumbnailReveals, art_icon, placeholder_icon
 
 
 class ActiveCards(QObject):
@@ -20,7 +21,7 @@ class ActiveCards(QObject):
     grace=2.0
 
     def __init__(self,parent=None):
-        super().__init__(parent);self.groups={True:(),False:()};self.actual={True:(),False:()};self.deadlines={};self.due=None
+        super().__init__(parent);self.groups={True:(),False:()};self.deadlines={};self.due=None
         self.context=None;self.page=None
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.changed.emit)
@@ -42,14 +43,25 @@ class ActiveCards(QObject):
             self.discard(True);self.discard(False)
         if self.page is not None and page!=self.page:self.discard(False)
         self.context=context;self.page=page
-        valid=identity or (lambda row:bool(row.get('name')))
-        signatures={hovered:tuple((identity(row) if identity else (row.get('name'),row.get('tier')),row.get('shop_page'),tuple(row['shop_slot']) if row.get('shop_slot') is not None else None) for row in current if valid(row))
-                    for hovered,current in incoming.items()}
-        # A newly seen item can replace a disappearing item across contexts too;
-        # an already-present shop must not cancel an inventory card's grace.
-        for hovered in (True,False):
-            if set(signatures[hovered])-set(self.actual[hovered]) and not incoming[not hovered]:self.discard(not hovered)
-        self.actual=signatures
+        identify=identity or (lambda row:(row['name'],row.get('tier')) if row.get('name') else None)
+
+        def signatures(group):
+            result=set()
+            for row in group:
+                item=identify(row)
+                if item:
+                    slot=row.get('shop_slot')
+                    result.add((item,row.get('shop_page'),tuple(slot) if slot is not None else None))
+            return result
+
+        # A retained listing that returns on the same page is already on
+        # screen. Only a new display identity can replace the other group.
+        for hovered,current in incoming.items():
+            other=not hovered
+            if not current or incoming[other] or not self.groups[other]:
+                continue
+            if signatures(current)-signatures(self.groups[hovered]):
+                self.discard(other)
         for hovered,current in incoming.items():
             previous=self.groups[hovered]
             if current and hovered:self.discard(hovered)
@@ -61,7 +73,7 @@ class ActiveCards(QObject):
                 usable=[]
                 for index,row in enumerate(current):
                     slot=self.slot(row,index);old=saved.get(slot);key=(hovered,slot)
-                    if old and valid(old) and not valid(row):
+                    if old and identify(old) and not identify(row):
                         deadline=self.deadlines.setdefault(key,now+self.grace)
                         if now<deadline:continue
                     usable.append(row)
@@ -92,6 +104,7 @@ class RecentRows(QListWidget):
     def __init__(self,parent=None):
         super().__init__(parent);self.motion={};self.progress=1.0;self.hovered=None;self.pressed=None;self.pixels={}
         self.model().dataChanged.connect(self.invalidate_data)
+        self.artwork=ThumbnailReveals(self)
 
     def invalidate_data(self,first,last,*_):
         for row in range(first.row(),last.row()+1):self.pixels.pop(self.identity(self.item(row)),None)
@@ -149,7 +162,11 @@ class RecentRows(QListWidget):
                 self.itemDelegate().paint(row_painter,option,self.indexFromItem(item));row_painter.end()
                 self.pixels[identity]=(signature,pixels)
             else:pixels=cached[1]
-            painter.save();painter.setOpacity(self.opacity(item));painter.drawPixmap(rect.topLeft(),pixels);painter.restore()
+            painter.save();painter.setOpacity(self.opacity(item));painter.drawPixmap(rect.topLeft(),pixels)
+            icon=item.icon()
+            if icon.isNull():icon=placeholder_icon(30,dpr)
+            icon.paint(painter,QRect(rect.left()+10,rect.top()+13,30,30))
+            painter.restore()
 
     def mouseMoveEvent(self,event):
         identity=self.identity(self.itemAt(event.position().toPoint()))
@@ -174,8 +191,6 @@ class RecentDelegate(QStyledItemDelegate):
     def paint(self,painter,option,index):
         row=index.data(Qt.ItemDataRole.UserRole);host=self.parent();rect=option.rect.adjusted(1,2,-1,-2)
         painter.save();painter.setPen(Qt.PenStyle.NoPen);painter.setBrush(QColor('#29374a' if option.state&QStyle.StateFlag.State_MouseOver else '#202a38'));painter.drawRoundedRect(rect,7,7)
-        icon=index.data(Qt.ItemDataRole.DecorationRole)
-        if isinstance(icon,QIcon):painter.drawPixmap(rect.left()+9,rect.top()+11,icon.pixmap(30,30))
         font=QFont(option.font);font.setPixelSize(12);painter.setFont(font);painter.setPen(QColor('#dce4ef'))
         left=rect.left()+49;right=rect.right()-128
         painter.drawText(QRectF(left,rect.top()+7,max(20,right-left),19),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,
@@ -356,10 +371,18 @@ class RecentItems(QWidget):
         area=self.rows.viewport().visibleRegion().boundingRect()
         return [item.data(Qt.ItemDataRole.UserRole)['item'] for item in self.rows.nearby() if self.rows.visualItemRect(item).intersects(area)]
 
-    def set_image(self,identity,image):
+    def set_image(self,identity,image,*,animate=False):
         item=self.rows_by_id.get(identity)
-        if item and not image.isNull() and item.data(Qt.ItemDataRole.UserRole+3)!=image.cacheKey():
-            item.setIcon(QIcon(QPixmap.fromImage(image)));item.setData(Qt.ItemDataRole.UserRole+3,image.cacheKey())
+        if item is None or image.isNull():return
+        scale=self.rows.devicePixelRatioF()
+        key=(image.cacheKey(),scale)
+        if item.data(Qt.ItemDataRole.UserRole+3)==key:return
+        icon=art_icon(image,30,scale)
+        index=self.rows.indexFromItem(item)
+        if animate:icon=self.rows.artwork.icon(index,icon,placeholder_icon(30,scale))
+        item.setIcon(icon)
+        item.setData(Qt.ItemDataRole.UserRole+3,key)
+        self.rows.artwork.changed(index)
 
     def clear(self):
         self.geometry_animation.stop();self.rows.motion={};self.rows.pixels.clear();self.rows.progress=1.0;self.rows_height=2;self.rows.setFixedHeight(2);self.full_height=0;self.setFixedHeight(0)

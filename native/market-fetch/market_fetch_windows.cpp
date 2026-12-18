@@ -151,17 +151,27 @@ public:
 
 class MarketReader {
     HWND window = nullptr;
-    bool finished = false, self_test, diagnostics;
+    bool finished = false, self_test, diagnostics, progressive, shop;
     int exit_code = 1;
     ULONGLONG started = GetTickCount64();
     ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> web;
-    std::wstring listing_query;
+    std::wstring listing_query, page_url = MARKET_URL;
 public:
-    explicit MarketReader(bool test, bool diagnose, const std::string &item) : self_test(test), diagnostics(test || diagnose) {
+    MarketReader(bool test, bool diagnose, const std::string &item, bool preview, bool seller)
+        : self_test(test), diagnostics(test || diagnose), progressive(preview), shop(seller) {
         if (!item.empty()) {
-            std::string expression=std::string("(()=>{const d=")+LISTING_SCRIPT_HEAD+item+LISTING_SCRIPT_TAIL+";if(d)chrome.webview.postMessage(JSON.stringify(d));})()";
+            std::string key = item;
+            if (!seller) key.replace(key.find(':'), 1, "%3A");
+            page_url += seller ? L"?shop=" : L"?item=";
+            page_url.append(key.begin(), key.end());
+            std::string expression = preview ? "window.__lupinProgressive=true;" : "";
+            expression += "(()=>{const d=";
+            expression += seller ? SHOP_HEAD : LISTING_SCRIPT_HEAD;
+            expression += item;
+            expression += seller ? SHOP_TAIL : LISTING_SCRIPT_TAIL;
+            expression += ";if(d)chrome.webview.postMessage(JSON.stringify(d));})()";
             listing_query.assign(expression.begin(),expression.end());
         }
     }
@@ -202,7 +212,7 @@ public:
         if (finished) return S_OK;
         if (FAILED(status) || !value) { finish(12,"The market reader could not initialize its view."); return S_OK; }
         controller=value;
-        RECT bounds={0,0,800,600};controller->put_Bounds(bounds);controller->put_IsVisible(FALSE);
+        RECT bounds={0,0,listing_query.empty()?800:1600,listing_query.empty()?600:1024};controller->put_Bounds(bounds);controller->put_IsVisible(FALSE);
         if (FAILED(controller->get_CoreWebView2(&web))) { finish(12,"The market reader could not initialize its page."); return S_OK; }
         ComPtr<ICoreWebView2Settings> settings;web->get_Settings(&settings);
         if (settings) {
@@ -222,6 +232,7 @@ public:
                     std::string json=utf8(text);CoTaskMemFree(text);
                     if (json.empty() || json.front()!='{') finish(12,"The market returned an invalid document.");
                     else if (!write_pipe(STD_OUTPUT_HANDLE,json+"\n")) finish(13,"The market document could not be delivered.");
+                    else if (progressive && json.rfind("{\"preview\":",0)==0) progressive=false;
                     else finish(0,nullptr);
                 }
                 return S_OK;
@@ -247,9 +258,9 @@ public:
                 return S_OK;
             });
         web->add_NavigationCompleted(navigated.Get(),&token);
-        const char *listing_test=LISTING_SELF_TEST;
+        const char *listing_test=shop ? SHOP_SELF_TEST : LISTING_SELF_TEST;
         std::wstring test_page(listing_test,listing_test+strlen(listing_test));
-        HRESULT navigation=self_test ? web->NavigateToString(listing_query.empty() ? SELF_TEST : test_page.c_str()) : web->Navigate(MARKET_URL);
+        HRESULT navigation=self_test ? web->NavigateToString(listing_query.empty() ? SELF_TEST : test_page.c_str()) : web->Navigate(page_url.c_str());
         diagnostic("navigation requested",navigation);
         if (FAILED(navigation)) finish(12,"The market reader could not load its page.");
         return S_OK;
@@ -282,17 +293,20 @@ public:
 
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     int count=0;LPWSTR *argv=CommandLineToArgvW(GetCommandLineW(),&count);
-    bool self_test=false,runtime_check=false,diagnostics=false,close=false;std::wstring profile;std::string listing_item;
+    bool self_test=false,runtime_check=false,diagnostics=false,close=false,progressive=false,shop=false;std::wstring profile;std::string listing_item;
     for (int i=1;i<count;i++) {
         if (!wcscmp(argv[i],L"--self-test")) self_test=true;
-        else if (!wcscmp(argv[i],L"--listing-item") && i+1<count) {
+        else if (!wcscmp(argv[i],L"--preview-rows")) progressive=true;
+        else if ((!wcscmp(argv[i],L"--listing-item") || !wcscmp(argv[i],L"--shop-seller")) && i+1<count) {
+            if (!listing_item.empty()) { LocalFree(argv);return 2; }
+            shop=!wcscmp(argv[i],L"--shop-seller");
             const wchar_t *raw=argv[++i];
-            if (wcslen(raw)>14) { LocalFree(argv);return 2; }
+            if (wcslen(raw)>20) { LocalFree(argv);return 2; }
             for (size_t k=0;raw[k];k++) {
                 if (raw[k]>127) { LocalFree(argv);return 2; }
                 listing_item+=static_cast<char>(raw[k]);
             }
-            if (!valid_listing_item(listing_item.c_str())) { LocalFree(argv);return 2; }
+            if (!(shop ? valid_shop_seller(listing_item.c_str()) : valid_listing_item(listing_item.c_str()))) { LocalFree(argv);return 2; }
         }
         else if (!wcscmp(argv[i],L"--diagnostic")) diagnostics=true;
         else if (!wcscmp(argv[i],L"--runtime-check")) runtime_check=true;
@@ -302,6 +316,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
         else { LocalFree(argv);return 2; }
     }
     LocalFree(argv);
+    if (progressive && (shop || listing_item.empty())) return 2;
     if (close) return close_panel(); // No WebView2 runtime or renderer is needed.
     for (const wchar_t *name : {L"WEBVIEW2_BROWSER_EXECUTABLE_FOLDER",L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",L"WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER",L"WEBVIEW2_WAIT_FOR_SCRIPT_DEBUGGER",L"WEBVIEW2_RELEASE_CHANNELS",L"WEBVIEW2_CHANNEL_SEARCH_KIND"}) SetEnvironmentVariableW(name,nullptr);
     if (profile.empty() && !runtime_check) return 2;
@@ -330,6 +345,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     }
     SetPriorityClass(GetCurrentProcess(),BELOW_NORMAL_PRIORITY_CLASS);
     int code;
-    { MarketReader reader(self_test,diagnostics,listing_item);code=reader.run(instance,create,options.Get(),profile); }
+    { MarketReader reader(self_test,diagnostics,listing_item,progressive,shop);code=reader.run(instance,create,options.Get(),profile); }
     options.Reset();CoUninitialize();return code;
 }

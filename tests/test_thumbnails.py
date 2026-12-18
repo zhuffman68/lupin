@@ -3,12 +3,13 @@ from collections import Counter
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import os,tempfile,threading,time,unittest
-from PySide6.QtCore import QBuffer,QIODevice
+from unittest.mock import patch
+from PySide6.QtCore import QBuffer,QIODevice,QSize
 from PySide6.QtGui import QImage,QColor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication,QListWidget,QListWidgetItem
 from price_lens.domain import Item
-from price_lens.thumbnails import ThumbnailCache,decode,source_url
+from price_lens.thumbnails import ItemImage,ThumbnailCache,ThumbnailReveals,art_icon,decode,placeholder_icon,source_url
 
 
 class ThumbnailTests(unittest.TestCase):
@@ -79,3 +80,52 @@ class ThumbnailTests(unittest.TestCase):
             with self.assertRaises(ValueError):source_url(value)
         self.assertTrue(decode(b'<svg>not an item</svg>').isNull())
         huge=bytearray(self.png);huge[16:20]=(4000).to_bytes(4,'big');self.assertTrue(decode(huge).isNull())
+
+
+class ArtworkMotionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+        cls.app=QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.addCleanup(self.app.setProperty,'reduceMotion',self.app.property('reduceMotion'))
+        self.app.setProperty('reduceMotion',False)
+        self.image=QImage(16,16,QImage.Format.Format_RGBA8888)
+        self.image.fill(QColor('#c6904b'))
+
+    def test_late_card_art_keeps_its_placeholder_and_slot_on_the_first_frame(self):
+        picture=ItemImage()
+        self.addCleanup(picture.close)
+        picture.show();self.app.processEvents()
+        before=picture.grab().toImage()
+        picture.set_image(self.image,animate=True)
+        self.assertEqual(picture.grab().toImage(),before)
+        picture.animation.setCurrentTime(picture.animation.duration())
+        self.assertEqual(picture.grab().toImage().size(),before.size())
+        self.assertNotEqual(picture.grab().toImage(),before)
+        picture.set_image(QImage())
+        picture.set_image(self.image)
+        self.assertEqual(picture.alpha,1.0)
+
+    def test_visible_rows_share_one_clock_and_hide_settles_their_art(self):
+        view=QListWidget()
+        self.addCleanup(view.close)
+        view.setIconSize(QSize(32,32))
+        view.addItems(('One','Two'))
+        view.resize(200,150);view.show();self.app.processEvents()
+        clock=ThumbnailReveals(view)
+        placeholder=placeholder_icon(32,1.0)
+        art=art_icon(self.image,32,1.0)
+        with patch('price_lens.thumbnails.time.monotonic',return_value=1.0):
+            for row in range(view.count()):
+                item=view.item(row)
+                item.setIcon(clock.icon(view.indexFromItem(item),art,placeholder))
+        icon=view.item(0).icon()
+        self.assertEqual(icon.pixmap(32,32).toImage(),placeholder.pixmap(32,32).toImage())
+        self.assertEqual(len(clock.pending),2)
+        self.assertTrue(clock.timer.isActive())
+        view.hide()
+        self.assertFalse(clock.pending)
+        self.assertFalse(clock.timer.isActive())
+        self.assertEqual(icon.pixmap(32,32).toImage(),art.pixmap(32,32).toImage())

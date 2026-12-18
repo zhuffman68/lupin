@@ -1,6 +1,7 @@
-"""Native v2 description proofs through the UI, with captured fixtures only."""
+"""Native description proofs through the UI, with offline fixtures only."""
 from copy import deepcopy
 import time
+from types import SimpleNamespace
 import unittest
 
 from PySide6.QtCore import QRect
@@ -76,6 +77,39 @@ class TooltipContextIntegrationTests(unittest.TestCase):
         w.on_reading(reply)
         self.assertEqual(w.tooltip_context.token,'inventory:tab:slot')
 
+    def test_one_pixel_slot_departure_invalidates_reader_reuse_and_keeps_the_gui_card(self):
+        w=self.window
+        reader=w.reader
+        w.screens=[SimpleNamespace(geometry=reader.image.rect,devicePixelRatio=lambda:1)]
+        w.on_reading(self.reading())
+        proof=w.tooltip_context
+        self.assertIsNotNone(proof)
+        card=w.card_views[(True,1,0)]
+        reader.tooltip_fingerprint=reader.fingerprint(reader.image,reader.tooltip_rect)
+        edge=proof.slot.right()
+        w.on_pointer(edge,190)
+        self.assertIs(reader.tooltip_association,proof)
+        self.assertTrue(proof.matches(reader.image,(edge,190)))
+
+        w.on_pointer(edge+1,190)
+        self.assertIsNone(w.tooltip_result)
+        self.assertFalse(any(row.get('kind')=='item' for row in w.overlay.rows))
+        w.on_pointer(edge,190)
+        self.assertIsNone(reader.tooltip_association)
+        self.assertIsNone(reader.tooltip_title_proof)
+        self.assertIsNone(reader.tooltip_fingerprint)
+        self.assertIsNone(reader.tooltip_rect)
+        self.assertIs(w.card_views[(True,1,0)],card)
+
+        reply=self.reading()
+        reply['pointerAtRead']=[edge,190]
+        reply['tooltipAssociation']['pointer']={'x':edge,'y':190}
+        reply['tooltipAssociation']['cursor']['x']=edge-6
+        w.on_reading(reply)
+        self.assertEqual(w.tooltip_result['name'],'Example Hat')
+        self.assertIs(w.card_views[(True,1,0)],card)
+        self.assertTrue(any(row.get('kind')=='item' for row in w.overlay.rows))
+
     def test_manual_crop_keeps_proof_and_annotation_protection_in_their_coordinates(self):
         w=self.window;offset=(40,30)
         w.reader.crop=QRect(*offset,800,600)
@@ -90,6 +124,121 @@ class TooltipContextIntegrationTests(unittest.TestCase):
         sx=geometry.width()/w.reader.image.width();sy=geometry.height()/w.reader.image.height()
         self.assertIn([round(340*sx),round(180*sy),round(230*sx),round(300*sy)],annotation['avoid_regions'])
         self.assertIn('bounds',annotation)
+
+
+class InventoryTitleAdmissionTests(unittest.TestCase):
+    """Native source, title, slot and cursor guards through the actual UI."""
+
+    @classmethod
+    def setUpClass(cls):
+        from test_inventory_tooltip_reader import BINARY, InventoryTooltipReaderTests
+        if not BINARY.is_file():
+            raise unittest.SkipTest("Build the screen reader first")
+        InventoryTooltipReaderTests.setUpClass()
+        ui_fixtures.ContextUiTests.setUpClass()
+        native = InventoryTooltipReaderTests()
+        cls.point = (1378, 152)
+        cls.image = native.frame(primary=False, single_name='Emerald Staff')
+        cls.reply = native.read(cls.image, pointer=cls.point, retry=False)[0]
+
+    def setUp(self):
+        from price_lens.domain import Catalog
+        from price_lens.reader_request import SubmittedRequest
+        fixture = ui_fixtures.ContextUiTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        self.addCleanup(fixture.tearDown)
+        w = self.window = fixture.window
+        w.screens = [SimpleNamespace(geometry=self.image.rect, devicePixelRatio=lambda: 1)]
+        w.screen_index = 0
+        w.reader.pointer = self.point
+        w.reader.image = w.reader.submitted_image = self.image
+        w.reader.game_area = self.image.rect()
+        w.reader.shop_context = None
+        w.on_catalog(Catalog({'items': [dict(id=1000001, name='Emerald Staff')], 'scrolls': []}))
+        self.assertEqual(self.reply['tooltipAssociation']['state'], 'inventory-primary')
+        self.assertEqual(self.reply['tooltip']['found']['name'], 'Emerald Staff')
+        self.read = {**self.reply, 'pointerAtRead': list(self.point),
+                     '_submitted_request': SubmittedRequest('prices', self.image, self.point,
+                                                              1, 1, time.monotonic())}
+        self.title = QRect(*(self.reply['tooltip']['found']['area'][k] for k in ('x', 'y', 'width', 'height')))
+        w.reader.tooltip_rect = self.title
+        w.reader.tooltip_fingerprint = w.reader.fingerprint(self.image, self.title)
+
+    def test_old_pointer_path_across_new_title_cannot_hide_inventory_price(self):
+        w = self.window
+        for x in range(1290, 1360, 21):
+            w.observations.cursor_exclusions((x, 186))
+        w.observations.cursor_exclusions(self.point)
+        w.on_reading(self.read)
+        self.assertIsNotNone(w.tooltip_context)
+        self.assertEqual([r['name'] for r in w.overlay.rows if r['kind'] == 'item'], ['Emerald Staff'])
+        self.assertTrue(w.observations.cursor_trail)  # Shop comparisons retain their history.
+
+    def test_short_exact_inventory_title_requires_verified_ink_and_source(self):
+        from price_lens.domain import Catalog
+        from test_inventory_tooltip_reader import InventoryTooltipReaderTests
+        w = self.window
+        w.on_catalog(Catalog({'items': [dict(id=1000002, name='Zeco')]}))
+        native = InventoryTooltipReaderTests()
+        image = native.frame(primary=False, single_name='Zeco')
+        w.reader.image = w.reader.submitted_image = image
+        reply = deepcopy(self.reply)
+        # The native fallback returns the glyph bounds without marker padding.
+        reply['tooltip'] = {'found': dict(name='Zeco', area=dict(x=1280, y=191, width=32, height=13))}
+        w.on_reading({**reply, 'tooltipAssociation': {'state': 'normal'}})
+        self.assertIsNone(w.tooltip_result)
+        w.on_reading(reply)
+        self.assertIsNotNone(w.tooltip_context)
+        self.assertEqual([r['name'] for r in w.overlay.rows if r['kind'] == 'item'], ['Zeco'])
+        w.clear_tooltip()
+        exact = w.catalog
+        w.on_catalog(Catalog({'items': [dict(id=n, name='Zeco') for n in (1000002, 1000003)]}))
+        w.on_reading(reply)
+        self.assertIsNone(w.tooltip_result)
+        w.on_catalog(exact)
+        blank = image.copy()
+        painter = QPainter(blank)
+        painter.fillRect(1280, 191, 32, 13, QColor(30, 30, 70))
+        painter.end()
+        w.reader.image = w.reader.submitted_image = blank
+        w.on_reading(reply)
+        self.assertIsNone(w.tooltip_result)
+
+    def test_current_cursor_can_still_block_a_real_title(self):
+        w = self.window
+        # Move the native title to the very top of the first slot's popup.
+        # The hovered pointer remains in that slot, with its hand over the text.
+        moved = self.image.copy()
+        pane = QRect(1263, 180, 236, 240)
+        painter = QPainter(moved)
+        painter.drawImage(1263, 158, self.image.copy(pane))
+        painter.fillRect(1266, 165, 230, 28, QColor(30, 30, 70))
+        painter.fillRect(1374, 169, 28, 11, QColor('white'))
+        painter.end()
+        w.reader.image = w.reader.submitted_image = moved
+        reply = deepcopy(self.reply)
+        reply['tooltipAssociation']['panel']['y'] = 158
+        reply['tooltip']['found']['area'] = dict(x=1362, y=169, width=64, height=13)
+        w.on_reading(reply)
+        self.assertIsNone(w.tooltip_result)
+        w.reader.pointer = (1398, 152)
+        reply['tooltipAssociation']['pointer']['x'] = w.reader.pointer[0]
+        reply['tooltipAssociation']['cursor']['x'] = w.reader.pointer[0]-6
+        w.on_reading(reply)
+        self.assertIsNotNone(w.tooltip_result)
+
+    def test_blocked_title_does_not_freeze_inventory_reuse_after_mask_leaves(self):
+        w = self.window
+        w.overlay.layout_boxes = [self.title.getRect()]
+        w.on_reading(self.read)
+        self.assertIsNone(w.tooltip_context)
+        self.assertFalse(any(r['kind'] == 'item' for r in w.overlay.rows))
+        self.assertIsNone(w.reader.tooltip_fingerprint)
+        w.overlay.layout_boxes = []
+        w.on_reading(self.read)
+        self.assertIsNotNone(w.tooltip_context)
+        self.assertEqual(w.tooltip_result['name'], 'Emerald Staff')
 
 
 if __name__=='__main__':unittest.main()

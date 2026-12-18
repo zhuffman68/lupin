@@ -27,9 +27,10 @@ class ReferenceService(QObject):
         self.sources=ItemSources(self.store,self.extra.item_identity,self,fetch_bytes=fetch_bytes)
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='lupin-reference')
         self.busy=False;self.closed=False;self.error='';self.drop_error='';self.availability_error='';self.token=None
-        self.drop_pack_error=''
+        self.drop_pack_error=self.sources_error=''
         self._pack_seed_checked=False
         self._pack_attempt=None
+        self.remote_pack_revision=None
         self._pack_error=''
         self.core_changed=False;self.manifest_before=None
         self.market_signature=None
@@ -61,7 +62,7 @@ class ReferenceService(QObject):
             try:
                 with PACK_FILE.open('rb') as stream:seed=decode_drop_pack(stream.read(MAX_PACK_BYTES+1))
                 installed=self.store.value('drop_pack')
-                if installed is None or seed.revision>installed['revision']:
+                if installed is None or seed.revision>=installed['revision']:
                     self.store.save_drop_pack(seed,guard=token.check)
             except (OSError,ValueError,RecursionError):
                 pass
@@ -72,7 +73,10 @@ class ReferenceService(QObject):
         try:
             raw=self.fetch_bytes(PACK_URL);token.check()
             pack=decode_drop_pack(raw)
-            self.store.save_drop_pack(pack,verified_at=time.time(),guard=token.check)
+            installed=self.store.value('drop_pack')
+            self.remote_pack_revision=pack.revision
+            if installed is None or pack.revision>=installed['revision']:
+                self.store.save_drop_pack(pack,verified_at=time.time(),guard=token.check)
         except CancelledError:raise
         except Exception:self._pack_error='Drop pack check unavailable'
         else:self._pack_error=''
@@ -134,6 +138,7 @@ class ReferenceService(QObject):
         try:
             errors=future.result();self.error=errors.get('core','');self.drop_error=errors.get('drops','');self.availability_error=errors.get('availability','')
             self.drop_pack_error=errors.get('drop_pack','')
+            self.sources_error=errors.get('sources','')
         except CancelledError:return
         except Exception:self.error='Reference update unavailable'
         self.core_changed=not self.error and self.manifest_before!=self.store.metadata().get('manifest')

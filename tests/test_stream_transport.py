@@ -126,6 +126,69 @@ class LocalFrameTransportTests(unittest.TestCase):
         self.assertEqual(image.pixelColor(4, 4), QColor("#1234ab"))
         self.assertLess(time.monotonic() - captured, 1)
 
+    def test_crop_flag_follows_delivered_pixels_through_throttling_and_reselection(self):
+        delivered = []
+        self.client.frame.connect(lambda image, at: delivered.append(
+            (image.width(), at, self.client.workspace_cropped)))
+        workspace = QImage(30, 6, QImage.Format.Format_RGBA8888)
+        workspace.fill(QColor('#1234ab'))
+        display = workspace.copy(0, 0, 10, 6)
+        with patch('price_lens.stream.sys') as platform:
+            platform.platform = 'linux'
+            self.assertIsNone(self.client.workspace_cropped)
+            self.server.deliver_image(workspace, 1)
+            self.until(lambda: len(delivered) == 1)
+            self.assertEqual(delivered, [(10, 1, True)])
+            self.client.next_delivery = time.monotonic() + 60
+            self.server.deliver_image(display, 2)
+            self.until(lambda: self.client.pending_frame is not None)
+            self.assertIs(self.client.workspace_cropped, True)
+            self.client.next_delivery = 0
+            self.client.deliver_pending()
+            self.assertEqual(delivered[-1], (10, 2, False))
+            self.client.next_delivery = time.monotonic() + 60
+            self.server.deliver_image(workspace, 3)
+            self.until(lambda: self.client.pending_frame is not None)
+            target = QRect(20, 0, 10, 6)
+            self.client.start(target, QRect(0, 0, 30, 6))
+            self.assertIsNone(self.client.pending_frame)
+            self.assertIsNone(self.client.workspace_cropped)
+            self.until(lambda: all(value[0] == target for value in self.server.clients.values()))
+            self.assertEqual(len(delivered), 2)
+            self.assertEqual(self.fake_capture.starts, 1)
+
+    def test_old_and_invalid_metadata_do_not_inherit_crop_proof(self):
+        with patch('price_lens.stream.sys') as platform:
+            platform.platform = 'linux'
+            socket = next(iter(self.server.clients))
+            metadata = dict(width=10, height=6, screen=[10, 0, 10, 6])
+            for n, flag in enumerate((True, None, False, 1), 1):
+                data = dict(metadata, captured_at=n)
+                if flag is not None:
+                    data['workspace_cropped'] = flag
+                self.client.next_delivery = 0
+                self.server.send(socket, data, bytes(10 * 6 * 4))
+                self.until(lambda: len(self.received) == n)
+                self.assertIs(self.client.workspace_cropped, flag if type(flag) is bool else None)
+            self.server.send(socket, dict(metadata, screen=[0, 0, 10, 6], captured_at=5,
+                                          workspace_cropped=True), bytes(10 * 6 * 4))
+            self.server.send(socket, dict(metadata, captured_at=6, workspace_cropped=False),
+                             bytes(10 * 6 * 4))
+            self.until(lambda: len(self.received) == 5)
+            self.assertEqual([stamp for _, stamp in self.received], [1, 2, 3, 4, 6])
+            self.assertIs(self.client.workspace_cropped, False)
+            self.client.stop(keep_session=True)
+            self.assertIsNone(self.client.workspace_cropped)
+
+    def test_non_linux_capture_has_no_workspace_flag(self):
+        with patch('price_lens.stream.sys') as platform:
+            platform.platform = 'win32'
+            image = QImage(10, 6, QImage.Format.Format_RGBA8888)
+            image.fill(QColor('#1234ab'))
+            self.server.deliver_image(image, 1)
+            self.until(lambda: len(self.received) == 1)
+            self.assertIsNone(self.client.workspace_cropped)
+
     def test_disconnected_display_is_rejected_without_delivering_another_monitor(self):
         messages=[];self.client.status.connect(messages.append)
         with patch('price_lens.stream.screen_for_rectangle',return_value=None):
@@ -157,6 +220,79 @@ class LocalFrameTransportTests(unittest.TestCase):
         self.until(lambda:len(self.received)==2)
         self.assertEqual(self.received[-1][0].pixelColor(0,0),QColor('#55cc88'))
         self.assertIsNone(self.client.pending_frame)
+
+    def test_interleaved_tiles_do_not_replace_or_redirect_display_packets(self):
+        images=[]
+        self.client.pickup.connect(lambda *args:images.append(args))
+        self.client.set_pickup_sampling(True)
+        rects=[QRect(6,2,4,4),QRect(2,4,4,2),QRect(0,0,2,2),QRect(2,2,2,2)]
+        self.client.configure_pickups(('test',1),(10,6),rects)
+        self.until(lambda:bool(self.server.pickup_regions))
+        image=self.image()
+        offset=10 if sys.platform=='linux' else 0
+        image.setPixelColor(6+offset,2,QColor('red'))
+        image.setPixelColor(2+offset,4,QColor('blue'))
+        # Use the local socket and real helper packing on a synthetic frame.
+        with patch('price_lens.stream.time.monotonic',return_value=100):
+            self.server.on_frame(FakeFrame(image))
+        self.until(lambda:len(self.received)==1)
+        with patch('price_lens.stream.time.monotonic',return_value=100.05):
+            self.server.on_frame(FakeFrame(image))
+        self.until(lambda:len(images)==1)
+        key,tiles,stamp=images[0]
+        self.assertEqual((key,stamp),(('test',1),100.05))
+        self.assertEqual(tiles[0].pixelColor(0,0),QColor('red'))
+        self.assertEqual(tiles[1].pixelColor(0,0),QColor('blue'))
+        self.assertEqual(len(self.received),1)
+        self.client.set_pickup_sampling(False)
+        self.until(lambda:not self.server.pickup_regions)
+        self.assertEqual(self.fake_capture.starts,1)
+
+    def test_intermediate_sample_waits_for_its_throttled_full_frame(self):
+        events=[]
+        self.client.frame.connect(lambda _,at:events.append(('full',at)))
+        self.client.pickup.connect(lambda key,tiles,at:events.append(('pickup',at)))
+        self.client.set_pickup_sampling(True)
+        boxes=[QRect(1,1,2,2)]*4
+        self.client.configure_pickups(('same',),(10,6),boxes)
+        self.until(lambda:bool(self.server.pickup_regions))
+        self.client.next_delivery=time.monotonic()+5
+        image=self.image()
+        self.server.deliver_image(image,23.)
+        self.until(lambda:self.client.pending_frame is not None)
+        socket=next(iter(self.server.clients))
+        self.server.send_tiles(socket,image,image.rect().topLeft(),23.05)
+        self.until(lambda:self.client.pending_pickup is not None)
+        self.assertFalse(events)
+        self.client.next_delivery=0
+        self.client.deliver_pending()
+        self.assertEqual(events,[('full',23.),('pickup',23.05)])
+        self.assertIsNone(self.client.pending_pickup)
+
+    def test_oversized_and_foreign_screen_tile_requests_are_invalid(self):
+        from price_lens.pickup_transport import PickupRegions
+        boxes=[[0,0,640,255],[0,0,196,22],[0,0,30,3],[0,0,30,14]]
+        spec=dict(revision=1,dimensions=[1920,1080],boxes=boxes)
+        request=PickupRegions.parse(spec)
+        self.assertLess(request.byte_count,700000)
+        self.assertIsNone(request.unpack(b'too short'))
+        for box in ([0,0,641,255],[1910,100,640,255],[-1,0,20,20],[True,0,1,1]):
+            self.assertIsNone(PickupRegions.parse(dict(spec,boxes=[box,*boxes[1:]])))
+
+    def test_training_rate_changes_without_screen_reselection_or_resuming_pause(self):
+        self.client.set_pickup_sampling(True)
+        self.until(lambda:self.fake_capture.frame_rate == 10)
+        self.assertAlmostEqual(self.client.delivery_interval, .10)
+        self.assertEqual(self.client.subscription['maximum_fps'], 10)
+        self.client.set_paused(True)
+        self.until(lambda:self.fake_capture.frame_rate == 1)
+        self.client.set_pickup_sampling(False)
+        self.assertTrue(self.client.paused)
+        self.assertAlmostEqual(self.client.delivery_interval, .15)
+        self.assertAlmostEqual(self.client.subscription['maximum_fps'], 1/.15)
+        self.client.set_paused(False)
+        self.until(lambda:abs(self.fake_capture.frame_rate-1/.15)<.01)
+        self.assertEqual(self.fake_capture.starts, 1)
 
     def test_new_ui_connection_reuses_the_existing_sharing_session(self):
         self.client.stop(keep_session=True)

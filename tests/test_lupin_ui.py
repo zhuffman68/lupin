@@ -1,10 +1,8 @@
 """Feature-state integration using the real UI, isolated settings and fake pixels."""
-import sys,time,unittest
+import time,unittest
 import test_ui_context as fixtures
 from test_experience import payload
 from unittest.mock import patch
-from PySide6.QtTest import QTest
-from PySide6.QtCore import Qt
 
 
 class LupinUiTests(unittest.TestCase):
@@ -18,50 +16,26 @@ class LupinUiTests(unittest.TestCase):
     def tearDown(self):
         self.fixture.tearDown();self.fixture.doCleanups()
 
-    def test_four_shortcuts_share_cross_platform_super_defaults(self):
+    def test_prices_and_tracking_shortcuts_share_cross_platform_super_defaults(self):
         self.assertEqual(self.window.hotkey_sequence,'Meta+F9')
         self.assertEqual(self.window.exp_sequence,'Meta+F10')
-        self.assertEqual(self.window.chat_sequence,'Meta+F11')
-        self.assertEqual(self.window.write_sequence,'Meta+F8')
 
     def test_all_shortcut_buttons_use_one_editor(self):
         w=self.window
         with patch('price_lens.shortcut_ui.edit_shortcuts') as editor:
-            for button in (w.shortcuts_button,w.hotkey_button,w.translation_panel.writer.shortcut):button.click()
-        self.assertEqual([call.args[1] for call in editor.call_args_list],['prices','prices','write'])
-        self.assertFalse(hasattr(w.translation_panel,'shortcut_button'))
+            for button in (w.shortcuts_button,w.hotkey_button):button.click()
+        self.assertEqual([call.args[1] for call in editor.call_args_list],['prices','prices'])
 
     def test_tab_footer_uses_current_shortcuts_in_a_fixed_position(self):
         w=self.window;w.show();self.app.processEvents();positions=[]
-        for index,part in [(w.search_tab_index,'F9'),(w.exp_tab_index,'F10'),(w.translation_tab_index,'F11')]:
+        for index,part in [(w.search_tab_index,'F9'),(w.exp_tab_index,'F10'),(w.database_tab_index,'Ctrl+F')]:
             w.tabs.setCurrentIndex(index);self.app.processEvents()
             self.assertIn(part,w.shortcut_footer.text())
             positions.append(w.shortcut_footer.mapTo(w,w.shortcut_footer.rect().topLeft()).y())
-        w.translation_panel.modes.setCurrentIndex(1)
-        self.assertIn('F8',w.shortcut_footer.text())
         self.assertEqual(len(set(positions)),1)
-        w.on_write_hotkey_changed('Ctrl+Alt+J')
+        w.tabs.setCurrentIndex(w.exp_tab_index)
+        w.on_exp_hotkey_changed('Ctrl+Alt+J')
         self.assertIn('Ctrl+Alt+J',w.shortcut_footer.text())
-
-    def test_translation_scan_button_requires_enabled_translation(self):
-        panel=self.window.translation_panel
-        self.assertFalse(panel.translate_button.isEnabled())
-        panel.enabled_check.setChecked(True)
-        self.assertTrue(panel.translate_button.isEnabled())
-        panel.set_active(True);self.assertEqual(panel.translate_button.text(),'Restart scan')
-        panel.enabled_check.setChecked(False)
-        self.assertFalse(panel.translate_button.isEnabled())
-
-    def test_composer_hotkey_needs_no_capture_and_notifies_after_explicit_copy(self):
-        w=self.window;w.mode='idle';w.reader.image=w.reader.image.__class__()
-        with patch('price_lens.compose.QGuiApplication.clipboard') as clip,patch.object(w.tray.icon,'showMessage') as notify:
-            w.write_hotkeys.activated.emit()
-            self.assertTrue(w.composer_dialog.isVisible())
-            editor=w.composer_dialog.editor.input;editor.setText('ty')
-            QTest.keyClick(editor,Qt.Key.Key_Return)
-            clip.return_value.setText.assert_called_once_with('감사합니다.')
-            self.assertEqual(notify.call_args[0][0],'Translation copied to clipboard')
-            self.assertEqual(w.reader.starts,0)
 
     def test_exp_start_pause_resume_survives_price_toggle_and_stop_hides_overlay(self):
         w=self.window
@@ -87,7 +61,7 @@ class LupinUiTests(unittest.TestCase):
         self.assertEqual(w.mode,'paused');self.assertFalse(w.overlay.rows)
         w.exp_panel.mesos.tick(time.monotonic()+30,False)
         self.assertLess(w.exp_panel.mesos.seconds-before,.1)
-        self.assertIn('paused',w.exp_panel.meso_status.text())
+        self.assertIn('paused',w.exp_panel.state.text())
 
     def test_paused_cards_wait_for_the_original_character_after_window_changes(self):
         w=self.window;w.on_exp_hotkey();now=time.monotonic()

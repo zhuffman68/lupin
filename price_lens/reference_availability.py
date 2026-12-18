@@ -29,7 +29,7 @@ def screen_proof(store,catalog,*,game_id,visible_name,tier,surface,captured_at,g
                  mode='live',now=None):
     """Accept only a fresh native item surface after the caller's pixel guards.
 
-    This is not a general name lookup: searches, translations, retained rows,
+    This is not a general name lookup: searches, retained rows,
     screenshots, fuzzy aliases and arbitrary chat text cannot supply proof.
     The caller must establish game/panel guards from the captured frame first.
     """

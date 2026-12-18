@@ -136,7 +136,7 @@ class PortalHotkey:
                 pass
             except Exception as error:
                 if not self.closed:
-                    command={'toggle-prices':'--prices','toggle-exp':'--exp','translate-text':'--translate','compose-korean':'--compose'}.get(self.action,'--toggle')
+                    command={'toggle-prices':'--prices','toggle-exp':'--exp'}.get(self.action,'--toggle')
                     self.status("Global shortcut: " + str(error) + ". Desktop fallback: lupin "+command)
         future.add_done_callback(done)
 
@@ -156,10 +156,7 @@ class PortalHotkey:
                 pending.set_result(message.body)
         elif message.interface == INTERFACE and message.member == "Activated":
             if self.actions and message.body[0]==self.session and message.body[1] in self.actions:
-                binding=self.actions[message.body[1]]
-                token=message.body[3].get('activation_token') if len(message.body)>3 else None
-                if token is not None and binding.get('token'):binding['token'](token.value)
-                binding['activate']()
+                self.actions[message.body[1]]['activate']()
             elif message.body[:2] == [self.session, self.action]:
                 self.activated()
         elif message.interface == INTERFACE and message.member == "ShortcutsChanged":
@@ -232,7 +229,7 @@ class PortalHotkey:
                 # Bind the existing action to this session, reusing stored consent.
                 preferred = None
             token = "lens_" + uuid.uuid4().hex
-            options = {"description": Variant("s", "Translate Korean text in Classic World" if self.action == "translate-text" else "Pause or resume Lupin")}
+            options = {"description": Variant("s", "Start, pause or resume tracking" if self.action == "toggle-exp" else "Pause or resume Lupin prices")}
             if preferred:
                 options["preferred_trigger"] = Variant("s", preferred)
             bindings=[[self.action,options]]
@@ -254,11 +251,11 @@ class PortalHotkey:
         from dbus_next import Message
         app='io.github.zhuffman68.ClassicPriceLens'
         if self.application_id not in (app,app+'.Development'):return
-        obsolete=[(self.application_id,'toggle-reading'),(self.application_id,'translate-chat')]
-        if self.application_id==app:obsolete += [(app+'.Development','toggle-reading'),(app+'.Development','translate-chat')]
+        components = (app, app+'.Development') if self.application_id == app else (self.application_id,)
+        obsolete = ('toggle-reading','translate-chat','translate-text','compose-korean')
         # KDE remembers removed portal actions. Retire only our obsolete IDs;
         # other desktops simply lack this optional app-owned cleanup endpoint.
-        for component,action in obsolete:
+        for component,action in ((component,action) for component in components for action in obsolete):
             try:
                 await asyncio.wait_for(self.bus.call(Message(destination='org.kde.kglobalaccel',path='/kglobalaccel',
                     interface='org.kde.KGlobalAccel',member='unregister',signature='ss',body=[component,action])),timeout=2)

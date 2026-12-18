@@ -1,8 +1,7 @@
 """Local item search and retained cards backed by the shared market snapshot."""
 import time
 
-from PySide6.QtCore import Qt, QTimer, Signal,QSize
-from PySide6.QtGui import QIcon,QPixmap,QPainter
+from PySide6.QtCore import Qt, QTimer, Signal,QSize,QSignalBlocker
 from PySide6.QtWidgets import (QFrame,QHBoxLayout,
     QListWidgetItem,QPushButton,QVBoxLayout,QWidget)
 
@@ -16,10 +15,12 @@ from .reference_details import EntryDetails
 from .market_lookup import market_lookup_reason
 from .widget_lifetime import retire_widget
 from .market_status_ui import MarketStatus
+from .refresh_ui import RefreshButton
 from .catalog_search import CatalogSearch
 from .item_cards import item_caption,item_record,make_item_card,matches_item_card
 from .listing_widgets import sync_market_panels
 from .smooth_scroll import SmoothListWidget
+from .thumbnails import ThumbnailReveals, art_icon, placeholder_icon
 
 
 class PriceSearch(QWidget):
@@ -29,10 +30,11 @@ class PriceSearch(QWidget):
     item_selected = Signal(object)
     source_requested = Signal(str)
     catalog_retry = Signal()
+    market_refresh_requested = Signal()
     reference_requested=Signal(object)
     reference_changed=Signal()
 
-    def __init__(self, parent=None, *, inline_detail=True):
+    def __init__(self, parent=None, *, inline_detail=True, movers_button=None, body_layout=None):
         super().__init__(parent)
         self.inline_detail=inline_detail
         self.listing_active=True
@@ -42,6 +44,7 @@ class PriceSearch(QWidget):
         self.watchlist = None
         self.thumbnails=None
         self.screen_items=()
+        self.movers_visible = False
         self.thumbnail_timer=QTimer(self);self.thumbnail_timer.setSingleShot(True);self.thumbnail_timer.setInterval(0)
         self.thumbnail_timer.timeout.connect(self.request_thumbnails)
         self.catalog_error = ""
@@ -64,17 +67,38 @@ class PriceSearch(QWidget):
         layout.setSpacing(0)
         self.query = SearchField("Search an item or scroll…")
         self.query.setAccessibleName("Search Classic World items")
-        layout.addWidget(self.query)
+        if movers_button is None:
+            layout.addWidget(self.query)
+        else:
+            header = QHBoxLayout()
+            header.setSpacing(8)
+            header.addWidget(self.query, 1)
+            header.addWidget(movers_button)
+            layout.addLayout(header)
         self.market_status=MarketStatus(self)
-        self.market_status.setContentsMargins(0,12,0,0)
-        self.market_status.hide();layout.addWidget(self.market_status)
+        self.market_status.hide()
+        self.market_refresh = None
+        if movers_button is None:
+            self.market_status.setContentsMargins(0,12,0,0)
+            layout.addWidget(self.market_status)
+        else:
+            market_line = QHBoxLayout()
+            market_line.setContentsMargins(0, 7, 0, 0)
+            market_line.addWidget(self.market_status, 1)
+            self.market_refresh = RefreshButton('Refresh market')
+            self.market_refresh.setObjectName('quiet')
+            self.market_refresh.setEnabled(False)
+            self.market_refresh.clicked.connect(self.market_refresh_requested.emit)
+            market_line.addWidget(self.market_refresh, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            layout.addLayout(market_line)
         # Count, matches and their spacing leave together. The fixed child
         # canvas prevents a final layout-gap jump when the section reaches zero.
         self.results_area=CardArea(self)
         self.results_area.animation.setDuration(130)
         result_layout=QVBoxLayout(self.results_area.content)
         result_layout.setContentsMargins(0,12,0,0);result_layout.setSpacing(12)
-        layout.addWidget(self.results_area)
+        content_layout = body_layout if body_layout is not None else layout
+        content_layout.addWidget(self.results_area)
         self.hint = text_label("Item names are loading…", "color: #9eacbf; font-size: 11px", True)
         self.hint_row=QWidget()
         hint_row = QHBoxLayout(self.hint_row);hint_row.setContentsMargins(0,0,0,0)
@@ -91,7 +115,7 @@ class PriceSearch(QWidget):
         result_layout.addWidget(self.retry_button,0,Qt.AlignmentFlag.AlignLeft)
         self.results = SmoothListWidget()
         self.results.setIconSize(QSize(32,32))
-        blank=QPixmap(32,32);blank.fill(Qt.GlobalColor.transparent);self.placeholder_icon=QIcon(blank)
+        self.result_artwork=ThumbnailReveals(self.results)
         self.results.verticalScrollBar().valueChanged.connect(self.request_thumbnails)
         self.results.setMaximumHeight(210)
         self.results.setStyleSheet("QListWidget { background: #1e2734; border: 1px solid #354255; border-radius: 7px; } QListWidget::item { padding: 9px 10px; border-bottom: 1px solid #2a3647; } QListWidget::item:selected { background: #35455c; color: #f4e7d1; }")
@@ -100,11 +124,11 @@ class PriceSearch(QWidget):
         self.results.itemActivated.connect(self.activate_result)
         self.results.hide()
         result_layout.addWidget(self.results)
-        self.watch_gap=QWidget();self.watch_gap.setFixedHeight(12);self.watch_gap.hide();layout.addWidget(self.watch_gap)
+        self.watch_gap=QWidget();self.watch_gap.setFixedHeight(12);self.watch_gap.hide();content_layout.addWidget(self.watch_gap)
         self.watched_items=WatchedItems(self);self.watched_items.hide()
         self.watched_items.item_selected.connect(self.select_watched)
         self.watched_items.visible_changed.connect(self.thumbnail_timer.start)
-        layout.addWidget(self.watched_items)
+        content_layout.addWidget(self.watched_items)
         self.detail_scroll = StableScrollArea()
         self.detail_scroll.setWidgetResizable(True)
         self.detail_scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -138,7 +162,9 @@ class PriceSearch(QWidget):
         self.watchlist = watches
         self.watch_button.bind(watches)
         watches.changed.connect(self.update_watch_controls)
-        self.watched_items.set_watchlist(watches);self.watched_items.show();self.watch_gap.show()
+        self.watched_items.set_watchlist(watches)
+        self.watched_items.show()
+        self.watch_gap.show()
         self.update_watch_controls()
 
     def set_market_status(self,message,error=False):
@@ -157,6 +183,9 @@ class PriceSearch(QWidget):
 
     def request_thumbnails(self,*_):
         if not self.thumbnails:return
+        if self.movers_visible:
+            self.thumbnails.observe(list(self.screen_items))
+            return
         items=[self.selected] if self.selected else []
         if self.catalog:
             watched=set(self.watched_items.visible_ids())
@@ -172,18 +201,25 @@ class PriceSearch(QWidget):
     def on_thumbnail(self,item_id):
         if not self.thumbnails:return
         image=self.thumbnails.image(item_id)
-        self.watched_items.set_image(item_id,image)
-        if not image.isNull():
-            tile=QPixmap(32,32);tile.fill(Qt.GlobalColor.transparent)
-            if image.width()>32 or image.height()>32:image=image.scaled(QSize(32,32),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.FastTransformation)
-            painter=QPainter(tile);painter.drawImage((32-image.width())//2,(32-image.height())//2,image);painter.end()
-            icon=QIcon(tile)
-            icon.addPixmap(tile,QIcon.Mode.Disabled)
+        self.watched_items.set_image(item_id,image,animate=True)
         for index in range(self.results.count()):
             row=self.results.item(index);item=row.data(Qt.ItemDataRole.UserRole)
-            if getattr(item,'game_id',None)==item_id and not image.isNull():row.setIcon(icon)
+            if getattr(item,'game_id',None)==item_id:self.set_result_image(row,image,animate=True)
         card=getattr(self,'price_view',None)
-        if self.selected and self.selected.game_id==item_id and card:card.thumbnail.set_image(image)
+        if self.selected and self.selected.game_id==item_id and card and not image.isNull():
+            card.thumbnail.set_image(image,animate=True)
+
+    def set_result_image(self,row,image,*,animate=False):
+        if image.isNull():return
+        scale=self.results.devicePixelRatioF()
+        key=(image.cacheKey(),scale)
+        if row.data(Qt.ItemDataRole.UserRole+1)==key:return
+        row.setData(Qt.ItemDataRole.UserRole+1,key)
+        icon=art_icon(image,32,scale)
+        index=self.results.indexFromItem(row)
+        if animate:icon=self.result_artwork.icon(index,icon,placeholder_icon(32,scale))
+        row.setIcon(icon)
+        self.result_artwork.changed(index)
 
     def set_catalog(self, catalog,*,preserve=False):
         selected=self.selected if preserve else None;quote=self.quote
@@ -252,9 +288,15 @@ class PriceSearch(QWidget):
         self.item_selected.emit(item);self.render();self.active_changed.emit()
 
     def select_recent(self,item):
-        self.watched_items.set_expanded(False);self.watch_focus=False
+        self.select_item(item, 'recent')
+
+    def select_item(self, item, source):
+        if self.watched_items.expanded:
+            with QSignalBlocker(self.watched_items):
+                self.watched_items.set_expanded(False)
+        self.watch_focus=False
         self.query.blockSignals(True);self.query.setText(item.name);self.query.blockSignals(False);self.timer.stop()
-        self.selected,self.quote=item,None;self.pending_identity=None;self.pending_candidates=();self.selection_source='recent'
+        self.selected,self.quote=item,None;self.pending_identity=None;self.pending_candidates=();self.selection_source=source
         self.selected_row=None
         self.error=self.lookup_state='';self.set_results_state(False,hint='',matches=False)
         self.item_selected.emit(item);self.render();self.active_changed.emit()
@@ -346,7 +388,7 @@ class PriceSearch(QWidget):
                 row=previous.get(token)
                 if row is None:
                     row=QListWidgetItem(item.name+suffix)
-                    row.setIcon(self.placeholder_icon);row.setSizeHint(QSize(0,50))
+                    row.setIcon(placeholder_icon(32,self.results.devicePixelRatioF()));row.setSizeHint(QSize(0,50))
                 elif row.text()!=item.name+suffix:row.setText(item.name+suffix)
                 current[token]=row
                 # A search result containing one exact catalog ID is already
@@ -356,7 +398,7 @@ class PriceSearch(QWidget):
                 if self.results.row(row)!=index:
                     if self.results.row(row)>=0:self.results.takeItem(self.results.row(row))
                     self.results.insertItem(index,row)
-                if self.thumbnails and resolved:self.on_thumbnail(resolved.game_id)
+                if self.thumbnails and resolved:self.set_result_image(row,self.thumbnails.image(resolved.game_id))
             self.result_rows=current
         finally:
             self.results.setUpdatesEnabled(True);self.results.blockSignals(False)
@@ -459,6 +501,7 @@ class PriceSearch(QWidget):
                     if card:self.detail_layout.removeWidget(card);retire_widget(self,card)
                     else:retire_widget(self,self.watch_button)
                     card=self.price_view=make_item_card(self,self.selected,record,**data);self.watch_button=card.watch_button
+                    card.tabs.bind_viewport(self.detail_scroll.viewport())
                 # Populate before showing: the surrounding card transition
                 # already reveals the image. Capturing an inner fade at zero
                 # would leave a blank icon until that transition ends.

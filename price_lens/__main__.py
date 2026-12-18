@@ -13,10 +13,8 @@ def main():
     control_options.add_argument("--quit", action="store_true", help="Close the running Lupin instance")
     control_options.add_argument("--toggle", action="store_true", help="Toggle reading/overlay in the running instance")
     control_options.add_argument("--minimize", action="store_true", help="Minimize the running panel using its tray preference")
-    control_options.add_argument("--translate", action="store_true", help="Scan Korean text using the running instance's shared screen")
     control_options.add_argument("--prices",action="store_true",help="Toggle price reading without pausing EXP")
     control_options.add_argument("--exp",action="store_true",help="Start, pause or resume EXP tracking")
-    control_options.add_argument('--compose',action='store_true',help='Open the English to Korean clipboard composer')
     parser.add_argument("--self-test", action="store_true", help="Check bundled OCR and overlay IPC without screen capture")
     parser.add_argument("--snapshot", type=Path, help="Read a saved shop screenshot")
     parser.add_argument("--capture", action="store_true", help="Open OS screen-sharing picker on startup")
@@ -32,14 +30,14 @@ def main():
         return self_test()
     from PySide6.QtCore import QCoreApplication
     from .control import AppControl, request
-    if args.quit or args.toggle or args.minimize or args.translate or args.prices or args.exp or args.compose:
+    command = next((name for name in ('quit','toggle','minimize','prices','exp') if getattr(args,name)), None)
+    if command:
         app = QCoreApplication(sys.argv[:1])
         app.setApplicationName(LEGACY_APP_NAME)
         app.setOrganizationName("LocalTools")
-        command = "quit" if args.quit else "toggle" if args.toggle else "translate" if args.translate else "prices" if args.prices else "exp" if args.exp else 'compose' if args.compose else "minimize"
         answer = request(command, timeout=30000 if args.quit else 3000)
         if answer is None:
-            if args.toggle or args.minimize or args.translate or args.prices or args.exp or args.compose:
+            if command != 'quit':
                 return 0
             probe = AppControl()
             if not probe.start():
@@ -84,24 +82,22 @@ def main():
             return
         window.tray.restore()
     control.activate.connect(activate)
-    control.quit.connect(window.close)
+    control.quit.connect(window.quit_now)
     control.toggle.connect(window.toggle_capture)
     control.minimize.connect(window.showMinimized)
-    control.translate.connect(window.translate_chat)
     control.prices.connect(window.toggle_prices)
     control.exp.connect(window.on_exp_hotkey)
-    control.compose.connect(window.open_composer)
     # window_size restores the saved display and clamps our own window there.
     window.show()
     if startup:
         window.updates.watch_result(startup.job.name)
         window.startup_monitor=StartupMonitor(startup,window)
-    signal.signal(signal.SIGTERM, lambda signum, frame: window.close())
-    signal.signal(signal.SIGINT, lambda signum, frame: window.close())
+    signal.signal(signal.SIGTERM, lambda signum, frame: window.quit_now())
+    signal.signal(signal.SIGINT, lambda signum, frame: window.quit_now())
     if hasattr(signal, "SIGUSR1"):
         def handoff(signum, frame):
             window.keep_capture = True
-            window.close()
+            window.quit_now()
         signal.signal(signal.SIGUSR1, handoff)
     try:
         result = app.exec()

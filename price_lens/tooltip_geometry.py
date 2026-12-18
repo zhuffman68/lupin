@@ -214,7 +214,7 @@ def _rim_pixels(image,exclude=(),*,native_scale=None):
     return rim
 
 
-def _closed_cap(rim,left,right,y,scale=1.0):
+def _closed_cap(rim,left,right,y,scale=1.0,*,clipped=False):
     """A cap must end at its frame, rather than cross a background divider."""
     middle=floor(5*scale+.5);step=max(1,floor(scale+.5))
     # A single scenery/glyph pixel can erase the contrast at one sample in a
@@ -224,27 +224,70 @@ def _closed_cap(rim,left,right,y,scale=1.0):
         if sum(rim(corner+direction*offset,y,True) is True
                for offset in (middle-step,middle,middle+step))<2:return False
     after=right+max(1,ceil(3*scale))
+    if clipped:
+        return left>=2*step and all(rim(x,y,True) is False for x in (left-step,left-2*step))
     outside=(left-max(1,ceil(4*scale)),after,after+max(1,round(scale)))
     return sum(rim(x,y,True) is False for x in outside)>=2
 
 
-def verified_frame(image,rect,*,scale=1.0,cap=True,exclude=()):
+def _clipped_right_rail(image, right, boundary, ys, scale, exclude):
+    """Verify the visible interior and middle stroke without reading past the crop."""
+    visible=boundary-right
+    outer=max(2,floor(2*scale+.5))
+    if (right<1 or not 1<=outer+1-visible<=ceil(scale)
+            or visible<=max(1,floor(scale))):return False
+    middle=tuple(d for d in {max(1,floor(scale)),max(1,ceil(scale))} if d<visible)
+    tolerance=65 if abs(scale-1)<.1 else 80
+    masks=tuple(rect.adjusted(-1,-1,1,1) for rect in exclude)
+    def rgb(x,y):
+        sample=image.pixelColor(x,y)
+        return sample.red(),sample.green(),sample.blue()
+    known=hits=0
+    for y in ys:
+        lane=QRect(right-1,y,visible+1,1)
+        if any(lane.intersects(mask) for mask in masks):continue
+        known+=1
+        body=rgb(right-1,y);inner=rgb(right,y)
+        if max(*body,*inner)>=180 or any(abs(a-b)>tolerance for a,b in zip(body,inner)):continue
+        reference=tuple(max(a,b) for a,b in zip(body,inner))
+        hits+=any(sum(a-b>=18 for a,b in zip(rgb(right+d,y),reference))>=2 for d in middle)
+    return known>=4 and hits*100>=known*55
+
+
+def verified_frame(image,rect,*,scale=1.0,cap=True,exclude=(),right_trim=0):
     """Revalidate a supplied native frame; never rediscover or lend identity."""
     if (image is None or image.isNull() or rect is None or rect.isEmpty()
             or not image.rect().contains(rect) or rect.width()*rect.height()>1_048_576
             or not .65<=scale<=2.1 or not _description_body(image,rect,exclude)):return False
     rim=_rim_pixels(image,exclude,native_scale=scale)
-    right=rect.x()+rect.width()-max(2,ceil(3*scale))
+    boundary=rect.x()+rect.width()
+    right=boundary-max(2,ceil(3*scale))
+    if right_trim:
+        if not cap:return False
+        right=boundary-max(ceil(3*scale),max(2,floor(2*scale+.5))+1)+right_trim
     ys=range(rect.y()+max(6,round(12*scale)),rect.bottom()-max(4,round(5*scale)),max(3,round(8*scale)))
-    side_scores=rim.axis_scores((rect.left(),right),ys)
-    for x in (rect.left(),right):
-        if len(ys)<5 or side_scores.get(x,0)<.55:return False
+    side_scores=rim.axis_scores((rect.left(),) if right_trim else (rect.left(),right),ys)
+    def side_present(x):
+        if side_scores.get(x,0)>=.55:return True
+        # Match native recovery when stacked labels leave too few samples.
+        # A contradicted edge cannot be rescued by its neighbouring pixels.
+        if not cap or not exclude:return False
+        known=[hit for y in ys if (hit:=rim(x,y)) is not None]
+        if len(known)>=4 or False in known:return False
+        denser=range(ys.start,ys.stop,max(2,floor(4*scale+.5)))
+        samples=[hit for y in denser if (hit:=rim(x,y)) is not None]
+        return len(samples)>=4 and all(samples)
+    if len(ys)<5 or not side_present(rect.left()):return False
+    if right_trim:
+        if not _clipped_right_rail(image,right,boundary,ys,scale,exclude):return False
+    elif not side_present(right):return False
     if cap:
         xs=range(rect.left()+max(4,round(5*scale)),right-max(3,round(4*scale)),max(3,round(6*scale)))
         ys=range(max(0,rect.top()-1),min(image.height()-2,rect.top()+max(2,round(scale))+1))
         cap_scores=rim.axis_scores(xs,ys,True)
         for y in ys:
-            if len(xs)>=10 and cap_scores.get(y,0)>=.5 and _closed_cap(rim,rect.left(),right,y,scale):return True
+            if (len(xs)>=10 and cap_scores.get(y,0)>=.5
+                    and _closed_cap(rim,rect.left(),right,y,scale,clipped=bool(right_trim))):return True
         return False
     return True
 

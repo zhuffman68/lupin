@@ -1,6 +1,6 @@
 """Keep the live price summary steady while its detail tabs slide and resize."""
 from PySide6.QtCore import QPoint
-from PySide6.QtGui import QPainter
+from PySide6.QtGui import QPainter,QPixmap
 from .slide_surface import SlideSurface
 
 
@@ -18,10 +18,20 @@ class SummarySurface(SlideSurface):
         if rect!=self.geometry():self.setGeometry(rect)
 
     def capture(self,index,rect=None):
-        # These two small transparent sections need a fresh native background
-        # when text shrinks. Compositing new ink over the old pixmap leaves
-        # remnants; no full-card or subpage snapshot is required.
-        super().capture(index)
+        # Render each changed part against the same opaque background used
+        # by the card. A second alpha blend otherwise changes tiny SVG edges.
+        part=self.pages[index]
+        self.capturing=True
+        try:
+            scale=part.devicePixelRatioF()
+            picture=QPixmap(part.size()*scale)
+            picture.setDevicePixelRatio(scale)
+            picture.fill(self.background)
+            part.render(picture)
+            self.pictures[index]=picture
+        finally:
+            self.capturing=False
+        self.dirty.pop(index,None)
 
     def invalidate(self,widget,rect=None):
         super().invalidate(widget,rect)

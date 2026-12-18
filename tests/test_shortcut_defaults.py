@@ -15,7 +15,7 @@ class ShortcutMigrationTests(unittest.TestCase):
             self.assertEqual(load(settings),DEFAULTS)
 
     def test_custom_values_and_explicit_old_key_preferences_are_preserved(self):
-        settings=Settings({'hotkey-sequence':'Ctrl+Shift+P','chat-hotkey':LEGACY['chat'],'chat-hotkey-custom':True})
+        settings=Settings({'hotkey-sequence':'Ctrl+Shift+P','exp-hotkey':LEGACY['exp'],'exp-hotkey-custom':True,
+                           'chat-hotkey':'Meta+F11','write-hotkey':'Meta+F8'})
         values=load(settings)
-        self.assertEqual(values['prices'],'Ctrl+Shift+P');self.assertEqual(values['chat'],LEGACY['chat'])
-        self.assertEqual(values['exp'],DEFAULTS['exp'])
+        self.assertEqual(values, {'prices':'Ctrl+Shift+P', 'exp':LEGACY['exp']})

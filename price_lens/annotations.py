@@ -3,16 +3,15 @@ import json
 import math
 import sys
 import threading
-from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Qt, QRect, QPoint, QPointF, QTimer, QVariantAnimation, QEasingCurve
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QCursor, QRegion,QFontDatabase,QPolygonF,QLinearGradient,QPainterPath
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QCursor, QRegion,QPolygonF,QLinearGradient,QPainterPath
 from PySide6.QtWidgets import QApplication, QWidget
 from .number_motion import NumberRoll
 from . import gui_currency
-from .fonts import interface_font,interface_family
-from .overlay_layout import TRACKING_HEIGHT
-from .translation_layout import TranslationLayout
+from .fonts import interface_font
+from .overlay_layout import PICKUP_COMPACT_WIDTH, PICKUP_DETAIL_WIDTH, PICKUP_HEIGHT, TRACKING_HEIGHT
+from .pickup_art import SIZE as PICKUP_ICON_SIZE, decode_icon
 from .annotation_geometry import label_rectangle
 
 
@@ -27,8 +26,6 @@ class CommandPipe(QObject):
 
 
 class AnnotationWindow(QWidget):
-    korean_family=None
-
     def __init__(self, start_listener=True):
         flags = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
                  | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowTransparentForInput
@@ -48,25 +45,15 @@ class AnnotationWindow(QWidget):
         self.last_pointer = None
         self.reduce_motion = False
         self.watch_events = {}
-        self.translation_layout=TranslationLayout()
-        from .composer_overlay import WriterHost
-        self.writer=WriterHost(self.report_writer,self)
         self.watch_star = QPolygonF([QPointF(math.cos(-math.pi/2+i*math.pi/5)*(5 if i%2==0 else 2.3),
                                             math.sin(-math.pi/2+i*math.pi/5)*(5 if i%2==0 else 2.3)) for i in range(10)])
         self.price_font = interface_font(12,QFont.Weight.DemiBold)
         self.name_font = interface_font(10)
-        self.notice_title_font=interface_font(12,QFont.Weight.DemiBold)
-        self.notice_body_font=interface_font(11)
+        self.pickup_caption_font=interface_font(11)
+        self.pickup_count_font = interface_font(15, QFont.Weight.DemiBold)
+        self.pickup_name_font = interface_font(12, QFont.Weight.Medium)
+        self.pickup_caption_width = QFontMetrics(self.pickup_caption_font).horizontalAdvance('picked up')
         self.tracking_gain_font = interface_font(24,QFont.Weight.DemiBold)
-        self.translation_font=QFont(self.price_font);self.translation_font.setPixelSize(13)
-        self.original_font=QFont(self.name_font);self.original_font.setPixelSize(11)
-        if self.korean_family is None:
-            identity=QFontDatabase.addApplicationFont(str(Path(__file__).parent/"resources/fonts/Maplestory-Bold.ttf"))
-            families=QFontDatabase.applicationFontFamilies(identity)
-            type(self).korean_family=families[0] if families else ""
-        if self.korean_family:
-            for font in (self.name_font,self.price_font,self.tracking_gain_font,self.original_font,self.translation_font):
-                font.setFamilies([interface_family(),self.korean_family])
         self.tracking_label_font=QFont(self.name_font)
         self.tracking_label_font.setWeight(QFont.Weight.Bold)
         self.pointer_timer = QTimer(self)
@@ -96,9 +83,7 @@ class AnnotationWindow(QWidget):
             if state.get("quit"):
                 QApplication.quit()
                 return
-            if 'writer' in state:
-                self.writer.apply(state['writer'])
-                if 'rows' not in state:return
+            if 'rows' not in state:return
             self.last_command = time.monotonic()
             trace=state.get('trace')
             if (isinstance(trace,dict) and type(trace.get('id')) is int
@@ -133,23 +118,25 @@ class AnnotationWindow(QWidget):
             self.rows = []
             self.retiring = []
             metrics = QFontMetrics(self.price_font)
-            translations=[]
             for supplied in incoming:
-                if (supplied.get('kind')=='notification' and type(supplied.get('notice_until')) in (int,float)
-                        and supplied['notice_until']<=time.monotonic()):continue
                 key = self.row_key(supplied)
                 old = previous.pop(key, None)
                 if old is None or old.get('_source_state')!=supplied:changed_keys.add(key)
                 source_state=dict(supplied)
-                old_notice=self.notice_layers(old) if old and old.get('kind')=='notification' else []
-                old_notice_target=self.notice_content(old) if old_notice else None
+                pickup = supplied.get('kind') == 'pickup'
+                new_receipt = pickup and (old is None or old.get('receipt_id') != supplied.get('receipt_id'))
+                reset_pickup = pickup and (old is None or old.get('pickup_compact') or supplied.get('pickup_compact'))
+                pickup_layers = (self.pickup_layers(old) if pickup and not reset_pickup and not self.reduce_motion
+                                 and (new_receipt or old.get('name') != supplied.get('name')) else None)
                 old_target = (old["x"], old["y"]) if old else None
                 old_text = old.get("text") if old else None
                 old_content=old.get('content_id',old_text) if old else None
                 old_alpha_target=old.get('_target_alpha',1.0) if old else None
                 row = old if old is not None else supplied
                 row['avoid_regions']=supplied.get('avoid_regions',[])
-                row['secondary']=supplied.get('secondary','')
+                if supplied.get('kind') == 'tracking':
+                    row['raw_gain'] = supplied.get('raw_gain', '')
+                    row['raw_hour'] = supplied.get('raw_hour', '')
                 # This is a verified add-item form, not an ordinary native
                 # description. Omission must clear it on reused shop rows.
                 row['shop_entry']=supplied.get('shop_entry')
@@ -168,13 +155,9 @@ class AnnotationWindow(QWidget):
                 if row.get('kind')=='tracking':
                     row['_width']=max(180,min(350,int(row.get('tracking_width',296))))
                     row['_height']=max(TRACKING_HEIGHT,min(160,int(row.get('tracking_height',TRACKING_HEIGHT))))
-                if row.get('kind')=='notification':self.measure_notice(row)
-                if row.get("kind")=="translation":
-                    row['source_box']=supplied.get('source_box')
-                    row['source_boxes']=supplied.get('source_boxes',())
-                    row['anchor_visible']=supplied.get('anchor_visible',True)
-                    self.measure_translation(row)
-                    translations.append((row,old_target))
+                elif pickup:
+                    row['_width'] = max(PICKUP_COMPACT_WIDTH, min(316, int(row['tracking_width'])))
+                    row['_height'] = PICKUP_HEIGHT
                 if self.reduce_motion:
                     self.dispose_row(row)
                     row["_text_alpha"] = 1.0
@@ -183,24 +166,24 @@ class AnnotationWindow(QWidget):
                     point = row["follow_pointer"]
                     offset = (row["x"] - (point[0] - self.x()), row["y"] - (point[1] - self.y()))
                     row["_cursor_offset"] = offset if row.get('description_box') else row.get("_cursor_offset", offset)
-                elif row.get('kind')!='translation' and row.get("animate_move") and old_target != (row["x"], row["y"]):
+                elif row.get("animate_move") and old_target != (row["x"], row["y"]):
                     target = QPointF(row["x"], row["y"])
                     start = row.get("_draw_pos", QPointF(*old_target)) if old_target else target
                     self.animate_position(row, start, target)
                 self.rows.append(row)
-                if row.get('kind')=='notification':self.update_notice(row,old_notice,old_notice_target)
+                if pickup:
+                    self.update_pickup_transition(row, pickup_layers, reset=reset_pickup)
                 target=self.shop_entry_alpha(row)
                 row['_target_alpha']=target
                 if self.reduce_motion:row['_alpha']=target
-                if row.get('kind')!='notification' and old_text is not None and old_text != row["text"] and old_content!=row.get('content_id',row['text']) and not self.reduce_motion and not any(c.isdigit() for c in row['text']):
+                if not pickup and old_text is not None and old_text != row["text"] and old_content!=row.get('content_id',row['text']) and not self.reduce_motion and not any(c.isdigit() for c in row['text']):
                     self.fade_text(row)
-                if row.get('kind')!='notification':self.update_numbers(row)
+                self.update_numbers(row, instant=('quantity',) if new_receipt else ())
                 self.update_watch(row)
                 if old is None and not self.reduce_motion:
                     row["_alpha"] = 0.0
                 if row.get("_fading_out") or old is None or old_alpha_target!=target:
                     self.fade(row, target)
-            self.place_translations(translations,previous,previous_boxes)
             current_hover = any(row.get("follow_pointer") is not None for row in self.rows)
             for key, row in previous.items():
                 box = previous_boxes.get(key)
@@ -210,7 +193,7 @@ class AnnotationWindow(QWidget):
                 # A rejected shop source must stop drawing immediately. Fade
                 # only non-shop cards; otherwise a discarded name/deal colour
                 # lingers over a different item while a new page is read.
-                if not self.reduce_motion and not shop_reference and (state.get("hover_enabled") or row.get('kind')=='notification') and box is not None and not replaced_hover:
+                if not self.reduce_motion and not shop_reference and state.get("hover_enabled") and box is not None and not replaced_hover:
                     row["_retired_rect"] = box
                     self.retiring.append(row)
                     if not row.get("_fading_out"):
@@ -239,183 +222,107 @@ class AnnotationWindow(QWidget):
                         box=self.label_rect(row,QCursor.pos())
                         if box is not None:dirty|=QRegion(box.adjusted(-4,-4,4,4))
                 if not dirty.isEmpty():self.update(dirty)
-            if hasattr(self,'listener'):
-                boxes=[]
-                for row in self.rows+self.retiring:
-                    rect=self.label_rect(row,QCursor.pos())
-                    if rect is None:continue
-                    if row.get('_draw_pos') is not None:
-                        target=dict(row);target.pop('_draw_pos',None)
-                        endpoint=self.label_rect(target,QCursor.pos())
-                        if endpoint is not None:rect=rect.united(endpoint)
-                    boxes.append(rect.adjusted(-2,-2,2,2).getRect())
-                sys.stdout.buffer.write((json.dumps({'layout':boxes})+'\n').encode());sys.stdout.buffer.flush()
+            self.report_layout()
         except (ValueError, TypeError):
             self.rows = []
             self.hide()
 
-    def report_writer(self,report):
-        if report.get('event')=='layout':
-            self.update()
-        if hasattr(self,'listener'):
-            sys.stdout.buffer.write((json.dumps({'writer':report},ensure_ascii=False)+'\n').encode('utf-8'))
+    def report_layout(self):
+        """Publish protected pixels on commands and once motion settles."""
+        if not hasattr(self, 'listener'):
+            return
+        boxes = []
+        pointer = QCursor.pos()
+        for row in self.rows + self.retiring:
+            rect = self.label_rect(row, pointer)
+            if rect is None:
+                continue
+            if row.get('_draw_pos') is not None:
+                target = dict(row)
+                target.pop('_draw_pos', None)
+                endpoint = self.label_rect(target, pointer)
+                if endpoint is not None:
+                    rect = rect.united(endpoint)
+            boxes.append(rect.adjusted(-2, -2, 2, 2).getRect())
+        try:
+            sys.stdout.buffer.write((json.dumps({'layout': boxes}) + '\n').encode())
             sys.stdout.buffer.flush()
+        except BrokenPipeError:
+            QApplication.quit()
 
     @staticmethod
     def row_key(row):
         return row.get("key", (row.get("name"), row.get("x"), row.get("y")))
 
-    def measure_translation(self,row):
-        limit=min(360,max(1,row.get('bounds',[0,0,364,0])[2]-4))
-        metrics=((QFontMetrics(self.translation_font),row['text']),
-                 (QFontMetrics(self.original_font),row.get('original','')),
-                 (QFontMetrics(self.name_font),row.get('name','')),
-                 (QFontMetrics(self.name_font),row.get('note','')))
-        natural=max((font.horizontalAdvance(line) for font,text in metrics for line in str(text).splitlines()),default=0)+20
-        row['_width']=min(limit,max(160,natural))
-        wrap=Qt.TextFlag.TextWordWrap|Qt.AlignmentFlag.AlignLeft
-        inner=QRect(0,0,max(1,row['_width']-20),2000)
-        row['_english_height']=min(120,metrics[0][0].boundingRect(inner,int(wrap),row['text']).height())
-        row['_original_height']=min(84,metrics[1][0].boundingRect(inner,int(wrap),row.get('original','')).height())
-        row['_height']=row['_english_height']+row['_original_height']+46+(16 if row.get('note') else 0)
-
     @staticmethod
-    def notice_content(row):
-        return {key:row.get(key,'') for key in ('name','text','color','notice_icon')}
+    def pickup_content(row):
+        return {key: row.get(key, '') for key in ('name', 'item_icon', 'quantity')}
 
-    def notice_layers(self,row):
-        level=max(0,min(1,float(row.get('_notice_level',1))))
-        layers=[(content,weight*(1-level)) for content,weight in row.get('_notice_from',())]
-        layers.append((self.notice_content(row),level))
+    def pickup_layers(self, row):
+        target = self.pickup_content(row)
+        level = max(0, min(1, float(row.get('_pickup_level', 1))))
+        layers = [(content, weight * (1 - level)) for content, weight in row.get('_pickup_from', ())]
+        layers.append((target, level))
         combined={}
         for content,weight in layers:
             if weight<=.001:continue
-            key=tuple(content.get(field,'') for field in ('name','text','color','notice_icon'))
+            key = tuple(content.items())
             if key in combined:combined[key]=(content,combined[key][1]+weight)
             else:combined[key]=(content,weight)
         selected=sorted(combined.values(),key=lambda value:value[1],reverse=True)[:4]
         total=sum(weight for _,weight in selected)
-        return [(content,weight/total) for content,weight in selected] if total else [(self.notice_content(row),1.0)]
+        return [(content,weight/total) for content,weight in selected] if total else [(target,1.0)]
 
-    def measure_notice(self,row):
-        bounds=row.get('bounds',[0,0,self.width(),self.height()])
-        row['_width']=min(max(1,bounds[2]-8),max(180,min(350,int(row.get('notification_width',280)))))
-        row['_notice_height']=max(48,QFontMetrics(self.notice_title_font).height()+QFontMetrics(self.notice_body_font).height()+18)
-
-    def update_notice(self,row,old_layers,old_target):
-        import time
-        content=self.notice_content(row)
-        if self.reduce_motion:
-            row['_notice_from']=[];row['_notice_level']=1.0
-        elif old_target is not None and content!=old_target:
-            old=row.pop('_notice_transition',None)
-            if old is not None:old.stop();old.deleteLater()
-            row['_notice_from']=old_layers;row['_notice_level']=0.0
-            animation=QVariantAnimation(self);row['_notice_transition']=animation
-            animation.setDuration(200);animation.setStartValue(0.0);animation.setEndValue(1.0)
+    def update_pickup_transition(self, row, old_layers, *, reset):
+        level = '_pickup_level'
+        layers = '_pickup_from'
+        transition = '_pickup_transition'
+        if reset or self.reduce_motion or old_layers is not None:
+            old = row.pop(transition, None)
+            if old is not None:
+                old.stop()
+                old.deleteLater()
+        if reset or self.reduce_motion:
+            row[transition], row[layers], row[level] = None, [], 1.0
+        elif old_layers is not None:
+            row[layers], row[level] = old_layers, 0.0
+            animation = QVariantAnimation(self)
+            row[transition] = animation
+            animation.setDuration(160)
+            animation.setStartValue(0.0)
+            animation.setEndValue(1.0)
             animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
-            def advance(value):row['_notice_level']=float(value);self.invalidate_row(row)
+
+            def advance(value):
+                row[level] = float(value)
+                self.invalidate_row(row)
+
             def finish():
-                if row.get('_notice_transition') is animation:
-                    row['_notice_transition']=None;row['_notice_from']=[];row['_notice_level']=1.0
-                self.invalidate_row(row);animation.deleteLater()
-            animation.valueChanged.connect(advance);animation.finished.connect(finish);animation.start()
-        elif old_target is None:
-            row['_notice_from']=[];row['_notice_level']=1.0
-        deadline=row.get('notice_until');timer=row.get('_notice_expiry')
-        if type(deadline) not in (int,float) or not math.isfinite(deadline):return
-        if timer is not None and row.get('_notice_deadline')==deadline:return
-        if timer is not None:timer.stop();timer.deleteLater()
-        timer=QTimer(self);timer.setSingleShot(True);row['_notice_expiry']=timer;row['_notice_deadline']=deadline
-        revision=row.get('notice_revision')
-        def expire_notice():
-            if row.get('_notice_expiry') is timer and row.get('notice_revision')==revision:
-                row['_notice_expiry']=None
-                if row in self.rows:
-                    before=self.label_rect(row,QCursor.pos());self.rows.remove(row)
-                    if not self.reduce_motion and before is not None:
-                        row['_retired_rect']=before;self.retiring.append(row);self.fade(row,0.0)
-                    else:
-                        self.dispose_row(row)
-                        if not self.rows and not self.retiring:self.hide()
-                    self.invalidate_row(row,before)
-            timer.deleteLater()
-        timer.timeout.connect(expire_notice);timer.start(max(1,min(65000,math.ceil((deadline-time.monotonic())*1000))))
+                if row.get(transition) is animation:
+                    row[transition], row[layers], row[level] = None, [], 1.0
+                self.invalidate_row(row)
+                animation.deleteLater()
 
-    def paint_notice(self,painter,row,box):
-        painter.save();painter.setClipRect(box.adjusted(6,4,-6,-4))
-        alpha=float(row.get('_alpha',1.0))
-        title_height=QFontMetrics(self.notice_title_font).height();body_height=QFontMetrics(self.notice_body_font).height()
-        for content,weight in self.notice_layers(row):
-            painter.setOpacity(alpha*weight);color=QColor(content.get('color') or '#91d0b0')
-            painter.setPen(QPen(color,1.7));painter.setBrush(Qt.BrushStyle.NoBrush)
-            center=QPointF(box.left()+17,box.top()+7+title_height/2)
-            if content.get('notice_icon')=='copied':
-                painter.drawLine(center+QPointF(-5,0),center+QPointF(-1,4));painter.drawLine(center+QPointF(-1,4),center+QPointF(6,-4))
-            elif content.get('notice_icon')=='warning':
-                painter.drawEllipse(center,6,6);painter.drawLine(center+QPointF(0,-3),center+QPointF(0,1));painter.drawPoint(center+QPointF(0,4))
-            else:
-                painter.setPen(QPen(QColor('#536277'),1.5));painter.drawEllipse(center,6,6)
-                painter.setPen(QPen(color,1.8));painter.drawArc(QRect(round(center.x()-6),round(center.y()-6),12,12),20*16,235*16)
-            painter.setFont(self.notice_title_font);painter.setPen(color)
-            title=painter.fontMetrics().elidedText(content['name'],Qt.TextElideMode.ElideRight,max(1,box.width()-42))
-            painter.drawText(QRect(box.left()+32,box.top()+7,box.width()-42,title_height),Qt.AlignmentFlag.AlignVCenter,title)
-            painter.setFont(self.notice_body_font);painter.setPen(QColor('#c0cad8'))
-            text=painter.fontMetrics().elidedText(content['text'],Qt.TextElideMode.ElideRight,max(1,box.width()-42))
-            painter.drawText(QRect(box.left()+32,box.top()+11+title_height,box.width()-42,body_height),Qt.AlignmentFlag.AlignVCenter,text)
-        painter.restore()
+            animation.valueChanged.connect(advance)
+            animation.finished.connect(finish)
+            animation.start()
 
-    def place_translations(self,translations,previous,previous_boxes):
-        messages=[];occupied=[];pointer=QCursor.pos()
-        if self.writer.window is not None and self.writer.window.isVisible():
-            occupied.append(self.writer.window.geometry().translated(-self.x(),-self.y()).getRect())
-        for row in self.rows:
-            if row.get('kind')=='translation':continue
-            rect=self.label_rect(row,pointer)
-            if rect is not None:occupied.append(rect.getRect())
-            if row.get('_draw_pos') is not None:
-                target=dict(row);target.pop('_draw_pos',None)
-                rect=self.label_rect(target,pointer)
-                if rect is not None:occupied.append(rect.getRect())
-        for key,row in previous.items():
-            if row.get('kind')=='translation' and previous_boxes.get(key) is not None:
-                occupied.append(previous_boxes[key].getRect())
-        for row,old_target in translations:
-            bounds=QRect(*row.get('bounds',[0,0,self.width(),self.height()])).intersected(self.rect())
-            source=row.get('source_box') or [row['x']-TranslationLayout.GAP,row['y'],1,1]
-            messages.append(dict(key=self.row_key(row),source=source,sources=row.get('source_boxes') or [source],
-                bounds=bounds.getRect(),size=(row['_width'],row['_height']),visible=row['anchor_visible']))
-        placements=self.translation_layout.place(messages,occupied)
-        targets={key:QRect(*placement.rect.tuple()) for key,placement in placements.items()}
-        for row,old_target in translations:
-            key=self.row_key(row);placement=placements[key];target=placement.rect
-            side=row.get('_translation_side');row['_translation_side']=placement.side
-            row['x'],row['y']=target.x,target.y
-            if not row.get('animate_move') or old_target==(target.x,target.y):continue
-            endpoint=QPointF(target.x,target.y);start=row.get('_draw_pos',QPointF(*old_target)) if old_target else endpoint
-            before=QRect(round(start.x()),round(start.y()),target.width,target.height)
-            swept=before.united(targets[key])
-            crosses=any(swept.intersects(rect) for other,rect in targets.items() if other!=key)
-            # A side switch must not fly through another message/card. Nearby
-            # verified motion retains the existing short, interruptible follow.
-            if self.reduce_motion or side is not None and side!=placement.side or crosses:
-                animation=row.pop('_move',None)
-                if animation:animation.stop();animation.deleteLater()
-                row.pop('_draw_pos',None)
-            else:self.animate_position(row,start,endpoint)
-
-    def update_numbers(self, row):
+    def update_numbers(self, row, *, instant=()):
         rolls=row.setdefault('_rolls',{});animations=row.setdefault('_roll_animations',{})
         values={'text':row['text'],'deal_delta':row.get('deal_delta','')}
         values.update({f'extra:{i}':line for i,line in enumerate(row.get('extra','').splitlines())})
         if row.get('kind')=='tracking':
             values={key:value for key,value in self.tracking_values(row).items() if key not in ('unit','basis')}
+        elif row.get('kind') == 'pickup':
+            values = {'text': row['text']}
+            if not row.get('pickup_compact') and row.get('quantity'):
+                values['quantity'] = row['quantity']
         for key in set(rolls)-set(values):
             roll=rolls.pop(key);animation=animations.pop(key,None)
             if animation:animation.stop();animation.deleteLater()
         for key,text in values.items():
             roll=rolls.setdefault(key,NumberRoll())
-            if self.reduce_motion:
+            if self.reduce_motion or key in instant:
                 animation=animations.pop(key,None)
                 if animation:animation.stop();animation.deleteLater()
                 roll.set_text(text,False);roll.finish();continue
@@ -501,10 +408,10 @@ class AnnotationWindow(QWidget):
         row["_fading_out"] = target == 0
         animation = QVariantAnimation(self)
         row["_fade"] = animation
-        animation.setDuration((180 if target==0 else 160) if row.get('kind')=='notification' else (90 if target == 0 else 110))
+        animation.setDuration(90 if target == 0 else 110)
         animation.setStartValue(float(row.get("_alpha", 1.0)))
         animation.setEndValue(target)
-        animation.setEasingCurve(QEasingCurve.Type.InOutCubic if row.get('kind')=='notification' else QEasingCurve.Type.OutQuad)
+        animation.setEasingCurve(QEasingCurve.Type.OutQuad)
 
         def changed(value):
             row["_alpha"] = value
@@ -518,6 +425,10 @@ class AnnotationWindow(QWidget):
                 self.invalidate_row(row)
                 if not self.rows and not self.retiring:
                     self.hide()
+                # A stationary scene sends only heartbeats after the fade.
+                # Retired price boxes must stop masking new item descriptions.
+                if not self.retiring:
+                    self.report_layout()
             animation.deleteLater()
 
         animation.valueChanged.connect(changed)
@@ -561,6 +472,8 @@ class AnnotationWindow(QWidget):
         def finished():
             if row.get("_move") is animation:
                 row["_move"] = None
+                if not any(active.get('_move') for active in self.rows):
+                    self.report_layout()
             animation.deleteLater()
 
         animation.valueChanged.connect(changed)
@@ -569,9 +482,7 @@ class AnnotationWindow(QWidget):
 
     @staticmethod
     def dispose_row(row):
-        notice_timer=row.pop('_notice_expiry',None)
-        if notice_timer is not None:notice_timer.stop();notice_timer.deleteLater()
-        for key in ("_move", "_fade", "_text_fade", "_watch_pulse",'_notice_transition'):
+        for key in ("_move", "_fade", "_text_fade", "_watch_pulse", '_pickup_transition'):
             animation = row.get(key)
             if animation is not None:
                 animation.stop()
@@ -625,9 +536,6 @@ class AnnotationWindow(QWidget):
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
         painter.fillRect(event.rect(), Qt.GlobalColor.transparent)
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
-        if self.writer.window is not None and self.writer.window.isVisible():
-            owned=self.writer.window.geometry().translated(-self.x(),-self.y()).adjusted(-1,-1,1,1)
-            painter.setClipRegion(QRegion(self.rect()).subtracted(QRegion(owned)))
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         pointer = QCursor.pos()
         for row in self.rows + self.retiring:
@@ -645,11 +553,11 @@ class AnnotationWindow(QWidget):
             painter.setPen(QPen(border,1.3 if watched else 1))
             painter.setBrush(QColor(22, 28, 38, 247))
             painter.drawRoundedRect(box, 5, 5)
-            if row.get('kind')=='notification':
-                self.paint_notice(painter,row,box)
-                continue
             if row.get('kind')=='tracking':
                 self.paint_tracking(painter,row,box)
+                continue
+            if row.get('kind') == 'pickup':
+                self.paint_pickup(painter, row, box)
                 continue
             progress=float(row.get('_watch_progress',1))
             if watched and not self.reduce_motion and 0<progress<1:
@@ -662,21 +570,6 @@ class AnnotationWindow(QWidget):
                     gradient.setColorAt(stop,colour)
                 painter.save();clip=QPainterPath();clip.addRoundedRect(box.adjusted(2,2,-2,-2),4,4)
                 painter.setClipPath(clip,Qt.ClipOperation.IntersectClip);painter.fillRect(box,gradient);painter.restore()
-            if row.get("kind")=="translation":
-                painter.save();painter.setClipRect(box.adjusted(6,4,-6,-4))
-                painter.setFont(self.name_font);painter.setPen(QColor("#b5c9e4"))
-                name=painter.fontMetrics().elidedText(row.get("name","Korean chat"),Qt.TextElideMode.ElideRight,width-20)
-                painter.drawText(QRect(x+10,box.y()+5,width-20,15),Qt.AlignmentFlag.AlignVCenter,name)
-                painter.setFont(self.translation_font);painter.setPen(QColor("#edf1f7"))
-                painter.drawText(QRect(x+10,box.y()+24,width-20,row["_english_height"]),int(Qt.TextFlag.TextWordWrap),row["text"])
-                line_y=box.y()+29+row['_english_height']
-                painter.setPen(QColor('#3b4655'));painter.drawLine(x+10,line_y,x+width-10,line_y)
-                painter.setFont(self.original_font);painter.setPen(QColor("#b2bccb"))
-                painter.drawText(QRect(x+10,line_y+7,width-20,row["_original_height"]),int(Qt.TextFlag.TextWordWrap),row.get("original",""))
-                if row.get('note'):
-                    painter.setFont(self.name_font);painter.setPen(QColor('#e4bd7b'))
-                    painter.drawText(QRect(x+10,box.bottom()-18,width-20,14),Qt.AlignmentFlag.AlignVCenter,row['note'])
-                painter.restore();continue
             if row.get("kind")=="shop":
                 color=QColor(row.get("color","#98a3b1"))
                 painter.fillRect(QRect(x+2,box.y()+5,3,box.height()-10),color)
@@ -707,6 +600,51 @@ class AnnotationWindow(QWidget):
                 for i,line in enumerate(row['extra'].splitlines()):
                     self.paint_number(painter,row,f'extra:{i}',QRect(x+9,y+28+i*17,width-18,15),line)
 
+    def paint_pickup(self, painter, row, box):
+        painter.save()
+        painter.setClipRect(box.adjusted(5, 1, -5, -1), Qt.ClipOperation.IntersectClip)
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        divider = box.left() + 109
+        caption_x = divider - 8 - self.pickup_caption_width
+        count_x = box.left() + 10
+        count = QRect(count_x, box.top(), caption_x - count_x - 5, box.height())
+        painter.setFont(self.pickup_count_font)
+        painter.setPen(QColor('#e7edf5'))
+        self.paint_number(painter, row, 'text', count, row['text'], right)
+        painter.setFont(self.pickup_caption_font)
+        painter.setPen(QColor('#aab7c9'))
+        painter.drawText(QRect(caption_x, box.top(), self.pickup_caption_width + 1, box.height()),
+                         Qt.AlignmentFlag.AlignVCenter, 'picked up')
+
+        if not row.get('pickup_compact') and box.width() >= PICKUP_DETAIL_WIDTH:
+            current = self.pickup_content(row)
+            layers = [(content, weight) for content, weight in self.pickup_layers(row) if content['name']]
+            if layers:
+                painter.setPen(QColor('#394557'))
+                painter.drawLine(divider, box.top() + 6, divider, box.bottom() - 6)
+                icon_x = divider + 10
+                name_x = icon_x + PICKUP_ICON_SIZE + 7
+                quantity = QRect(box.right() - 42, box.top(), 33, box.height())
+                name = QRect(name_x, box.top(), quantity.left() - name_x - 5, box.height())
+                alpha = painter.opacity()
+                for content, weight in layers:
+                    painter.setOpacity(alpha * weight)
+                    icon = decode_icon(content['item_icon'])
+                    if not icon.isNull():
+                        painter.drawImage(icon_x, box.top() + (box.height() - PICKUP_ICON_SIZE) // 2, icon)
+                    painter.setFont(self.pickup_name_font)
+                    painter.setPen(QColor('#e1e8f2'))
+                    label = painter.fontMetrics().elidedText(content['name'], Qt.TextElideMode.ElideRight, name.width())
+                    painter.drawText(name, Qt.AlignmentFlag.AlignVCenter, label)
+                    painter.setFont(self.pickup_caption_font)
+                    painter.setPen(QColor('#b8c5d6'))
+                    if content == current:
+                        self.paint_number(painter, row, 'quantity', quantity, content['quantity'], right)
+                    else:
+                        label = painter.fontMetrics().elidedText(content['quantity'], Qt.TextElideMode.ElideLeft, quantity.width())
+                        painter.drawText(quantity, right, label)
+        painter.restore()
+
     @staticmethod
     def tracking_values(row):
         metrics=[value.removesuffix(' EXP') for _,value in row.get('metrics',[])[:3]]
@@ -715,12 +653,11 @@ class AnnotationWindow(QWidget):
         unit='%' if experience and metrics[0].endswith('%') else 'EXP' if experience else gui_currency.TOKEN
         if not any(char.isdigit() for char in metrics[0]):unit=''
         gain=metrics[0].removesuffix('%')
-        raw=row.get('secondary','').split(' · ',1)[0]
-        detail=row.get('footer','')
-        if experience and raw:detail+=' · '+raw
-        return dict(gain=gain,unit=unit,minute=metrics[1]+'/min',hour=metrics[2]+'/hr',detail=detail,
-                    basis=row.get('compact_note') or row.get('basis',''),
-                    context=row.get('clock',''))
+        basis=row.get('compact_note') or row.get('basis','')
+        header=' · '.join(filter(None,(basis.replace('EXP unreadable','Unreadable'),row.get('raw_gain',''))))
+        return dict(gain=gain,unit=unit,minute=metrics[1]+'/min',hour=metrics[2]+'/hr',
+                    detail=row.get('footer',''),basis=basis,header=header,context=row.get('clock',''),
+                    raw_hour=row.get('raw_hour',''))
 
     def tracking_gain_style(self,box):
         """Scale exceptional totals together while keeping both unit columns fixed."""
@@ -743,13 +680,19 @@ class AnnotationWindow(QWidget):
         _,unit_width=self.tracking_gain_style(box)
         x,y,w=box.x()+6,box.y(),box.width()-12
         left=x+(90 if box.width()>=240 else 76);unit_x=x+w-unit_width
-        title='EXP' if row.get('key')=='experience' else 'MESO'
-        heading_x=x+QFontMetrics(self.name_font).horizontalAdvance('+')+2
+        experience=row.get('key')=='experience'
+        title='EXP' if experience else 'MESO'
         heading_width=QFontMetrics(self.tracking_label_font).horizontalAdvance(title)+7
+        detail=QRect(x,y+43,w,12)
+        raw_hour=QRect()
+        if experience:
+            eta_width=min(w,QFontMetrics(self.name_font).horizontalAdvance('ETA 9999h 59m')+4)
+            detail.setLeft(x+w-eta_width)
+            raw_hour=QRect(x,y+43,max(0,w-eta_width-6),12)
         return dict(gain=QRect(left,y+14,max(1,unit_x-left-4),29),
                     unit=QRect(unit_x,y+14,unit_width,29),
-                    heading=QRect(heading_x,y+1,heading_width,13),
-                    context=QRect(x+w-54,y+1,54,13))
+                    heading=QRect(x,y+1,heading_width,13),
+                    context=QRect(x+w-54,y+1,54,13),detail=detail,raw_hour=raw_hour)
 
     def paint_tracking(self,painter,row,box):
         painter.save();painter.setClipRect(box.adjusted(5,1,-5,-1))
@@ -761,11 +704,11 @@ class AnnotationWindow(QWidget):
         heading=columns['heading']
         painter.drawText(heading,Qt.AlignmentFlag.AlignVCenter,title)
         painter.setFont(self.name_font)
-        basis=values['basis'].replace('EXP unreadable','Unreadable')
         basis_left=heading.right()+1
         basis_width=max(0,columns['context'].left()-basis_left-6)
-        basis=painter.fontMetrics().elidedText(basis,Qt.TextElideMode.ElideRight,basis_width)
-        painter.setPen(QColor('#a5b3c7'));painter.drawText(QRect(basis_left,y+1,basis_width,13),Qt.AlignmentFlag.AlignVCenter,basis)
+        header=painter.fontMetrics().elidedText(values['header'],Qt.TextElideMode.ElideRight,basis_width)
+        painter.setPen(QColor('#a5b3c7'))
+        self.paint_number(painter,row,'header',QRect(basis_left,y+1,basis_width,13),header)
         gain_font,_=self.tracking_gain_style(box)
         painter.setFont(gain_font);painter.setPen(QColor(row.get('color','#e4bd7b')))
         self.paint_number(painter,row,'gain',columns['gain'],values['gain'],Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
@@ -781,8 +724,12 @@ class AnnotationWindow(QWidget):
         rate_width=86 if box.width()>=240 else 72
         for key,top in (('minute',15),('hour',29)):
             self.paint_number(painter,row,key,QRect(x,y+top,rate_width,13),values[key])
-        detail=painter.fontMetrics().elidedText(values['detail'],Qt.TextElideMode.ElideRight,w)
-        self.paint_number(painter,row,'detail',QRect(x,y+43,w,12),detail)
+        detail=painter.fontMetrics().elidedText(values['detail'],Qt.TextElideMode.ElideRight,columns['detail'].width())
+        footer_align=Qt.AlignmentFlag.AlignRight if row.get('key')=='experience' else Qt.AlignmentFlag.AlignLeft
+        self.paint_number(painter,row,'detail',columns['detail'],detail,footer_align|Qt.AlignmentFlag.AlignVCenter)
+        if values['raw_hour']:
+            hourly=painter.fontMetrics().elidedText(values['raw_hour'],Qt.TextElideMode.ElideRight,columns['raw_hour'].width())
+            self.paint_number(painter,row,'raw_hour',columns['raw_hour'],hourly)
         painter.restore()
 
 

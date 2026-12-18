@@ -2,6 +2,9 @@
 //! No names, market data, game state or input are used to choose the panel.
 use crate::tooltip_surface::{Dot, rgb, title_light};
 use crate::inventory_pixels::{same_header, selected_pixel};
+use crate::tooltip_frame::{
+    INVENTORY_PANEL_SPAN, STANDARD_PANEL_SPAN, clipped_right_width, panel_with_exclusions, right_edge,
+};
 use minerva_core::Frame;
 #[cfg(test)]
 use minerva_core::ItemCapture;
@@ -9,6 +12,8 @@ use serde_json::{Value, json};
 pub(crate) use crate::tooltip_frame::{BoxRect, Panel, edge, panel_from_header};
 
 const INVENTORY_SCALES: [f32; 5] = [1.0, 1.25, 1.5, 2.0, 0.75];
+const SLOT_MARGIN: f32 = 48.0;
+const PAIRED_PANEL_REACH: f32 = 2.0*INVENTORY_PANEL_SPAN+SLOT_MARGIN+8.0;
 
 #[derive(Clone)]
 struct Inventory {
@@ -283,7 +288,7 @@ fn paired(a: Panel, b: Panel, s: f32) -> bool {
 }
 
 fn near_pair(a: Panel, b: Panel, x: i32, y: i32, s: f32) -> bool {
-    let margin = (48.0 * s).ceil() as i64;
+    let margin = (SLOT_MARGIN * s).ceil() as i64;
     i64::from(x) + margin >= i64::from(a.rect.x)
         && i64::from(x) <= i64::from(b.rect.right()) + margin
         && i64::from(y) + margin >= i64::from(a.rect.y.min(b.rect.y))
@@ -291,10 +296,49 @@ fn near_pair(a: Panel, b: Panel, x: i32, y: i32, s: f32) -> bool {
         && !a.rect.contains(x,y) && !b.rect.contains(x,y)
 }
 
+fn near_slot(panel: BoxRect,slot: BoxRect,s: f32) -> bool {
+    let margin=(SLOT_MARGIN*s).ceil() as u32;
+    panel.x<=slot.right()+margin && panel.right()+margin>=slot.x
+        && panel.y<=slot.bottom()+margin && panel.bottom()+margin>=slot.y
+}
+
+/// A signed item carries a short, centered gold inscription above its name.
+/// Confirm the inscription on the framed pane itself. The other pane can be
+/// signed or unsigned independently. Never search arbitrary body/stat rows.
+fn signed_header(frame: &Frame, rect: BoxRect, s: f32, exclude: &[BoxRect]) -> bool {
+    let px = |v: f32| (v * s).round() as u32;
+    let top = rect.y + px(8.0);
+    let bottom = rect.y + px(25.0);
+    let left = rect.x + px(7.0);
+    let right = rect.right().saturating_sub(px(7.0));
+    if bottom >= rect.bottom() || exclude.iter().any(|r|
+        r.x < right && r.right() > left && r.y < bottom && r.bottom() > top) {
+        return false;
+    }
+    let (mut first, mut last, mut gold) = (right, left, 0);
+    for y in top..bottom {
+        for x in left..right {
+            let pixel = rgb(frame, x, y);
+            if !title_light(pixel).is_some_and(|light| light >= 170) {continue}
+            first = first.min(x);
+            last = last.max(x);
+            let [r,g,b] = pixel;
+            if r >= 180 && g >= 115 && r >= g && g.saturating_sub(b) >= 60 {gold += 1;}
+        }
+    }
+    gold >= (12.0*s*s).round() as u32 && first >= rect.x + px(30.0)
+        && (first + last).abs_diff(rect.x + rect.right()) <= px(24.0)
+}
+
+fn glyph_lane(rect: BoxRect, top: u32, s: f32) -> BoxRect {
+    BoxRect {x:rect.x+(17.0*s).round() as u32, y:top,
+        w:rect.w.saturating_sub((24.0*s).round() as u32), h:(17.0*s).round() as u32}
+}
+
 /// Find only an adjoining native frame in the existing comparison family.
 /// Width/top/rail probes are bounded by the visible panel, not screen edges,
 /// item names or previously read popup identity. The cyan bullet is optional.
-fn sibling(frame: &Frame, anchor: Panel, s: f32, before: bool) -> Option<Panel> {
+fn sibling(frame: &Frame, anchor: Panel, s: f32, before: bool, exclude: &[BoxRect]) -> Option<Panel> {
     let ys = (anchor.rect.y + (26.0*s).round() as u32
         ..(anchor.rect.y + (96.0*s).round() as u32).min(frame.height))
         .step_by((6.0*s).round().max(3.0) as usize);
@@ -334,41 +378,75 @@ fn sibling(frame: &Frame, anchor: Panel, s: f32, before: bool) -> Option<Panel> 
         if !adjoining(a,b,s) {continue}
         // The independent current cap and corresponding title lane bound the
         // marker-free OCR. No comparison title or old item name is borrowed.
-        candidate.title=BoxRect{x:candidate.rect.x+(17.0*s).round() as u32,
-            y:anchor.title.y,w:candidate.rect.w.saturating_sub((24.0*s).round() as u32),
-            h:anchor.title.h};
+        if candidate.cap {
+            let offset = if signed_header(frame, candidate.rect, s, exclude) {33.0} else {9.0};
+            candidate.title = glyph_lane(candidate.rect,candidate.rect.y+(offset*s).round() as u32,s);
+        } else {
+            candidate.title = glyph_lane(candidate.rect,anchor.title.y,s);
+        }
         return Some(candidate)
     }
     None
 }
 
-fn current_panels(frame: &Frame, markers: &[Dot], px: i32, py: i32, s: f32,exclude: &[BoxRect]) -> Option<Vec<Panel>> {
-    let eligible=|d:&Dot| {
-        (d.x0 as i32-px).abs() as f32<=640.0*s
-            && (d.y0 as i32-py).abs() as f32<=640.0*s
-            &&title_marker(frame,*d) && !exclude.iter().any(|r|
+fn current_panels(frame: &Frame, markers: &[Dot], px: i32, py: i32, s: f32,exclude: &[BoxRect],
+    anchor: Option<BoxRect>) -> Option<Vec<Panel>> {
+    let ordinary_reach=640.0*s;
+    let (reach,span)=if anchor.is_some() {
+        // A native title sits on the left of its pane. A valid wide pane (or
+        // one of a pair) may begin far away while its measured edge is close.
+        (PAIRED_PANEL_REACH*s,INVENTORY_PANEL_SPAN)
+    } else {(ordinary_reach,STANDARD_PANEL_SPAN)};
+    let distance=|dot:&Dot| (dot.x0 as i32-px).abs() as f32;
+    let in_range=|d:&Dot| {
+        distance(d)<=reach
+            && (d.y0 as i32-py).abs() as f32<=ordinary_reach
+            && !exclude.iter().any(|r|
                 r.x<d.x1&&r.right()>d.x0&&r.y<d.y1&&r.bottom()>d.y0)
     };
-    let candidates: Vec<_> = markers.iter().filter(|d|d.complete()&&eligible(d)).take(25).copied().collect();
+    let probe=|dot:Dot| panel_with_exclusions(frame,dot,s,true,exclude,span)
+        .map(|panel|(panel,distance(&dot)>ordinary_reach));
+    let retain_nearby=|panels:&mut Vec<(Panel,bool)>| {
+        if let Some(slot)=anchor {
+            if !panels.iter().any(|(_,distant)|*distant) {return}
+            let nearby:Vec<_>=panels.iter().map(|(p,_)|*p).filter(|p|near_slot(p.rect,slot,s)).collect();
+            panels.retain(|(p,distant)|!*distant || nearby.iter().any(|n|
+                p.rect==n.rect || adjoining(*p,*n,s) || adjoining(*n,*p,s)));
+        }
+    };
+    let candidates: Vec<_> = markers.iter().filter(|d|d.complete()&&in_range(d)&&title_marker(frame,**d)).take(25).copied().collect();
     if candidates.len()>24 {return None}
-    let mut panels:Vec<_>=candidates.into_iter().filter_map(|d|
-        crate::tooltip_frame::panel_with_exclusions(frame,d,s,true,exclude)).collect();
-    if panels.is_empty() {
-        // Compression/antialiasing can leave a two-pixel cyan core. It only
-        // proposes geometry: keep the same complete cap, both full rails,
-        // dark body and bright-title requirements, then read the framed title
-        // independently of that decorative marker.
-        for &dot in markers.iter().filter(|d|!d.complete()&&eligible(d)).take(16) {
-            if let Some(mut panel)=crate::tooltip_frame::panel_with_exclusions(frame,dot,s,true,exclude) {
+    let mut panels:Vec<_>=candidates.into_iter().filter_map(probe).collect();
+    retain_nearby(&mut panels);
+    if panels.is_empty() || (anchor.is_some() && panels.len()==1) {
+        // A clear comparison marker cannot hide a smaller cyan core on
+        // the primary. Dark warm scenery can also show through the nine
+        // fill samples left of a real bullet. Either is a geometry hint
+        // only: require the whole native frame and independent title reads.
+        let neighbour = panels.first().map(|(p,_)| *p);
+        let weak = |d: &&Dot| {
+            in_range(d) && (!d.complete() || !title_marker(frame, **d))
+                && (title_marker(frame, **d) || anchor.is_some() && dark_marker_fill(frame, **d))
+                && neighbour.is_none_or(|p| d.x1 <= p.rect.x || d.x0 >= p.rect.right())
+        };
+        for &dot in markers.iter().filter(weak).take(16) {
+            if let Some((mut panel,distant))=probe(dot) {
                 if !panel.cap {continue}
+                if neighbour.is_some_and(|other| !paired(panel, other, s) && !paired(other, panel, s)) {
+                    continue;
+                }
+                let x = dot.x0.saturating_sub(panel.rect.x);
+                let y = dot.y0.saturating_sub(panel.rect.y);
+                if !(5.0*s..=15.0*s).contains(&(x as f32))
+                    || !(9.0*s..=49.0*s).contains(&(y as f32)) {continue}
                 panel.marker=false;
-                panel.title=BoxRect{x:panel.rect.x+(17.0*s).round() as u32,
-                    y:dot.y0.saturating_sub((6.0*s).ceil() as u32),
-                    w:panel.rect.w.saturating_sub((24.0*s).round() as u32),h:(17.0*s).round() as u32};
-                panels.push(panel);
+                panel.title=glyph_lane(panel.rect,dot.y0.saturating_sub((6.0*s).ceil() as u32),s);
+                panels.push((panel,distant));
             }
         }
+        retain_nearby(&mut panels);
     }
+    let mut panels:Vec<_>=panels.into_iter().map(|(panel,_)|panel).collect();
     panels.sort_by_key(|p|p.rect.x);
     panels.dedup_by(|a,b|a.rect.x.abs_diff(b.rect.x)<4&&a.rect.y.abs_diff(b.rect.y)<4);
     if panels.len()==2 && !paired(panels[0],panels[1],s) {
@@ -381,7 +459,7 @@ fn current_panels(frame: &Frame, markers: &[Dot], px: i32, py: i32, s: f32,exclu
     if panels.len()==1 {
         let anchor=panels[0];
         for before in [true,false] {
-            if let Some(other)=sibling(frame,anchor,s,before) {panels.push(other)}
+            if let Some(other)=sibling(frame,anchor,s,before,exclude) {panels.push(other)}
         }
         panels.sort_by_key(|p|p.rect.x);
         panels.dedup_by(|a,b|a.rect.x.abs_diff(b.rect.x)<4&&a.rect.y.abs_diff(b.rect.y)<4);
@@ -395,6 +473,16 @@ fn title_ink_guard(frame: &Frame, rect: BoxRect) -> Vec<u8> {
     (rect.y..rect.bottom()).flat_map(|y| (rect.x..rect.right()).map(move |x| {
         u8::from(title_light(rgb(frame, x, y)).is_some_and(|v| v >= 150))
     })).collect()
+}
+
+// Use only with an independently proved inventory, cap and rails.
+// No marker-bearing OCR shortcut is permitted on a warm proposal.
+fn dark_marker_fill(frame: &Frame, dot: Dot) -> bool {
+    if dot.x0 < 5 || dot.y0 == 0 {return false}
+    let mid = (dot.y0 + dot.y1) / 2;
+    (dot.x0 - 5..dot.x0 - 2).all(|x| (mid - 1..=mid + 1).all(|y| {
+        y < frame.height && rgb(frame, x, y).iter().all(|&v| v < 180)
+    }))
 }
 
 fn title_marker(frame: &Frame, dot: Dot) -> bool {
@@ -419,12 +507,18 @@ fn panel_still_present(frame: &Frame, panel: Panel, s: f32) -> bool {
     if r.right() > frame.width || r.bottom() > frame.height {
         return false;
     }
-    let right = r.right().saturating_sub((3.0 * s).ceil() as u32);
+    let right = if panel.right_trim>0 {
+        if r.right()!=frame.width {return false}
+        r.right().saturating_sub(clipped_right_width(s))+panel.right_trim
+    } else {r.right().saturating_sub((3.0*s).ceil() as u32)};
     let ys = (r.y + (24.0 * s).round() as u32..r.bottom().saturating_sub(6))
         .step_by((10.0 * s).round().max(6.0) as usize);
     let total = ys.clone().count();
+    let current_right = |y| if panel.right_trim > 0 {
+        right_edge(frame, right, y, s, &[]) == Some(true)
+    } else { edge(frame, right, y, s, false) };
     if total < 5 || ys.clone().filter(|&y| edge(frame, r.x, y, s, false)).count() * 10 < total * 6
-        || ys.filter(|&y| edge(frame, right, y, s, false)).count() * 10 < total * 6 {
+        || ys.filter(|&y| current_right(y)).count() * 10 < total * 6 {
         return false;
     }
     let (mut dark, mut total) = (0, 0);
@@ -476,11 +570,19 @@ impl Selector {
                 let scales=scale_hint.filter(|s|(0.65..=2.1).contains(s))
                     .map(|s|vec![s]).unwrap_or_else(||INVENTORY_SCALES.to_vec());
                 for s in scales {
-                    let Some(panels)=current_panels(frame,markers,px,py,s,exclude) else {rejected=true;break};
+                    // Two plausible titles can be a wide pair even when the
+                    // selected tab is fully obscured. This probe can only
+                    // deny the generic read; it cannot establish a source.
+                    let wide_pair=markers.iter().filter(|dot|
+                        (dot.x0 as i32-px).abs() as f32<=PAIRED_PANEL_REACH*s
+                        && (dot.y0 as i32-py).abs() as f32<=640.0*s
+                        && title_marker(frame,**dot)).take(2).count()==2;
+                    let anchor=wide_pair.then_some(BoxRect{x:px as u32,y:py as u32,w:1,h:1});
+                    let Some(panels)=current_panels(frame,markers,px,py,s,exclude,anchor) else {rejected=true;break};
                     if panels.windows(2).any(|p|adjoining(p[0],p[1],s)&&near_pair(p[0],p[1],px,py,s)) {
                         rejected=true;break
                     }
-                    if !panels.is_empty() {break}
+                    if !wide_pair && !panels.is_empty() {break}
                 }
             }
             if !rejected {
@@ -536,7 +638,7 @@ impl Selector {
         };
         let mut metadata = json!({"state":"normal","token":context,"source":inv.rect.global(origin),"slot":slot.map(|r|r.global(origin)),"guards":[header.global(origin)]});
         self.bound_source = Some((inv.rect, scope));
-        if !valid {
+        let Some(slot)=slot else {
             metadata["state"] = json!("rejected");
             return Association {
                 panel: None,
@@ -544,8 +646,8 @@ impl Selector {
                 rejected: true,
                 metadata,
             };
-        }
-        let Some(panels)=current_panels(frame,markers,px,py,s,exclude) else {
+        };
+        let Some(panels)=current_panels(frame,markers,px,py,s,exclude,Some(slot)) else {
             metadata["state"] = json!("rejected");
             return Association {
                 panel: None,
@@ -572,14 +674,7 @@ impl Selector {
             }
             self.pair = None;
             if let Some(single)=panels.first().filter(|p|p.cap) {
-                let margin=(48.0*s).ceil() as i64;
-                let near=slot.is_some_and(|slot| {
-                    i64::from(single.rect.x)<=i64::from(slot.right())+margin
-                        &&i64::from(single.rect.right())+margin>=i64::from(slot.x)
-                        &&i64::from(single.rect.y)<=i64::from(slot.bottom())+margin
-                        &&i64::from(single.rect.bottom())+margin>=i64::from(slot.y)
-                });
-                if near&&!single.rect.contains(px,py) {chosen=Some(single.rect)}
+                if near_slot(single.rect,slot,s)&&!single.rect.contains(px,py) {chosen=Some(single.rect)}
             }
             if chosen.is_none() {
                 // A description can cover an inventory cell geometrically.
@@ -597,13 +692,9 @@ impl Selector {
             // the right. Bind it to the actual grid cell, not to a screen edge
             // or whichever marker happens to be nearest. The envelope must be
             // adjacent to that cell, so an unrelated clicked pair cannot win.
-            let margin = (48.0 * s).ceil() as i64;
-            let near_source = slot.is_some_and(|slot| {
-                i64::from(a.rect.x) <= i64::from(slot.right()) + margin
-                    && i64::from(b.rect.right()) + margin >= i64::from(slot.x)
-                    && i64::from(a.rect.y.min(b.rect.y)) <= i64::from(slot.bottom()) + margin
-                    && i64::from(a.rect.bottom().max(b.rect.bottom())) + margin >= i64::from(slot.y)
-            });
+            let top=a.rect.y.min(b.rect.y);
+            let envelope=BoxRect{x:a.rect.x,y:top,w:b.rect.right()-a.rect.x,h:a.rect.bottom().max(b.rect.bottom())-top};
+            let near_source=near_slot(envelope,slot,s);
             if paired(a,b,s) && near_source && (a.marker || a.cap)
                     && !panels.iter().any(|p| p.rect.contains(px, py)) {
                 chosen = Some(a.rect);
@@ -648,6 +739,9 @@ impl Selector {
             // verified structurally by the frontend, never byte-hashed against
             // moving scenery. The canonical title retains its own ink proof.
             metadata["frameCaps"]=json!(panels.iter().map(|p|p.cap).collect::<Vec<_>>());
+            if panels.iter().any(|panel|panel.right_trim>0) {
+                metadata["frameRightTrims"]=json!(panels.iter().map(|panel|panel.right_trim).collect::<Vec<_>>());
+            }
         }
         Association {
             panel: chosen,
@@ -1154,7 +1248,7 @@ mod tests {
         let result=Selector::default().select_with_exclusions(&capture,&dots,Some(1.0),&hidden);
         assert_eq!(result.panel,Some(expected),"{}",result.metadata);
         let all=[BoxRect{x:expected.x-3,y:expected.y,w:12,h:expected.h}];
-        let missing=crate::tooltip_frame::panel_with_exclusions(&capture.frame,dots[0],1.0,true,&all);
+        let missing=panel_with_exclusions(&capture.frame,dots[0],1.0,true,&all,STANDARD_PANEL_SPAN);
         assert!(!missing.is_some_and(|p|p.cap));
     }
 

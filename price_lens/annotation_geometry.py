@@ -97,21 +97,7 @@ def label_rectangle(row,point,canvas,window_origin):
         x, y = round(position.x()), round(position.y())
     width = row["_width"]
     height = 36+17*len(row.get('extra','').splitlines())
-    if row.get('kind')=='notification':
-        height=row.get('_notice_height',48)
-        notice_box=row.get('notification_box')
-        if notice_box:
-            requested=QRect(*notice_box);bounds=QRect(*row['bounds']).intersected(canvas).adjusted(2,2,-2,-2)
-            width=min(width,max(1,bounds.width()));height=min(height,max(1,bounds.height()))
-            return QRect(max(bounds.left(),min(requested.right()-width+1,bounds.right()-width+1)),
-                max(bounds.top(),min(requested.bottom()-height+1,bounds.bottom()-height+1)),width,height)
-    if row.get('kind')=='tracking':height=row['_height']
-    if row.get("kind")=="translation":
-        height=row["_height"]
-        bounds=QRect(*row.get("bounds",[0,0,canvas.width(),canvas.height()])).intersected(canvas)
-        width=min(width,max(1,bounds.width()-4));height=min(height,max(1,bounds.height()-4))
-        return QRect(max(bounds.x()+2,min(x,bounds.right()-width-2)),
-                     max(bounds.y()+2,min(y,bounds.bottom()-height-2)),width,height)
+    if row.get('kind') in ('tracking', 'pickup'):height=row['_height']
     if row.get("anchor") in ('bottom_left','bottom_right') and row.get("bounds"):
         bounds=QRect(*row["bounds"])
         width=min(width,max(1,bounds.width()-8))

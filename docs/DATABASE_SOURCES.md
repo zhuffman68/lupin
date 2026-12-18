@@ -1,6 +1,6 @@
 # Database sources and accuracy
 
-Availability audit updated November 30, 2026. Database is specific to **MapleStory Classic World**.
+Drop coverage audit updated December 18, 2026. Database is specific to **MapleStory Classic World**.
 Original MapleStory, Mapleland and private-server balance tables are not fallbacks.
 
 ## Items, monsters, maps and skills
@@ -97,6 +97,17 @@ Applying patch, shop and recipe evidence brought the snapshot to 2,102 searchabl
 during that check. The verified patch records and prior positive evidence remained
 available. Counts can change with sales observations and source coverage.
 Downloaded index records stay in the per-user cache.
+
+Drop pack revision 4 applies the [December 9 Hearth and Hollow update](https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes)
+and the [December 9 Cash Shop notice](https://www.nexon.com/maplestory/news/sale/49176/classic-world-cash-shop-update-dec-9)
+to the current Classic World catalog. Confirmed release groups make the seven
+announced equipment pieces searchable, along with verified locations, encounters
+and quests. Matches require the exact catalog ID and name on a generation
+dated on or after the release. Sources include the Darkwood Firefly Earrings
+drop, Zelya’s box and house furnishings, the Happyville reward pools and
+exchanges, and the announced Aurora Stamp coupons. Official drop and box
+descriptions leave probabilities unknown. New Year’s Celebration and Winter
+Box have later start dates and await separate release confirmation.
 
 Cash entries show release evidence and dated acquisition sources, including Cash
 Shop rotations and relevant exchanges. Opening one does not request a drop feed.
@@ -209,8 +220,7 @@ skill balance patches; do not extend them through guessed progressions.
 [MapleClassic Wiki](https://mapleclassic.wiki/) supplies dated observations through
 its public Cargo API (CC BY-NC-SA 4.0). Lupin joins monster/drop/item tables using
 their own page relationships, then validates **both game IDs and names** against
-the current local generation. Base monster variants only are included. The dated
-sample contained 158 matching relationships; this is partial coverage.
+the current local generation. Base monster variants only are included. A dated sample contained 158 matching relationships. Coverage is partial.
 
 An observed percentage stays attached to its sample kills/drops, game version,
 date and reported interval. It is not presented as an official server chance.
@@ -284,6 +294,64 @@ furniture items named in its published Classic World description.
 [Nexon Grand Launch notes](https://www.nexon.com/maplestory/news/general/46506/grand-launch-release-notes),
 [Classic World v2.0 item descriptions](https://ms-classic.com/changelog/v2-0-0-nov-17)
 
+Revision 5 adds four post-update community reports. Clang and Croco are reported
+as sources for Mokbi Throwing Stars, Wild Kargo for Tobi Throwing Stars, and
+Commander Skeleton for Steely Throwing Knives. Six established Classic World
+relationships for those items are also bundled for offline use. Nexon confirmed
+expanded pools and some drop-rate reductions in v3.0, without naming the new
+sources or giving rates. All ten rows show reported sources with unknown rates.
+Reports that disagree on the monster, including the Rotting Shaft and Officer
+Skeleton mentions, did not establish an exact relationship.
+[Nexon mob changes](https://www.nexon.com/maplestory/news/update/49578/december-update-hearth-and-hollow-patch-notes#MobChanges),
+[Clang reports](https://www.reddit.com/r/MSClassicWorld/comments/1yh673z/new_star_drop_locations/),
+[Mokbi sources](https://msclassic.world/en/items/2070002/),
+[NiaMeowDB throwing stars](https://meowdb.com/msclassic/item-db/use/throwing-stars),
+[Steely report](https://www.reddit.com/r/MSClassicWorld/comments/1yhrmru/this_mob_drops_steely_throwing_stars/)
+
+Revision 6 adds a firsthand Manhole Cover report from a regular level-31
+Ligator in The Swamp of Despair II. The relationship uses monster ID 29.
+The distinct level-21 party quest Ligator has no such report. The drop chance
+is unknown. [NiaMeowDB comments](https://meowdb.com/msclassic/zh-cn/item-db/5701),
+[Independent player report](https://www.reddit.com/r/MSClassicWorld/comments/1yhsd9f/i_think_i_will_end_up_making_enough_to_buy_the/)
+
+Revision 7 adds 24 archived MapleClassic Wiki relationships, four reported
+[Darkwood catalysts](https://msclassic.world/en/mobs/800035/), and the reported
+[Wolbi](https://msclassic.world/en/items/2070001/),
+[Kumbi](https://msclassic.world/en/items/2070003/) and
+[Ilbi](https://msclassic.world/en/items/2070006/) sources. The newer links
+use exact Classic World monster identities. No KMS rates are imported.
+
+The pack also carries 99 dated samples from the
+[Classic Maple Wiki open export](https://classicmaple.wiki/data/monsters.json).
+The `samples` array on a firsthand group identifies each item by `id` and
+records `date`, `build`, `kills` and `observed`. The reader derives the rate
+from those counts. These observations date to October 2026 and predate
+subsequent balance updates. Each tooltip retains the source, build or date
+where available. The display uses the most recent measured sample, preferring
+the original wiki record on equal dates. Multiple reports remain attached
+to one pair. A community vote or a workbook mirror cannot increase a rate.
+
+The GitHub **Review Classic World drops** workflow checks the open wiki
+export and OSMS catalog weekly, on demand and on relevant pull requests.
+It compares the pack with public data and a baseline of catalog IDs and
+identity fingerprints. The report flags missing, new, ambiguous or changed
+observations, removed catalog entries, new items and changed monster stats.
+An inaccessible provider produces an incomplete check, never an inferred
+removal. Its token is read-only. Check the report before releasing a new
+version of the data file. To repeat locally, run:
+
+```sh
+python scripts/review_drop_sources.py
+python scripts/review_drop_sources.py --database /path/to/reference-v1.sqlite --wiki-dir /path/to/downloaded-wiki
+```
+
+The local folder takes Classic Maple Wiki's public `items.json` and
+`monsters.json`. The database option uses only the two verified public
+catalog files. After verifying a new catalog, use
+`--write-baseline scripts/drop-catalog-baseline.json` to advance the
+baseline. Review names, monster variants, quest and event restrictions,
+and source rights manually. Submit only curated reports to the shared pack.
+
 For a data update, edit the JSON, increment `revision`, and set `published_on`
 to the UTC calendar date. Each group contains `monster` and `items` with `id`
 and `name`, `source_name`, an HTTPS `source_url`, `checked_on`, and `evidence`
@@ -306,6 +374,11 @@ that index's proof for the matching ID and name. Independent launch, package,
 sale or in-game evidence can establish availability on its own. Remove or
 revise an exclusion when the item becomes available in Classic World.
 
+`releases` records an official or firsthand release date for exact item,
+monster, map and quest identities. It confirms availability, while acquisition
+links come from reports, boxes or notices with their own evidence. Each claim
+binds to its pack digest, and catalog replacements recheck eligible identities.
+
 Check a proposed revision against an existing database before publishing it.
 The audit opens the source read-only and applies the pack to a temporary copy.
 It reports exact pairs, monsters with sparse or missing reports, and optional
@@ -321,7 +394,8 @@ references, Founder's Access records and archived shop inventory. The adapted
 pack data uses CC BY-NC-SA 4.0. Credit Classic Maple Wiki and MapleClassic Wiki
 contributors for those records.
 Lupin reformats the matched relationships, links their original wiki pages and
-omits their prose, artwork, sample percentages and unmatched item names.
+omits their prose, artwork and unmatched item names. The pack stores
+sample counts and computes the percentage locally.
 [Classic Maple Wiki's open export](https://classicmaple.wiki/contributing/#open-data),
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
@@ -356,6 +430,21 @@ The notes omit reference rates and are separate from the app's distributed files
 
 ### Downloaded monster workbook
 
+Open **Settings → Updates → Drop reports** and select **Check GMS Hub**.
+If the public download is unavailable, **GMS Hub ↗** opens the source
+page. Choose **Download Excel**, then **Import file…**. Both paths preview
+local changes. **Apply** replaces only the imported workbook, validates the
+new copy and refreshes open cards. The optional daily check starts off.
+When enabled, it checks after a catalog is available and a day has passed
+since the last download attempt. Changes wait for review. A failed request
+or an older workbook keeps the current data. No private records are shared.
+
+The **Drop journal** under Training History groups saved receipts by map.
+Possible indicates a single spawn identity in the public map data. Listed
+identifies already reported sources on mixed maps. Pickup evidence by itself
+does not establish a monster, kill count, probability or new relationship.
+
+
 The English [GMS Hub monster workbook](https://gms-hub.com/en/monsters/)
 includes a **Who drops what** worksheet of Classic World player reports. Source
 game IDs come from the workbook's own links. The import matches exact item
@@ -379,6 +468,9 @@ Personal notes and imported reports are loaded together, with existing measured
 observations and curated drops taking precedence on duplicates. The workbook
 and its imported copy stay in local storage. The GitHub pack updates separately.
 
+The December 18 workbook matched the December 11 workbook’s 1,468 reports. In the December 18 audit it added 1,308 relationships to the r7 pack using the same catalog and release evidence. Its throwing-star rows are the same
+as the November 30 export. The new star reports come from drop pack revision 5.
+
 ## Refresh and offline behavior
 
 - Check the bulk manifest asynchronously on launch and daily; download changed
@@ -395,7 +487,7 @@ and its imported copy stay in local storage. The GitHub pack updates separately.
   starts item-price requests. Its refresh policy remains separate from references.
 
 Prices and Database use the same selected-item card, with compact market/sale
-information beside a sliding stats/Sources panel. Ordinary on-screen listings stay compact.
+information above the sliding details tabs. Ordinary on-screen listings stay compact.
 Equipment can sort by name, required level or class; other item lists have relevant
 type/value/rate choices. Monsters sort by level or name; skills retain job order.
 Monster drops use two columns; opening a drop and going Back restores the same

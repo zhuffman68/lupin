@@ -7,10 +7,12 @@ from PySide6.QtGui import QImage
 from .domain import glyph_key,item_words
 
 
-def name_key(found, image):
+def name_key(found, image, *, source_bound=False):
     try:
         area=found['area'];box=QRect(*(int(area[k]) for k in ('x','y','width','height')))
-        if not image.rect().contains(box) or not 40<=box.width()<=720 or not 8<=box.height()<=32:return None
+        # Independent inventory reads can measure just the glyphs, without the marker and trailing gap.
+        minimum=20 if source_bound else 40
+        if not image.rect().contains(box) or not minimum<=box.width()<=720 or not 8<=box.height()<=32:return None
         patch=image.copy(box).convertToFormat(QImage.Format.Format_RGBA8888)
         rows=np.frombuffer(patch.constBits(),dtype=np.uint8).reshape(patch.height(),patch.bytesPerLine())
         # Signed channels preserve the original subtraction thresholds. Alpha
@@ -28,14 +30,14 @@ def name_key(found, image):
 class TooltipNames:
     def __init__(self):self.proofs={}
 
-    def resolve(self, found, image, catalog):
+    def resolve(self, found, image, catalog, *, source_bound=False):
         if not found or not catalog:return found
         if catalog.candidates(found.get('name'),found.get('tier')):return found
         upgraded=re.fullmatch(r'(.+?)\s*\(\+\s*\d{1,2}\)\s*',found.get('name') or '')
         if upgraded:
             base=catalog.resolve(upgraded[1],found.get('tier'))
             if base and base.equipment:return {**found,'name':base.name,'raw_name':found['name']}
-        key=name_key(found,image)
+        key=name_key(found,image,source_bound=source_bound)
         if key is None:return found
         proof=self.proofs.get(key)
         if proof:

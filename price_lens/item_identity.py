@@ -40,6 +40,23 @@ def observed_item(catalog, row):
     return candidates[0] if len(candidates) == 1 else None
 
 
+def same_artwork(candidates, thumbnails):
+    """Compare the small cached sprites of a catalog-equivalent cosmetic group."""
+    if not 2 <= len(candidates) <= MAX_CANDIDATES:
+        return False
+    first = None
+    for item in candidates:
+        image = thumbnails(item.game_id)
+        if not isinstance(image, QImage) or not 1 <= image.width() <= 96 or not 1 <= image.height() <= 96:
+            return False
+        pixels = image.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+        if first is None:
+            first = pixels
+        elif pixels != first:
+            return False
+    return True
+
+
 def shop_icon_rect(row):
     """Bound the native icon immediately left of its 162-pixel name band."""
     try:

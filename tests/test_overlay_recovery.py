@@ -99,9 +99,9 @@ class OverlayRecoveryTests(unittest.TestCase):
 
     def test_real_current_annotation_helper_acknowledges_version_and_layout(self):
         overlay=self.start(ROOT)
-        self.assertFalse(overlay.ready);self.assertFalse(overlay.writer_available)
+        self.assertFalse(overlay.ready)
         self.wait(lambda:overlay.ready)
-        self.assertTrue(overlay.writer_available)
+        self.assertEqual(overlay.process.state(), QProcess.ProcessState.Running)
         overlay.update([0,0,800,600],[dict(x=30,y=30,name='Fixture item',text='FM 1,000',key='fixture')])
         self.wait(lambda:bool(overlay.layout_boxes))
         self.assertTrue(all(len(box)==4 for box in overlay.layout_boxes))
@@ -134,7 +134,7 @@ class OverlayRecoveryTests(unittest.TestCase):
 counter=Path(__file__).with_name('attempts.txt');counter.write_text(str(int(counter.read_text())+1))
 """+READY+READ_LOOP)
         overlay.retry();self.wait(lambda:overlay.ready,timeout=15000)
-        self.assertEqual(self.attempts(),4);self.assertEqual(overlay.retries,0);self.assertTrue(overlay.writer_available)
+        self.assertEqual(self.attempts(),4);self.assertEqual(overlay.retries,0);self.assertTrue(overlay.ready)
 
     def test_busy_pipe_keeps_only_latest_state_and_does_not_resend_identical_rows(self):
         overlay=self.start(self.helper(READY+READ_LOOP));self.wait(lambda:overlay.ready)
@@ -197,7 +197,7 @@ if n==1:raise SystemExit(7)
     def test_wrong_version_never_becomes_ready_and_recovery_is_bounded(self):
         overlay=self.start(self.helper("VERSION='wrong-version'\n"+READY+READ_LOOP),timeout_ms=15000)
         self.wait(lambda:overlay.retries==2 and not overlay.retry_timer.isActive() and overlay.process.state()==QProcess.ProcessState.NotRunning,timeout=45000)
-        self.assertFalse(overlay.ready);self.assertFalse(overlay.writer_available)
+        self.assertFalse(overlay.ready)
         self.assertEqual(self.failure()['reason'],'version-mismatch')
 
     def test_silent_helper_times_out_without_a_false_success(self):
@@ -229,15 +229,15 @@ if n==1:raise SystemExit(7)
     def test_canvas_stays_hidden_when_empty_and_never_grabs_input(self):
         canvas=AnnotationWindow(start_listener=False)
         try:
-            self.assertFalse(canvas.isVisible());self.assertIsNone(canvas.writer.window)
+            self.assertFalse(canvas.isVisible())
             for flag in (Qt.WindowType.WindowTransparentForInput,Qt.WindowType.WindowDoesNotAcceptFocus):self.assertTrue(canvas.windowFlags()&flag)
             self.assertTrue(canvas.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
             self.assertTrue(canvas.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating))
             canvas.read_command(json.dumps(dict(geometry=[0,0,800,600],reduce_motion=True,rows=[dict(x=20,y=20,name='Own fixture',text='100',key='own')])).encode())
-            self.assertTrue(canvas.isVisible());self.assertIsNone(canvas.writer.window)
+            self.assertTrue(canvas.isVisible())
             self.assertIsNone(QWidget.keyboardGrabber());self.assertIsNone(QWidget.mouseGrabber())
             canvas.read_command(json.dumps(dict(geometry=[0,0,800,600],reduce_motion=True,rows=[])).encode())
-            self.assertFalse(canvas.isVisible());self.assertIsNone(canvas.writer.window)
+            self.assertFalse(canvas.isVisible())
         finally:canvas.close();canvas.deleteLater()
 
 

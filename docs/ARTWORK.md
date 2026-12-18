@@ -26,8 +26,7 @@ pauses while hidden/minimized or with Reduce motion enabled. Its attack schedule
 is decorative; it does not establish Classic World combat cooldowns.
 
 The local SVG wordmark uses outlined Pixelify Sans SemiBold glyphs. The unmodified
-font and its SIL OFL notice are bundled. MapleStory Bold is retained separately
-as a Korean glyph fallback.
+font and its SIL OFL notice are bundled.
 
 The README header uses the transparent sprite GIF and transparent SVG wordmark.
 Neither has a rectangular background. Keep only the width attribute in README

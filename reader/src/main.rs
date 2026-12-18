@@ -10,6 +10,7 @@ mod experience;
 mod game_area;
 mod text;
 mod pickups;
+mod pickup_scene;
 mod tooltip_text;
 mod tooltip_reader;
 mod tooltip_surface;
@@ -50,6 +51,7 @@ struct Request {
     read_map: bool,
     #[serde(default)]
     pickups_only: bool,
+    pickup_context: Option<[u64; 3]>,
     #[serde(default)]
     exclude: Vec<Rect>,
     #[serde(default)]
@@ -171,6 +173,7 @@ fn main() {
                     "experienceOnly":true,"ocrMs":started.elapsed().as_secs_f64()*1000.0}));
             }
             if request.pickups_only {
+                pickups.set_context(request.pickup_context);
                 return Ok(serde_json::json!({"atMs":request.at_ms,"pickups":pickups.read(&frame),
                     "pickupsRead":true,"ocrMs":started.elapsed().as_secs_f64()*1000.0}));
             }

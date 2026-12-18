@@ -117,6 +117,20 @@ class UpdateServiceTests(unittest.TestCase):
         self.assertFalse(s.closed);self.assertFalse(s.committed);self.assertEqual(restarts,[])
         self.assertEqual(s.state,'available');self.assertIn('cancelled',s.error)
 
+    def test_helper_release_can_overlap_another_cancellation(self):
+        service = self.service
+        helper = service.helper = Helper()
+        close_pipe = helper.stdin.close
+
+        def close_during_release():
+            close_pipe()
+            service.helper = None
+
+        with patch.object(helper.stdin, 'close', side_effect=close_during_release):
+            service.release_helper()
+        self.assertTrue(helper.stopped)
+        self.assertTrue(helper.stdin.closed)
+
     def test_failed_install_is_visible_after_restart_with_only_one_notice_per_attempt(self):
         (self.root/'last-result.json').write_text('{"ok":false,"version":"0.18.0","attempt":"fixture-1"}')
         self.settings.setValue('update-on-launch',False);notices=[]

@@ -10,7 +10,11 @@ import weakref
 from PySide6.QtCore import QPoint,QRect,Qt
 from PySide6.QtGui import QImage
 
-from .chat_ocr import pixels
+def pixels(image):
+    import numpy as np
+    image = image.convertToFormat(QImage.Format.Format_RGB888)
+    rows = np.frombuffer(bytes(image.constBits()), np.uint8).reshape(image.height(), image.bytesPerLine())
+    return rows[:, :image.width() * 3].reshape(image.height(), image.width(), 3)
 
 
 @dataclass
@@ -58,15 +62,20 @@ def locate_paint(rgb,anchors,hints=()):
         if origin is not None and score(origin)>=.94:return tuple(origin)
     height=rgb.shape[0]-first.rect.height()+1;width=rgb.shape[1]-first.rect.width()+1
     if width<=0 or height<=0 or rgb.shape[0]*rgb.shape[1]>16777216:return None
-    matches=np.ones((height,width),dtype=bool)
-    # Four widely spaced edge samples bound the full-image search. The complete
-    # descriptors of both anchors still verify every surviving candidate.
-    for index in np.linspace(0,len(first.points)-1,4,dtype=int):
-        x,y=first.points[index]
-        sample=rgb[y:y+height,x:x+width].astype('int16')
-        matches&=np.max(np.abs(sample-first.colours[index]),axis=2)<=18
-        if not matches.any():return None
-    ys,xs=np.nonzero(matches)
+    # Gate candidates one channel at a time. Widening the entire display
+    # to signed RGB and taking a maximum per pixel stalls the UI on misses.
+    matches = np.ones((height, width), dtype=bool)
+    for index in np.linspace(0, len(first.points)-1, 4, dtype=int):
+        x, y = first.points[index]
+        for plane, value in enumerate(first.colours[index]):
+            sample = rgb[y:y+height, x:x+width, plane]
+            if value > 18:
+                matches &= sample >= int(value)-18
+            if value < 237:
+                matches &= sample <= int(value)+18
+        if not matches.any():
+            return None
+    ys, xs = np.nonzero(matches)
     if len(xs)>96:return None
     found=[]
     for x,y in zip(xs,ys):
@@ -79,10 +88,10 @@ def locate_paint(rgb,anchors,hints=()):
 
 
 class OwnedCapture:
-    """Two retained surfaces at most in normal use; failed searches are paced."""
+    """Find the control panel's current paint and pace failed searches."""
     def __init__(self):self.states=weakref.WeakKeyDictionary()
 
-    def rectangle(self,image,widget,anchors,screen):
+    def rectangle(self,image,widget,anchors,screen,*,require_all=False):
         if image.isNull() or not widget.isVisible() or widget.isMinimized():return None
         if screen.width()<=0 or screen.height()<=0:return None
         sx,sy=image.width()/screen.width(),image.height()/screen.height()
@@ -103,7 +112,7 @@ class OwnedCapture:
             if not snapshot.rect().contains(rect):continue
             descriptor=PaintAnchor.from_image(snapshot.copy(rect),rect)
             if descriptor is not None:descriptors.append(descriptor)
-        if len(descriptors)<2:return None
+        if len(descriptors)<2 or (require_all and len(descriptors) != len(anchors)):return None
         if not any(abs(a.rect.x()-descriptors[0].rect.x())+abs(a.rect.y()-descriptors[0].rect.y())>=24 for a in descriptors[1:]):return None
         rgb=pixels(image);point=widget.mapToGlobal(QPoint())-screen.topLeft()
         reported=round(point.x()*sx),round(point.y()*sy)
@@ -121,3 +130,48 @@ class OwnedCapture:
         if origin is None:return None
         rect=QRect(*origin,round(widget.width()*sx),round(widget.height()*sy)).intersected(image.rect())
         return rect if not rect.isEmpty() else None
+
+
+class SharedDisplayCheck:
+    """Resolve a single-output portal share only from Lupin's own visible panel."""
+
+    def __init__(self):
+        self.locator = OwnedCapture()
+        self.reset()
+
+    def reset(self):
+        self.source = self.proof = None
+        self.next_check = 0.
+        self.failures = 0
+
+    def confirmed(self, window, selected, panel, image, captured, now):
+        # A window can straddle two outputs. Require the entire panel, including
+        # its current display selection, inside two distinct, fresh images.
+        rect = panel.geometry()
+        scale = panel.devicePixelRatio()
+        source = (selected.name(), panel.name(), rect.getRect(), scale, window.size())
+        if source != self.source:
+            self.reset()
+            self.source = source
+        if (not 0 <= now - captured < 1 or image.isNull()
+                or abs(image.width() - rect.width() * scale) > 2
+                or abs(image.height() - rect.height() * scale) > 2):
+            self.proof = None
+            return False
+        if now < self.next_check:
+            return False
+        controls = (window.brand.wordmark, window.shortcuts_button, window.monitor)
+        match = self.locator.rectangle(image, window, controls, rect, require_all=True)
+        previous = self.proof
+        self.proof = None
+        if (match is None or match.width() != round(window.width() * scale)
+                or match.height() != round(window.height() * scale)):
+            # Keeping Lupin on a different screen is normal. Don't run a
+            # full-frame search each second in that arrangement.
+            self.failures += 1
+            self.next_check = now + min(60, 2 ** min(self.failures - 1, 6))
+            return False
+        self.failures = 0
+        self.next_check = now + .5
+        self.proof = captured, match
+        return bool(previous and .4 <= captured - previous[0] <= 2.5 and match == previous[1])

@@ -76,6 +76,27 @@ class PriceMotionTests(unittest.TestCase):
         self.assertIn((c,True),state.observe([b],None,now=101.999))
         self.assertNotIn((c,True),state.observe([b],None,now=102))
 
+    def test_recovered_shop_row_keeps_original_hover_deadline(self):
+        first=title('A',0,shop_page=1,shop_slot=(0,0,200,18))
+        second=title('B',60,shop_page=1,shop_slot=(0,60,200,18))
+        hovered=title('C')
+        restored={**first,'price':{'quantity':1,'mesos':1500}}
+        state=ActiveCards(self.window)
+        state.observe([first,second],hovered,now=99,page=1)
+        self.assertEqual(state.observe([second],None,now=100,page=1),
+                         [(hovered,True),(first,False),(second,False)])
+        expected=[(restored,False),(second,False)]
+        self.assertEqual(state.observe([restored,second],None,now=101.999,page=1),
+                         [(hovered,True),*expected])
+        self.assertEqual(state.observe([restored,second],None,now=102,page=1),expected)
+
+        # A different item occupying that same slot is a real replacement.
+        state.observe([first,second],hovered,now=103,page=1)
+        state.observe([second],None,now=104,page=1)
+        replaced={**first,'name':'D'}
+        self.assertEqual(state.observe([replaced,second],None,now=104.1,page=1),
+                         [(replaced,False),(second,False)])
+
     def test_unreadable_verified_slot_keeps_its_gui_identity_for_only_two_seconds(self):
         state=ActiveCards(self.window)
         previous=title('A',0,shop_page=1,shop_slot=(0,0,200,18));missing={**previous,'name':None,'price':None}

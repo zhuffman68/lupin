@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication,QToolButton
 from price_lens.domain import Catalog,Item,Quote
 from price_lens.search import PriceSearch
 from price_lens.service import PriceService
+from price_lens.snapshot import MAX_REFERENCE_AGE
 from price_lens.watchlist import Watchlist
 
 
@@ -157,7 +158,7 @@ class PriceSearchTests(unittest.TestCase):
         self.assertEqual(self.panel.price_view.fields['context'].text(),'Equipment')
         self.assertNotIn("Inventory / equipment item",labels)
 
-    def test_manual_demand_survives_no_screen_and_obeys_cache_ttl(self):
+    def test_manual_demand_survives_no_screen_and_obeys_the_daily_publication_deadline(self):
         from test_snapshot import document
         with tempfile.TemporaryDirectory() as directory:
             service=PriceService(Path(directory)/'prices.sqlite');now=time.time()
@@ -169,7 +170,8 @@ class PriceSearchTests(unittest.TestCase):
                     for _ in range(500):service.clear_visible()
                     quote=service.delivered[1]
                     self.assertEqual(quote.price,100)
-                    self.assertFalse(quote.cache_valid(now+901,900))
+                    self.assertTrue(quote.cache_valid(now+901,900))
+                    self.assertFalse(quote.cache_valid(now+MAX_REFERENCE_AGE,900))
                     service.set_manual(None)
             finally:service.close();service.pool.shutdown(wait=True)
 
@@ -250,7 +252,7 @@ class PriceSearchTests(unittest.TestCase):
                     self.assertEqual(self.panel.selected.game_id,1041078)
                     self.assertEqual(service.manual_item.game_id,1041078)
                     self.assertEqual(self.panel.price_view.fields['status'].text(),'No market reference')
-                    old=now-4000;doc=document(old)
+                    old=now-MAX_REFERENCE_AGE;doc=document(old)
                     doc['items'][0].update(id='basil:01041078',name='Blue Moon (F)',price=19000)
                     service.snapshot.save(doc,now);service._snapshot_updated()
                     self.assertEqual(self.panel.selected.game_id,1041078)

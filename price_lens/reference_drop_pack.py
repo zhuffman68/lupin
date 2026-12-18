@@ -30,6 +30,7 @@ class DropPack:
     boxes: tuple[dict, ...]
     notices: tuple[dict, ...]
     unavailable: tuple[dict, ...]
+    releases: tuple[dict, ...] = ()
 
 
 def _date(value):
@@ -75,6 +76,26 @@ def _group_items(group, capacity):
     return items
 
 
+def _samples(group):
+    samples = group.get('samples', [])
+    if not isinstance(samples,list) or len(samples)>MAX_PACK_REPORTS:
+        raise ValueError('Invalid observation list')
+    out={}
+    for sample in samples:
+        if not isinstance(sample,dict):
+            raise ValueError('Invalid drop observation')
+        identity, kills, observed=(sample.get(k) for k in ('id','kills','observed'))
+        build=sample.get('build')
+        if (any(type(n) is not int for n in (identity,kills,observed)) or identity in out
+                or not 0 < observed <= kills <= 2_147_483_647
+                or _date(sample.get('date')) > _date(group['checked_on'])
+                or group.get('evidence') != 'firsthand' or not _label(build,80)):
+            raise ValueError('Invalid drop sample')
+        out[identity]=dict(kills=kills,observed=observed,rate=100*observed/kills,
+                           date=sample['date'],build=build)
+    return out
+
+
 def _decode_groups(groups, subject, published_on, limit):
     if not isinstance(groups, list) or len(groups) > limit:
         raise ValueError('Invalid drop pack report count')
@@ -85,7 +106,9 @@ def _decode_groups(groups, subject, published_on, limit):
             raise ValueError('Invalid drop pack report group')
         subject_id, subject_name = _entry(group.get(subject))
         basis = _provenance(group, published_on)
+        samples = _samples(group)
         if subject == 'box':
+            if samples:raise ValueError('Box contents cannot be monster samples')
             basis.update(kind='box', id=subject_id, name=subject_name,
                          basis=basis.get('context', basis['source_name']))
         else:
@@ -102,6 +125,10 @@ def _decode_groups(groups, subject, published_on, limit):
             if pair in rows:
                 raise ValueError('Duplicate drop pack relationship')
             rows[pair] = dict(basis, item_id=item_id, item_name=item_name)
+            if item_id in samples:
+                rows[pair].update(samples.pop(item_id))
+        if samples:
+            raise ValueError('Sample without a matching item')
     return tuple(rows.values())
 
 
@@ -155,6 +182,31 @@ def _decode_unavailable(groups, published_on, limit):
     return tuple(rows.values())
 
 
+def _decode_releases(groups, published_on, limit):
+    if not isinstance(groups, list) or len(groups) > limit:
+        raise ValueError('Invalid release confirmation count')
+    records = {}
+    for group in groups:
+        if not isinstance(group, dict) or group.get('kind') not in ('items', 'monsters', 'maps', 'quests'):
+            raise ValueError('Invalid release confirmation group')
+        basis = _provenance(group, published_on)
+        released = _date(group.get('released_on'))
+        if (basis['evidence'] not in ('official', 'firsthand') or released > _date(basis['checked_on'])
+                or 'event_ends_on' in basis):
+            raise ValueError('Release confirmation needs dated positive evidence')
+        entries = group.get('entries')
+        if not isinstance(entries, list) or not 0 < len(entries) <= limit - len(records):
+            raise ValueError('Invalid release confirmation entry count')
+        for entry in entries:
+            identity, name = _entry(entry)
+            key = group['kind'], identity
+            if key in records:
+                raise ValueError('Duplicate release confirmation')
+            records[key] = dict(basis, kind=group['kind'], id=identity, name=name,
+                                released_on=released.isoformat())
+    return tuple(records.values())
+
+
 def decode_drop_pack(raw):
     if not isinstance(raw, bytes) or not 0 < len(raw) <= MAX_PACK_BYTES:
         raise ValueError('Invalid drop pack size')
@@ -171,6 +223,8 @@ def decode_drop_pack(raw):
     notices = _decode_notices(document.get('acquisitions', []), published_on, MAX_PACK_REPORTS - len(drops) - len(boxes))
     unavailable = _decode_unavailable(document.get('unavailable', []), published_on,
                                       MAX_PACK_REPORTS - len(drops) - len(boxes) - len(notices))
-    if not drops and not boxes and not notices:
+    releases = _decode_releases(document.get('releases', []), published_on,
+                                MAX_PACK_REPORTS - len(drops) - len(boxes) - len(notices) - len(unavailable))
+    if not drops and not boxes and not notices and not releases:
         raise ValueError('Empty drop pack')
-    return DropPack(revision, published_on.isoformat(), hashlib.sha256(raw).hexdigest(), drops, boxes, notices, unavailable)
+    return DropPack(revision, published_on.isoformat(), hashlib.sha256(raw).hexdigest(), drops, boxes, notices, unavailable, releases)

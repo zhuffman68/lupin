@@ -2,16 +2,17 @@
 import shutil
 from pathlib import Path
 
-from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFrame, QHBoxLayout,
+    QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout,
     QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
-from . import __version__
+from . import __version__, window_size
 from .motion import AnimatedTabs, StableScrollArea
 from .shortcut_defaults import label as shortcut_label
 from .update_ui import UpdatePanel
+from .refresh_ui import RefreshButton
 
 
 MUTED = 'color:#a6b1bf;font-size:11px;'
@@ -66,24 +67,23 @@ class SettingsDialog(QDialog):
             QTabWidget::tab-bar { alignment:center; }
             QTabBar::tab { padding:8px 9px; margin-right:2px; }
             QCheckBox { background:transparent; }
-            QDoubleSpinBox, QSpinBox {
+            QSpinBox {
                 background:#252d3b;color:#e7edf5;border:1px solid #45536a;
                 border-radius:6px;padding:5px 7px;
             }
-            QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus { border-color:#d9ad66; }
-            QDoubleSpinBox:disabled, QSpinBox:disabled { color:#68788e;border-color:#354052; }
-            QDoubleSpinBox::up-button, QSpinBox::up-button {
+            QSpinBox:focus, QComboBox:focus { border-color:#d9ad66; }
+            QSpinBox:disabled { color:#68788e;border-color:#354052; }
+            QSpinBox::up-button {
                 subcontrol-origin:border;subcontrol-position:top right;
                 width:18px;height:15px;border:0;border-top-right-radius:6px;background:#303d51;
             }
-            QDoubleSpinBox::down-button, QSpinBox::down-button {
+            QSpinBox::down-button {
                 subcontrol-origin:border;subcontrol-position:bottom right;
                 width:18px;height:15px;border:0;border-bottom-right-radius:6px;background:#303d51;
             }
-            QDoubleSpinBox::up-button:hover, QSpinBox::up-button:hover,
-            QDoubleSpinBox::down-button:hover, QSpinBox::down-button:hover { background:#45536a; }
-            QDoubleSpinBox::up-arrow, QSpinBox::up-arrow { image:url("ARROW_UP");width:8px;height:5px; }
-            QDoubleSpinBox::down-arrow, QSpinBox::down-arrow { image:url("ARROW_DOWN");width:8px;height:5px; }
+            QSpinBox::up-button:hover, QSpinBox::down-button:hover { background:#45536a; }
+            QSpinBox::up-arrow { image:url("ARROW_UP");width:8px;height:5px; }
+            QSpinBox::down-arrow { image:url("ARROW_DOWN");width:8px;height:5px; }
             QComboBox::drop-down { border:0;width:25px; }
             QComboBox::down-arrow { image:url("ARROW_DOWN");width:10px;height:6px; }
         '''.replace('ARROW_UP', (Path(__file__).parent/'resources/chevron-up.svg').as_posix())
@@ -99,7 +99,7 @@ class SettingsDialog(QDialog):
         self.tabs = AnimatedTabs(self)
         outer.addWidget(self.tabs, 1)
         self.pages = {}
-        for name in ('General', 'Prices', 'Tracking', 'Translation', 'Updates'):
+        for name in ('General', 'Prices', 'Tracking', 'Updates'):
             scroll = StableScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -113,7 +113,6 @@ class SettingsDialog(QDialog):
         self.general()
         self.prices()
         self.tracking()
-        self.translation()
         self.updates()
         for _, layout in self.pages.values():
             layout.addStretch()
@@ -125,7 +124,7 @@ class SettingsDialog(QDialog):
         self.done_button.setObjectName('primary')
         footer.addWidget(self.done_button)
         outer.addLayout(footer)
-        for manager in (window.hotkeys, window.exp_hotkeys, window.chat_hotkeys, window.write_hotkeys):
+        for manager in (window.hotkeys, window.exp_hotkeys):
             manager.changed.connect(self.sync_shortcuts)
 
     def card(self, page, title, help_text=''):
@@ -145,8 +144,21 @@ class SettingsDialog(QDialog):
         layout = self.card('General', 'Appearance')
         w.motion_check = check('Reduce motion', w.reduce_motion, w.set_reduce_motion, self)
         w.tray_check = check('Minimize to the system tray', w.minimize_to_tray, w.set_minimize_to_tray, self)
-        layout.addWidget(w.motion_check)
-        layout.addWidget(w.tray_check)
+        row = QHBoxLayout()
+        row.addWidget(w.motion_check)
+        row.addWidget(w.tray_check)
+        row.addStretch()
+        layout.addLayout(row)
+
+        layout.addWidget(button('Reset window size', lambda:window_size.reset(w), quiet=True),
+                         0, Qt.AlignmentFlag.AlignLeft)
+        layout = self.card('General', 'Privacy')
+        usage = check('Share weekly usage count', w.weekly_usage.enabled, w.weekly_usage.set_enabled, self)
+        usage_detail = 'Sends only the week and a code that changes each week, so each copy of Lupin counts once.'
+        usage.setAccessibleDescription(usage_detail)
+        usage.setToolTip(usage_detail)
+        layout.addWidget(usage)
+        layout.addWidget(text('Only shares that Lupin was used this week.', MUTED, wrap=True))
 
         layout = self.card('General', 'Shortcuts')
         row = QHBoxLayout()
@@ -161,7 +173,6 @@ class SettingsDialog(QDialog):
         w.auto_area_check = check('Find the Classic World area automatically', w.auto_game_area, w.set_auto_area, self)
         w.auto_area_check.setToolTip('A manually selected reading area takes priority until reset.')
         layout.addWidget(w.auto_area_check)
-        layout.addWidget(text('Use a smaller reading area or check the connection if capture needs attention.', MUTED, wrap=True))
         row = QHBoxLayout()
         w.crop_button = button('Limit reading area…', lambda:self.open_tool(w.crop))
         w.diagnostics_button = button('Connection details…', lambda:self.open_tool(w.troubleshoot))
@@ -186,22 +197,17 @@ class SettingsDialog(QDialog):
         layout.addWidget(w.hover_check)
         layout.addWidget(text('Hover cards work outside a shop’s item list, including while a shop is open. Shop items keep their listing labels.', MUTED, wrap=True))
 
-        layout = self.card('Prices', 'Market refresh', 'Prices refresh on launch and at this interval. All price views share the same saved market data.')
-        w.ttl_combo = QComboBox()
-        for minutes in (5, 15, 30, 60):
-            w.ttl_combo.addItem(f'{minutes} minutes'+(' · recommended' if minutes == 15 else ''), minutes*60)
-        w.ttl_combo.setCurrentIndex(w.ttl_combo.findData(w.ttl))
-        w.ttl_combo.currentIndexChanged.connect(lambda index:w.set_ttl(w.ttl_combo.itemData(index)))
-        field(layout, 'Refresh every', w.ttl_combo)
-        layout.addWidget(text('If a refresh fails, saved prices remain available. Deal colors return when fresh data arrives.', MUTED, wrap=True))
+        self.card('Prices', 'Market prices', 'Lupin checks for shared prices on launch and daily. Use Refresh market in Prices when you want a newer reference.')
 
     def tracking(self):
         w = self.host
         layout = self.card('Tracking', 'Game overlays', 'Separate cards sit at the bottom left of Classic World. They appear only while tracking is running or paused.')
         w.exp_overlay_check = check('Show EXP overlay', w.exp_overlay, w.set_exp_overlay, self)
         w.meso_overlay_check = check('Show meso overlay', w.meso_overlay, w.set_meso_overlay, self)
+        w.pickup_overlay_check = check('Show item overlay', w.pickup_overlay, w.set_pickup_overlay, self)
         layout.addWidget(w.exp_overlay_check)
         layout.addWidget(w.meso_overlay_check)
+        layout.addWidget(w.pickup_overlay_check)
         layout = self.card('Tracking', 'EXP figures')
         w.exp_display_combo = QComboBox()
         for value, title in (('percent', 'Percentage'), ('raw', 'Raw EXP'), ('both', 'Percentage + raw EXP')):
@@ -209,36 +215,7 @@ class SettingsDialog(QDialog):
         w.exp_display_combo.setCurrentIndex(w.exp_display_combo.findData(w.exp_display))
         w.exp_display_combo.currentIndexChanged.connect(lambda *_:w.set_exp_display(w.exp_display_combo.currentData()))
         field(layout, 'Display as', w.exp_display_combo)
-        layout.addWidget(text('Start or pause a session on the EXP/Meso Tracking page.', MUTED, wrap=True))
-
-    def translation(self):
-        w = self.host
-        layout = self.card('Translation', 'Read Korean')
-        self.chat_check = check('Enable Korean translation', w.chat_enabled, w.set_chat_enabled, self)
-        layout.addWidget(self.chat_check)
-        layout.addWidget(text('Each scan keeps checking the game window for new text. Translations appear as soon as they are ready.', MUTED, wrap=True))
-        self.scan = QDoubleSpinBox()
-        self.linger = QDoubleSpinBox()
-        for spin, maximum, minimum, value in ((self.scan, 10, 1, w.chat.scan_seconds), (self.linger, 5, 0, w.chat.linger_seconds)):
-            spin.setRange(minimum, maximum)
-            spin.setSingleStep(.5)
-            spin.setDecimals(1)
-            spin.setSuffix(' s')
-            spin.setFixedWidth(100)
-            spin.setAlignment(Qt.AlignmentFlag.AlignRight)
-            spin.setValue(value)
-            spin.valueChanged.connect(lambda *_:w.set_chat_timing(self.scan.value(), self.linger.value()))
-        field(layout, 'Keep checking for', self.scan)
-        field(layout, 'Keep after disappearance', self.linger)
-        idle=QDoubleSpinBox();idle.setRange(.5,30);idle.setSingleStep(.5);idle.setDecimals(1)
-        idle.setSuffix(' min');idle.setFixedWidth(100);idle.setAlignment(Qt.AlignmentFlag.AlignRight)
-        idle.setValue(w.chat.idle_seconds/60)
-        def set_idle(value):
-            w.chat.idle_seconds=round(value*60);w.settings.setValue('korean-idle-seconds',w.chat.idle_seconds);w.chat.arm_idle()
-        idle.valueChanged.connect(set_idle);field(layout,'Release idle translator after',idle)
-        layout = self.card('Translation', 'Write Korean', 'Translate a draft and copy it to the clipboard. The writer works independently of incoming translation.')
-        layout.addWidget(button('Open Korean writer', lambda:self.open_translation(1)))
-        layout.addWidget(button('Open translation results', lambda:self.open_translation(0), quiet=True))
+        layout.addWidget(text('Start or pause a session on the Training tab.', MUTED, wrap=True))
 
     def updates(self):
         w = self.host
@@ -249,36 +226,30 @@ class SettingsDialog(QDialog):
         layout = self.card('Updates', 'Local database', 'Checks for changes and downloads only updated files. Saved entries stay available offline.')
         w.database_update_status = text('', MUTED, wrap=True)
         layout.addWidget(w.database_update_status)
-        w.database_update_button = button('Check for database updates', w.reference.check_now)
-        layout.addWidget(w.database_update_button)
+        w.database_update_button = RefreshButton('Check for database updates')
+        w.database_update_button.clicked.connect(w.reference.check_now)
+        from .workbook_ui import WorkbookImport
+        reports=QPushButton('Drop reports…')
+        self.workbook=WorkbookImport(self,w.reference,w.open_source,w.settings,reports)
+        reports.clicked.connect(self.workbook.open)
+        controls=QHBoxLayout()
+        controls.addWidget(w.database_update_button,1)
+        controls.addWidget(reports)
+        layout.addLayout(controls)
 
     def sync_shortcuts(self):
         w = self.host
         values = (('Prices', w.hotkey_description or w.hotkey_sequence),
-                  ('Tracking', w.exp_hotkey_description or w.exp_sequence),
-                  ('Read', w.chat_hotkey_description or w.chat_sequence),
-                  ('Write', w.write_hotkey_description or w.write_sequence))
+                  ('Tracking', w.exp_hotkey_description or w.exp_sequence))
         value = '\n'.join(f'{title}  {shortcut_label(chord)}' for title, chord in values)
         if not w.hotkey_enabled:
             value = 'Global shortcuts are off\n'+value
         if value != self.shortcut_summary.text():
             self.shortcut_summary.setText(value)
 
-    def sync_translation(self):
-        for widget, value, setter in ((self.chat_check, self.host.chat_enabled, 'setChecked'),
-                                      (self.scan, self.host.chat.scan_seconds, 'setValue'),
-                                      (self.linger, self.host.chat.linger_seconds, 'setValue')):
-            with QSignalBlocker(widget):
-                getattr(widget, setter)(value)
-
     def edit_shortcuts(self):
         self.host.configure_shortcuts()
         self.sync_shortcuts()
-
-    def open_translation(self, mode):
-        self.hide()
-        self.host.tabs.setCurrentIndex(self.host.translation_tab_index)
-        self.host.translation_panel.modes.setCurrentIndex(mode)
 
     def open_tool(self, callback):
         self.hide()
@@ -286,5 +257,4 @@ class SettingsDialog(QDialog):
 
     def showEvent(self, event):
         self.sync_shortcuts()
-        self.sync_translation()
         super().showEvent(event)

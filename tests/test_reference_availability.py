@@ -52,6 +52,24 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.assertIs(shared.items[0],raw.resolve('Leaf Earrings'))
         self.assertIsNone(shared.resolve('Green Mushroom Cap'))
 
+    def test_standard_reference_needs_equivalent_records_and_independent_release_evidence(self):
+        potion = dict(name='Red Potion', category='Consumable', description='Restores 100 HP.', spec={'hp':100})
+        lemon = dict(name='Lemon', category='Consumable', description='Restores 150 MP.', spec={'mp':150})
+        variants = [dict(potion, id=2000000), dict(potion, id=2000007), dict(lemon, id=2010005),
+                    dict(lemon, id=2010008, stats={'timeLimited':1})]
+        docs = documents()
+        docs['items.json'].extend(variants)
+        self.store.replace(*generation(docs))
+        catalog = Catalog({'items':variants})
+        red = dict(kind='items', id=2000000, name='Red Potion')
+        self.store.confirm([red], 'market')
+        self.assertEqual(self.store.standard_reference_items(catalog), {})
+        self.store.confirm([red, dict(kind='items', id=2010005, name='Lemon')], 'nia-release')
+        self.assertEqual(self.store.standard_reference_items(catalog), {'red potion':catalog.by_id[2000000]})
+        self.assertIsNone(catalog.resolve('Red Potion'))
+        self.store.confirm([dict(red, id=2000007)], 'market')
+        self.assertEqual(self.store.standard_reference_items(catalog), {})
+
     def test_formerly_released_cosmetics_stay_available_after_sale_records_disappear(self):
         self.loader.refresh(RequestToken());self.assertTrue(self.store.available('items',5001))
         self.loader.fetch_json=lambda url:{'items':[],'page':int(parse_qs(urlsplit(url).query)['page'][0]),'hasMore':False}

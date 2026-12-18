@@ -255,6 +255,7 @@ class DatabasePanel(QWidget):
         if self.selected.kind=='items':
             scroll=StableScrollArea();scroll.setWidgetResizable(True);scroll.setFrameShape(scroll.Shape.NoFrame)
             scroll.setWidget(self._entry);self._entry_page=scroll
+            self._entry.tabs.bind_viewport(scroll.viewport())
         self.pages.addWidget(self._entry_page);self.pages.setCurrentWidget(self._entry_page)
         self._entry.set_active(self.active);self.summary.setText('');self.sort_row.hide();self.update_navigation();self.content.complete(direction)
         self.service.extra.select(self._entry.source_entry() if self.active else None);QTimer.singleShot(0,self.observe_media)

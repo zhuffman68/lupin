@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QAbstractButton,QFrame,QGridLayout,QHBoxLayout,QPu
 from .motion import MotionLabel,RollingLabel,AnimatedTabs
 from .reference_data import image_url,wiki_url
 from .reference_drop_pack import NOTICE_METHODS
+from .drop_evidence import describe, reports, COLORS
 from .reference_media import ReferenceSprite
 from .reference_skills import skill_ranks
 from .reference_widgets import ReferenceList
@@ -395,7 +396,7 @@ class EntryDetails(QFrame):
         if not rows and self.entry.kind=='items':
             rows=[row for row in self.store.sources_for(self.entry.id) if row.get('source')=='drop-pack']
         if not rows:return
-        row=next((r for r in rows if r.get('source') in ('drop-pack','local-note')),rows[0])
+        row=next((r for group in rows for r in reports(group) if r.get('source') in ('drop-pack','local-note')),rows[0])
         url=row.get('source_url')
         if row.get('source')=='wiki':
             url=wiki_url(row.get('page') if self.entry.kind=='monsters' else row.get('item_page') or self.entry.name)
@@ -455,26 +456,12 @@ class EntryDetails(QFrame):
             details=[]
             if row.get('minimum') is not None:
                 low,high=row['minimum'],row.get('maximum');details.append(str(low) if high in (None,low) else f'{low}–{high}')
-            if row.get('rate') is not None:rate=f"{row['rate']:.2f}% observed"
-            elif row.get('disputed'):rate='Disputed report'
-            elif end:=row.get('event_ends_on'):rate='Past event drop' if end<today else 'Event drop'
-            else:rate={'official':'Official notice','firsthand':'Player observed'}.get(row.get('evidence'),'Reported')
+            grade,rate,provenance=describe(row,today)
             details.append(rate)
-            if row.get('observed') is not None and row.get('kills'):details.append(f"{row['observed']:,} / {row['kills']:,} kills")
-            source=row.get('source')
-            source_name=row.get('source_name') or ('NiaMeowDB report' if source=='meow' else 'MapleClassic Wiki observation')
-            tip=[source_name]
-            if source in ('drop-pack','local-note'):
-                tip.append('Source checked '+row['checked_on'])
-                if row.get('context'):tip.append(row['context'])
-                tip.append(row['source_url'])
-            if row.get('version'):tip.append('Game version '+row['version'])
-            if row.get('date'):tip.append('Observed '+row['date'])
-            if row.get('low') is not None and row.get('high') is not None:tip.append(f"Reported interval: {row['low']:g}–{row['high']:g}%")
-            if source=='meow':tip.append(f"Votes: {row.get('upvotes',0):g} for / {row.get('downvotes',0):g} against; not a rate")
-            if row.get('also_reported'):tip.append('Also reported on NiaMeowDB')
+            if row.get('observed') is not None and row.get('kills'):
+                details.append(f"{row['observed']:,} / {row['kills']:,} kills")
             if row.get('quest'):details.append('Quest drop')
-            tip.extend(details)
+            tip=[provenance]
             mapping=''
             if identity in places:
                 count,location=places[identity]
@@ -482,7 +469,7 @@ class EntryDetails(QFrame):
                 mapping=(f'Lv. {level} · ' if level is not None else '')+location
                 tip.append(mapping+(f' · {count:,} spawn points' if count else ''))
             records.append(dict(key=(row['monster_id'],row['item_id'],row['category']),target=target[0].key if target else None,
-                name=name,subtitle=' · '.join(details),detail=mapping,rate=rate,
+                name=name,subtitle=' · '.join(details),detail=mapping,rate=rate,grade=grade,grade_color=COLORS[grade],
                 icon=target[0].icon if target else ':meso' if row['category']=='meso' else '',tip='\n'.join(tip)))
         records+=quests
         listing.populate(records)
@@ -528,7 +515,9 @@ class EntryDetails(QFrame):
         return urls
 
     def image_ready(self,url):
-        if self.summary_card and url==self.entry.icon:self.thumbnail.set_image(self.media.image(url))
+        if self.summary_card and url==self.entry.icon:
+            image=self.media.image(url)
+            if not image.isNull():self.thumbnail.set_image(image,animate=True)
         if self.map_preview:self.map_preview.clamp_pan();self.map_preview.redraw()
         for listing in self.lists:listing.image_ready(url)
 

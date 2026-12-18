@@ -1,11 +1,12 @@
 """Inline watched items, exact selection, cached references and clipped expansion."""
 from PySide6.QtCore import QRect,QRectF,QSize,Qt,Signal,QVariantAnimation,QEasingCurve
-from PySide6.QtGui import QColor,QFont,QIcon,QPainter,QPixmap,QPalette,QBrush
+from PySide6.QtGui import QColor,QFont,QPalette,QBrush
 from PySide6.QtWidgets import (QFrame,QHBoxLayout,QLabel,QListWidget,QListWidgetItem,
     QStyledItemDelegate,QStyleOptionViewItem,QStyle,QToolButton,QPushButton,QVBoxLayout,QWidget)
 from .motion import RollingLabel,enabled
 from .gui_currency import paint_icon
 from .domain import age_text
+from .thumbnails import ThumbnailReveals, art_icon, placeholder_icon
 
 
 class WatchButton(QPushButton):
@@ -175,7 +176,7 @@ class WatchedItems(QFrame):
     expanded_changed=Signal(bool)
 
     def __init__(self,parent=None):
-        super().__init__(parent);self.watches=None;self.expanded=False;self.icons={};self.image_keys={}
+        super().__init__(parent);self.watches=None;self.expanded=False;self.icons={};self.image_keys={};self.rows_by_id={}
         self.setObjectName('watchedItems');self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setStyleSheet('QFrame#watchedItems {background:#1c2532;border:1px solid #344154;border-radius:8px;} QFrame#watchedItems QWidget {background:transparent;border:0;} QToolButton {background:transparent;border:0;color:#e4eaf2;padding:4px;font-weight:600;} QListWidget {background:transparent;border:0;outline:0;} QListWidget::item {padding:5px 6px;border:0;background:transparent;}')
         layout=QVBoxLayout(self);layout.setContentsMargins(10,5,10,5);layout.setSpacing(0)
@@ -191,6 +192,7 @@ class WatchedItems(QFrame):
         self.empty=QLabel('Search for an item, then choose ☆ to watch it.');self.empty.setWordWrap(True)
         self.empty.setStyleSheet('color:#9eacbf;font-size:11px;padding:5px;');body.addWidget(self.empty)
         self.rows=WatchRows();self.rows.chosen.connect(self.item_selected.emit);self.rows.remove_requested.connect(self.remove)
+        self.artwork=ThumbnailReveals(self.rows)
         self.rows.empty_clicked.connect(lambda:self.set_expanded(not self.expanded))
         self.rows.verticalScrollBar().valueChanged.connect(lambda *_:self.visible_changed.emit())
         self.rows.viewport().setAutoFillBackground(False);self.rows.verticalScrollBar().setCursor(Qt.CursorShape.ArrowCursor)
@@ -213,11 +215,13 @@ class WatchedItems(QFrame):
         previous=self.rows.count();position=self.rows.verticalScrollBar().value()
         identity=self.rows.active_identity
         quotes={self.rows.item(i).data(Qt.ItemDataRole.UserRole):self.rows.item(i).data(Qt.ItemDataRole.UserRole+1) for i in range(previous)}
-        self.rows.clear();blank=QPixmap(28,28);blank.fill(Qt.GlobalColor.transparent);placeholder=QIcon(blank)
+        self.rows.clear();self.rows_by_id.clear()
+        placeholder=placeholder_icon(28,self.rows.devicePixelRatioF())
         for item_id,name in sorted(entries.items(),key=lambda row:(row[1].casefold(),row[0])):
             row=QListWidgetItem(name);row.setData(Qt.ItemDataRole.UserRole,item_id);row.setData(Qt.ItemDataRole.UserRole+1,quotes.get(item_id));row.setSizeHint(QSize(0,42))
             row.setIcon(self.icons.get(item_id,placeholder));row.setToolTip(name+'\nClick for its market reference; click ★ to stop watching.')
             self.rows.addItem(row)
+            self.rows_by_id[item_id]=row
             if item_id==identity:self.rows.setCurrentItem(row)
         self.icons={k:v for k,v in self.icons.items() if k in entries};self.image_keys={k:v for k,v in self.image_keys.items() if k in entries}
         self.rows.setFixedHeight(min(3,count)*42+4);self.rows.setVisible(bool(count));self.empty.setVisible(not count)
@@ -235,15 +239,19 @@ class WatchedItems(QFrame):
         region=self.rows.viewport().rect().adjusted(0,-42,0,42)
         return [self.rows.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.rows.count()) if self.rows.visualItemRect(self.rows.item(i)).intersects(region)]
 
-    def set_image(self,identity,image):
-        if image.isNull() or self.image_keys.get(identity)==image.cacheKey():return
-        self.image_keys[identity]=image.cacheKey();tile=QPixmap(28,28);tile.fill(Qt.GlobalColor.transparent)
-        image=image.scaled(28,28,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.FastTransformation)
-        painter=QPainter(tile);painter.drawImage((28-image.width())//2,(28-image.height())//2,image);painter.end()
-        icon=QIcon(tile);icon.addPixmap(tile,QIcon.Mode.Disabled);self.icons[identity]=icon
-        for i in range(self.rows.count()):
-            row=self.rows.item(i)
-            if row.data(Qt.ItemDataRole.UserRole)==identity:row.setIcon(icon)
+    def set_image(self,identity,image,*,animate=False):
+        row=self.rows_by_id.get(identity)
+        if row is None or image.isNull():return
+        scale=self.rows.devicePixelRatioF()
+        key=(image.cacheKey(),scale)
+        if self.image_keys.get(identity)==key:return
+        icon=art_icon(image,28,scale)
+        self.icons[identity]=icon
+        self.image_keys[identity]=key
+        if animate:
+            icon=self.artwork.icon(self.rows.indexFromItem(row),icon,placeholder_icon(28,scale))
+        row.setIcon(icon)
+        self.artwork.changed(self.rows.indexFromItem(row))
 
     def set_quote(self,identity,quote,now,ttl):
         data=(quote.price,quote.fresh(now,ttl),quote.fetched_at) if quote else None

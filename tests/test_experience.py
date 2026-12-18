@@ -95,6 +95,19 @@ class ExperienceTests(unittest.TestCase):
         self.assertEqual(tracker.run.end_level,28)
         self.assertGreaterEqual(tracker.run.exp,0)
 
+    def test_level_up_from_zero_keeps_confirmed_percent_when_raw_total_is_unknown(self):
+        tracker = self.tracker(exp=0)
+        self.assertFalse(tracker.ingest(payload(100, 10_000, 28), 1))
+        self.assertTrue(tracker.ingest(payload(200, 10_000, 28), 2))
+        self.assertAlmostEqual(tracker.run.progress, 102)
+        self.assertEqual(tracker.run.seconds, 2)
+        self.assertEqual(tracker.run.raw_exp_gaps, 1)
+        self.assertEqual(tracker.run.raw_exp_seconds, 0)
+        self.assertIsNone(tracker.window(300)['exp_hour'])
+        self.assertTrue(tracker.ingest(payload(250, 10_000, 28), 3))
+        self.assertEqual(tracker.run.exp, 50)
+        self.assertEqual(tracker.run.raw_exp_seconds, 1)
+
     def test_exp_loss_is_confirmed_and_deducted(self):
         tracker = self.tracker(exp=5000)
         self.assertFalse(tracker.ingest(payload(4700),1))
@@ -167,6 +180,18 @@ class ExperienceTests(unittest.TestCase):
             self.assertFalse(tracker.ingest(payload(exp,12_000),11))
         self.assertEqual(tracker.bounds,bounds)
         self.assertEqual(tracker.run.exp,0)
+
+    def test_slow_exp_changes_still_recover_an_incorrect_baseline(self):
+        tracker = self.tracker()
+        for at in range(1, 17):
+            exp = 3000 if at < 9 else 3120
+            reading = {} if at in (5, 10) else payload(exp, 12_000)
+            self.assertFalse(tracker.ingest(reading, at))
+        self.assertTrue(tracker.ingest(payload(3240, 12_000), 17))
+        self.assertEqual(tracker.run.exp, 0)
+        self.assertEqual(tracker.run.gaps, 1)
+        self.assertTrue(tracker.ingest(payload(3250, 12_000), 18))
+        self.assertEqual(tracker.run.exp, 10)
 
     def test_recovery_evidence_does_not_cross_pause_or_capture_loss(self):
         for action in ('pause','interrupt'):

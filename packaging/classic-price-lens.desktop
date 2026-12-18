@@ -2,7 +2,7 @@
 Type=Application
 Name=Lupin
 GenericName=Tools for MapleStory Classic World
-Comment=Prices, EXP tracking and Korean translation for Classic World
+Comment=Prices, training and a searchable Classic World database
 Exec=lupin
 Icon=io.github.zhuffman68.Lupin-scaled
 Terminal=false

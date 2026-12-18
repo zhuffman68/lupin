@@ -12,14 +12,6 @@ IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.sqlite*")
 
 
 def stage_application(out):
-    from prepare_chat_models import verify
-    for manifest_name,folder in [('chat-models.json','korean-chat'),('compose-models.json','english-korean')]:
-        manifest=json.loads((ROOT/'packaging'/manifest_name).read_text())
-        verify(ROOT/'models'/folder,manifest['outputs'])
-        for name in (*manifest['outputs'],'manifest.json'):
-            destination=out/'models'/folder/name
-            destination.parent.mkdir(parents=True,exist_ok=True)
-            shutil.copy2(ROOT/'models'/folder/name,destination)
     shutil.copytree(ROOT / "price_lens", out / "price_lens", dirs_exist_ok=True, ignore=IGNORE)
     shutil.copytree(ROOT / "tests", out / "tests", dirs_exist_ok=True, ignore=IGNORE)
     for name in ("README.md", "README-WINDOWS.md", "THIRD_PARTY.md", "VERIFICATION.md", "ARCHITECTURE.md"):
@@ -30,11 +22,10 @@ def stage_application(out):
     shutil.copy2(ROOT / "docs/DEVELOPING.md", documentation / "DEVELOPING.md")
     shutil.copy2(ROOT / "docs/ARTWORK.md", documentation / "ARTWORK.md")
     shutil.copy2(ROOT / "docs/PRICE_LOOKUP_LATENCY.md", documentation / "PRICE_LOOKUP_LATENCY.md")
-    shutil.copy2(ROOT / "docs/KOREAN_CHAT.md", documentation / "KOREAN_CHAT.md")
     shutil.copy2(ROOT / "docs/DATABASE_SOURCES.md", documentation / "DATABASE_SOURCES.md")
     shutil.copy2(ROOT / "docs/UPDATES.md", documentation / "UPDATES.md")
     shutil.copy2(ROOT / "docs/CHANGELOG.md", documentation / "CHANGELOG.md")
-    for name in ("SHOP_RECOGNITION.md", "TRACKING_AND_READER_PERFORMANCE.md", "PERFORMANCE_PASS.md", "STORAGE_MAINTENANCE.md", "INVENTORY_AND_KOREAN_FOLLOWUP.md", "BLUE_DESCRIPTION_STABILITY.md", "MARKET_LISTINGS.md", "ITEM_CARDS.md"):
+    for name in ("SHOP_RECOGNITION.md", "TRACKING_AND_READER_PERFORMANCE.md", "PERFORMANCE_PASS.md", "STORAGE_MAINTENANCE.md", "INVENTORY_AND_KOREAN_FOLLOWUP.md", "BLUE_DESCRIPTION_STABILITY.md", "MARKET_LISTINGS.md", "ITEM_CARDS.md", "USAGE_COUNT.md"):
         shutil.copy2(ROOT / "docs" / name, documentation / name)
     for source in (ROOT / "docs").glob("PATCH_*.md"):
         shutil.copy2(source, documentation / source.name)
@@ -112,5 +103,7 @@ def stage_notices(out):
 def assert_public_tree(out):
     for path in out.rglob("*"):
         relative = path.relative_to(out)
+        if path.name in {"korean-chat", "english-korean", "onnxruntime", "ctranslate2", "sentencepiece"}:
+            raise ValueError("Outdated translation files in staging tree. Restage the package: " + str(relative))
         if path.name == "evidence" or ".build-tools" in relative.parts or ".sqlite" in path.name or path.suffix == ".pyc":
             raise ValueError("Private/generated data in package: " + str(relative))

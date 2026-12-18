@@ -1,0 +1,35 @@
+name: Review Classic World drops
+on:
+  schedule:
+    - cron: '17 13 * * 5'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - price_lens/resources/classic-drop-pack-v1.json
+      - scripts/review_drop_sources.py
+      - scripts/drop-catalog-baseline.json
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Compare public data without publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git show HEAD^1:price_lens/resources/classic-drop-pack-v1.json > "$RUNNER_TEMP/prior.json"
+            args+=(--previous-pack "$RUNNER_TEMP/prior.json")
+          fi
+          trap 'echo "</pre>" >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "<pre>" >> "$GITHUB_STEP_SUMMARY"
+          python3 -B scripts/review_drop_sources.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

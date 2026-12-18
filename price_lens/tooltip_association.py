@@ -54,6 +54,36 @@ def _guard_regions(rect,source):
             QRect(rect.right()-corner+1,rect.y()+corner,corner,rect.height()-corner))
 
 
+# Three short palm scanlines and three black outline points per 1x animation
+# phase. Verify the captured pixels at the actual hotspot before exposing any
+# part of the normal cursor rectangle. No inference from pointer position alone.
+_ICE = bytes.fromhex('ddffffff')
+_LIGHT = bytes.fromhex('ddeeeeff')
+_MID = bytes.fromhex('bbddddff')
+_SHADE = bytes.fromhex('99bbccff')
+_HAND_CONTOURS = {
+    (_SHADE*3, _MID+_SHADE*2, _ICE*2+_LIGHT): ((-4,1),(3,15),(11,18)),
+    (_MID*3, _LIGHT+_MID*2, _LIGHT+_ICE*2): ((-4,3),(4,15),(11,19)),
+    (_ICE+_LIGHT*2,)*3: ((0,1),(20,16),(11,21)),
+}
+
+
+def _hand_mask(pixels, cursor):
+    """Return a smaller occlusion only for a verified native hand in a 32px cell."""
+    x,y=cursor.x()+6,cursor.y()+7
+    if cursor.width()!=32 or cursor.height()!=37 or not (4<=x<=11 and 0<=y<=10):
+        return None
+    def sample(dx,dy,size=1):
+        offset=((y+dy)*32+x+dx)*4
+        return pixels[offset:offset+size*4]
+    outline=_HAND_CONTOURS.get(tuple(sample(9,dy,3) for dy in (3,9,13)))
+    if not outline or any(sample(dx,dy)!=b'\x00\x00\x00\xff' for dx,dy in outline):
+        return None
+    # All three silhouettes fit this envelope, including their black fringe.
+    # Keep the lower-left corner available for the ordinary cell comparison.
+    return QRegion(cursor.x(),cursor.y(),28,30).subtracted(QRegion(cursor.x(),cursor.y()+25,8,5))
+
+
 @dataclass(frozen=True)
 class TooltipAssociation:
     token: str
@@ -72,6 +102,7 @@ class TooltipAssociation:
     frame_caps: tuple = ()
     header: InventoryHeader | None = None
     panel_pointer: tuple | None = None
+    frame_right_trims: tuple = ()
     _matches_cache: OrderedDict = field(default_factory=OrderedDict,init=False,repr=False,compare=False)
 
     @classmethod
@@ -81,10 +112,11 @@ class TooltipAssociation:
             proof=result['_tooltip_context']
             return proof if isinstance(proof,cls) else None
         tooltip=result.get('tooltip')
-        return cls.read(result.get('tooltipAssociation'),tooltip.get('found') if isinstance(tooltip,dict) else None,image,pointer=pointer)
+        return cls.read(result.get('tooltipAssociation'),tooltip.get('found') if isinstance(tooltip,dict) else None,
+                        image,pointer=pointer,game_area=result.get('gameArea'))
 
     @classmethod
-    def read(cls,value,found,image,pointer=None,*,exclude=()):
+    def read(cls,value,found,image,pointer=None,*,exclude=(),game_area=None):
         if association_state(value)!='inventory-primary' or not isinstance(found,dict) or image.isNull():return None
         exclude=tuple(exclude)
         if len(exclude)>64 or any(not isinstance(rect,QRect) for rect in exclude):return None
@@ -120,7 +152,7 @@ class TooltipAssociation:
         elif cursor is not None and read_pointer is None:return None
         guards=value.get('guards')
         if not isinstance(guards,list) or not 1<=len(guards)<=12:return None
-        caps=();header_proof=None
+        caps=();trims=();header_proof=None
         if version==3:
             caps=value.get('frameCaps')
             frames=(panel,comparison) if comparison is not None else (panel,)
@@ -128,9 +160,19 @@ class TooltipAssociation:
                     or any(type(v) is not bool for v in caps) or not any(caps)):return None
             header=QRect(source.x(),source.y(),source.width(),round(45*source.width()/207))
             if not any(_rect(value,image)==header for value in guards):return None
-            if any(not verified_frame(image,rect,scale=source.width()/207,cap=cap,exclude=exclude)
-                   for rect,cap in zip(frames,caps)):return None
+            trims=value.get('frameRightTrims',[0]*len(frames))
+            if (not isinstance(trims,list) or len(trims)!=len(frames)
+                    or any(type(trim) is not int or not 0<=trim<=5 for trim in trims)):return None
+            if any(trims):
+                bounds=_rect(game_area,image) if game_area is not None else image.rect()
+                if ('sourceTab' not in value or bounds is None
+                        or any(trim and (rect.right()!=bounds.right() or not bounds.contains(rect))
+                               for rect,trim in zip(frames,trims))):return None
+            if any(not verified_frame(image,rect,scale=source.width()/207,cap=cap,
+                                      exclude=exclude,right_trim=trim)
+                   for rect,cap,trim in zip(frames,caps,trims)):return None
             caps=tuple(caps)
+            trims=tuple(trims)
             if 'sourceTab' in value:
                 header_proof=InventoryHeader.capture(image,source,value['sourceTab'])
                 if header_proof is None:return None
@@ -152,7 +194,8 @@ class TooltipAssociation:
         if title is None:return None
         return cls(token,source,slot,panel,comparison,source_kind,layout,
                    read_pointer,cursor,_pixels(image,slot),tuple(regions),
-                      tuple(_fingerprint(image,r) for r in regions),title,caps,header_proof)
+                      tuple(_fingerprint(image,r) for r in regions),title,caps,header_proof,
+                   frame_right_trims=trims)
 
     def contains_pointer(self,pointer):
         pointer=_point(pointer)
@@ -160,7 +203,7 @@ class TooltipAssociation:
         point=QPoint(*pointer)
         return self.source.contains(point) and self.slot.contains(point)
 
-    def _slot_matches(self,image,pointer):
+    def _slot_matches(self,image,pointer,exclude=()):
         current=_pixels(image,self.slot)
         if self.cursor is None or self.read_pointer is None:return current==self.slot_pixels
         point=_point(pointer)
@@ -170,6 +213,22 @@ class TooltipAssociation:
         after=before.translated(point[0]-self.read_pointer[0],point[1]-self.read_pointer[1])
         visible=QRegion(local).subtracted(QRegion(before)).subtracted(QRegion(after))
         if self.header is not None:
+            # The ordinary rectangle can cover the entire interior. Shrink it
+            # only when both hands are visible. Exposed pixels still need the
+            # same cell check, including the independently verified gold rim.
+            inner=QRect(2,2,28,28)
+            if (self.source.width()==207 and local==QRect(0,0,32,32) and self.title is not None
+                    and before==QRect(self.read_pointer[0]-self.slot.x()-6,
+                                      self.read_pointer[1]-self.slot.y()-7,32,37)
+                    and sum(r.width()*r.height() for r in visible.intersected(inner))<16
+                    and not any(self.slot.intersects(rect) for rect in exclude)
+                    and not any(self.slot.intersects(QRect(*rect)) for rect in self.title.exclude)):
+                first=_hand_mask(self.slot_pixels,before)
+                last=_hand_mask(current,after)
+                if first is not None and last is not None:
+                    visible=QRegion(local).subtracted(first).subtracted(last)
+                    if sum(r.width()*r.height() for r in visible.intersected(inner))<16:
+                        return False
             return same_cell(self.slot_pixels,current,self.slot.width(),self.slot.height(),visible,self.source.width()/207)
         # The rectangular cursor envelope is deliberately conservative. Near
         # a cell edge it can leave a narrow, fully exposed strip below 10% of
@@ -227,16 +286,19 @@ class TooltipAssociation:
                for frame in (self.panel,*((self.comparison,) if self.comparison is not None else ()))):return None
         dx,dy=point[0]-anchor[0],point[1]-anchor[1]
         offsets=list(dict.fromkeys(((dx,dy),(dx,0),(0,dy),(0,0))))
-        if not self._source_current(image,point)[0]:return None
+        if not self._source_current(image,point,exclude)[0]:return None
         scale=self.source.width()/207
         # Native panels can clamp independently at an edge. Check at most
         # four positions per pane, sharing the source/header work; do not run
         # a full source/title proof for every combination of their positions.
         comparison_frames={}
         for x,y in offsets:
+            trim=self.frame_right_trims[0]
+            if trim and x:continue
             panel=self.panel.translated(x,y)
             if panel.contains(QPoint(*point)):continue
-            if not verified_frame(image,panel,scale=scale,cap=self.frame_caps[0],exclude=exclude):continue
+            if not verified_frame(image,panel,scale=scale,cap=self.frame_caps[0],
+                                  exclude=exclude,right_trim=trim):continue
             title=replace(self.title,rect=QRect(*self.title.rect).translated(x,y).getRect(),
                           panel=panel.getRect(),
                           pointer=(self.title.pointer[0]+x,self.title.pointer[1]+y) if self.title.pointer else None,
@@ -247,14 +309,17 @@ class TooltipAssociation:
             # a distant frame. Only this already proved item can be retained.
             comparison=None
             if self.comparison is not None:
+                trim=self.frame_right_trims[1]
                 for offset in dict.fromkeys(((x,y),*offsets)):
+                    if trim and offset[0]:continue
                     rect=self.comparison.translated(*offset)
                     if (rect.contains(QPoint(*point)) or not 0<=rect.left()-panel.right()-1<=8*scale
                             or min(rect.bottom(),panel.bottom())-max(rect.top(),panel.top())+1
                                 <min(rect.height(),panel.height())/2):continue
                     if offset not in comparison_frames:
                         comparison_frames[offset]=verified_frame(image,rect,scale=scale,
-                                                                cap=self.frame_caps[1],exclude=exclude)
+                                                                cap=self.frame_caps[1],exclude=exclude,
+                                                                right_trim=trim)
                     if comparison_frames[offset]:comparison=rect;break
             if self.comparison is not None and comparison is None:continue
             candidate=replace(self,panel=panel,comparison=comparison,title=title,
@@ -267,9 +332,9 @@ class TooltipAssociation:
             return candidate
         return None
 
-    def _source_current(self,image,pointer):
+    def _source_current(self,image,pointer,exclude=()):
         if any(not image.rect().contains(rect) for rect in (self.source,self.slot)):return False,'bounds'
-        if not self._slot_matches(image,pointer):return False,'cell'
+        if not self._slot_matches(image,pointer,exclude):return False,'cell'
         if self.header is not None and not self.header.matches(image):return False,'header'
         if not all(image.rect().contains(rect) and _fingerprint(image,rect)==proof
                    for rect,proof in zip(self.regions[1:],self.fingerprints[1:])):return False,'guard'
@@ -280,10 +345,11 @@ class TooltipAssociation:
                (self.source,self.slot,self.panel,*((self.comparison,) if self.comparison is not None else ()))):return False,'bounds'
         frames=(self.panel,self.comparison) if self.comparison is not None else (self.panel,)
         if any(rect.contains(QPoint(*_point(pointer))) for rect in frames):return False,'pointer'
-        valid,reason=self._source_current(image,pointer)
+        valid,reason=self._source_current(image,pointer,exclude)
         if not valid:return False,reason
-        if not all(verified_frame(image,rect,scale=self.source.width()/207,cap=cap,exclude=exclude)
-                   for rect,cap in zip(frames,self.frame_caps)):return False,'frame'
+        if not all(verified_frame(image,rect,scale=self.source.width()/207,cap=cap,
+                                  exclude=exclude,right_trim=trim)
+                   for rect,cap,trim in zip(frames,self.frame_caps,self.frame_right_trims)):return False,'frame'
         if not (self.title.matches(image,panel=self.panel,pointer=pointer,antialias=True,exclude=exclude) if self.title is not None
                 else _fingerprint(image,self.regions[0])==self.fingerprints[0]):return False,'title'
         return True,None

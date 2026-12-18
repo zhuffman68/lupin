@@ -121,9 +121,10 @@ class WindowSizeTests(unittest.TestCase):
         class Screen:
             def __init__(self,w,h):self.area=QRect(0,0,w,h)
             def geometry(self):return self.area
+            def availableGeometry(self):return self.area.adjusted(0,32,0,-72)
             def devicePixelRatio(self):raise AssertionError('QScreen geometry is already logical')
-        self.assertEqual(window_size.relative_size(Screen(1920,1080)),QSize(520,840))
-        self.assertEqual(window_size.relative_size(Screen(2560,1440)),QSize(693,1120))
+        self.assertEqual(window_size.relative_size(Screen(1920,1080)),QSize(520,944))
+        self.assertEqual(window_size.relative_size(Screen(2560,1440)),QSize(693,1304))
         self.assertEqual(window_size.relative_size(Screen(1920,1080),(.3,.7)),QSize(576,756))
 
     def test_screen_filling_saved_geometry_reopens_at_compact_width(self):

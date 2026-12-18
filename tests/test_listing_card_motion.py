@@ -4,12 +4,14 @@ from unittest.mock import patch
 
 import numpy as np
 from PySide6.QtCore import QRect
-from PySide6.QtGui import QImage
+from PySide6.QtGui import QColor,QImage
 from PySide6.QtTest import QTest
 
 import test_ui_context as fixture
 from price_lens.card_list_motion import ListingFrame
+from price_lens.card_morph import background
 from price_lens.domain import Catalog,Quote
+from price_lens.motion import _ContentFrame
 
 
 class ListingCardMotionTests(unittest.TestCase):
@@ -92,6 +94,34 @@ class ListingCardMotionTests(unittest.TestCase):
         self.assertIs(area.outgoing,frame);self.assertEqual(area.animation.currentTime(),90)
         self.assertIn('1,800',self.w.card_views[(False,2,0)].fields['market'].text())
         self.same_pixels(self.sample(self.rect(1)),before)
+
+    def test_hover_morph_uses_the_styled_background_for_both_transition_paths(self):
+        w=self.w
+        area=w.card_area
+        themed=QColor('#171c25')
+        light=QColor('#efefef')
+
+        def unpolished_background(widget):
+            if isinstance(widget,(_ContentFrame,ListingFrame)):
+                return light
+            return background(widget)
+
+        for rows,frame_type in (([],_ContentFrame),([1],ListingFrame)):
+            with self.subTest(frame=frame_type.__name__):
+                self.settled(rows)
+                w.tooltip_result=dict(name='Example Gloves',
+                    area=dict(x=100,y=100,width=180,height=25),_pointer=(105,105))
+                with patch('price_lens.card_morph.background',side_effect=unpolished_background):
+                    w.render()
+                frame=area.outgoing
+                self.assertIsInstance(frame,frame_type)
+                self.assertEqual(frame.morph.colour,themed)
+                if not frame.morph.after.isNull():
+                    erased=frame.morph.after.toImage()
+                    point=frame.morph.new.rect.intersected(frame.morph.new.viewport).center()
+                    self.assertEqual(erased.pixelColor(point*erased.devicePixelRatio()),themed)
+                self.assertEqual(area.animation.duration(),180)
+                area.finish()
 
     def test_retiring_a_listing_moves_the_remaining_cards_up_without_flashing(self):
         self.settled([1,2,3]);before=self.sample(self.rect(3));first=self.sample(self.rect(1))

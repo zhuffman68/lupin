@@ -21,39 +21,168 @@
 "if(day.prices.length===day.sold){delete day.prices;sparse.delete(day.date);}else day.prices.push(s.price);}" \
 "return recent;};"
 
+/* The item page can show an integer for a fractional per-item bundle
+ * price. Only accept an independently printed amount from that row. */
+#define LISTING_PRICE_SCRIPT \
+"const listingPrice=(value,shown,qty,basis)=>{" \
+"const decimal=shown.match(/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)\\.([0-9]{1,4})$/);" \
+"if(decimal&&basis==='item'&&Number.isSafeInteger(qty)&&qty>1){" \
+"const amount=Number(shown.replace(/,/g,''));" \
+"if(value==null||(Number.isFinite(value)&&value>0&&Math.abs(value-amount)<=0.5/10**decimal[1].length+1e-10))return amount;" \
+"return null;}" \
+"const displayed=/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(shown)?Number(shown.replace(/,/g,'')):null;" \
+"if(value==null)return displayed;" \
+"if(Number.isSafeInteger(value))return value;" \
+"if(basis!=='item'||!Number.isSafeInteger(qty)||qty<2||!Number.isFinite(value)||value<=0||Number.isInteger(value))return null;" \
+"return displayed>0&&Math.abs(displayed-value)<=0.5?displayed:null;" \
+"};"
+
+#include "shop_script.h"
+
 #define LISTING_SCRIPT_HEAD "(()=>{const id='"
+/* The selected page loads its own ID-checked item model. Use its
+ * default table verbatim, including the order of local Show more pages.
+ * Never open a shop, follow row links, report a listing or submit a form. */
 #define LISTING_SCRIPT_TAIL "';" \
-"if(!window.MarketData?.doc)return null;" \
-"if(!window.__lupinListings){window.__lupinListings={result:null};" \
-"(async()=>{try{" \
-"const doc=window.MarketData.doc;" \
+SALE_HISTORY_SCRIPT \
+"if(location.origin!=='https://meso.watch'&&location.href!=='about:blank')return null;" \
+"const market=window.MarketData;" \
+"if(!market?.doc||typeof market.loadItem!=='function')return null;" \
+"if(!window.__lupinListings){" \
+"const job=window.__lupinListings={result:null};" \
+"(async()=>{" \
+"const doc=market.doc;" \
 "if(doc.market!=='Classic World'||doc.preview!==false||doc.kind!=='list'||doc.version!==2)throw Error();" \
 "const matches=Array.isArray(doc.items)?doc.items.filter(x=>x.id===id):[];" \
-"if(matches.length!==1)throw Error();const c=matches[0];" \
-"const url='/data/markets/Classic%20World/item/'+id.replace(':','_')+'.json';" \
-"const r=await fetch(url,{cache:'no-cache',credentials:'omit',redirect:'error'});" \
-"if(!r.ok||!r.body)throw Error();" \
-"const reader=r.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let body='',size=0;" \
-"for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;" \
-"if(size>33554432){await reader.cancel();throw Error();}body+=decoder.decode(part.value,{stream:true});}" \
-"body+=decoder.decode();const d=JSON.parse(body);if(!Array.isArray(d.listings))throw Error();" \
-SALE_HISTORY_SCRIPT \
-"window.__lupinListings.result={version:d.version,kind:d.kind,market:d.market,id:d.id,generated_at:d.generated_at," \
-"catalog:{id:c.id,catalogId:c.catalogId,name:c.name,unitBasis:c.unitBasis}," \
-"listings:d.listings.slice(0,500),truncated:d.listings.length>500,history:saleHistory(d)};" \
-"}catch(_){window.__lupinListings.result={listingError:'unavailable'};}})();}" \
-"return window.__lupinListings.result;})()"
+"if(matches.length!==1)throw Error();" \
+"const c=matches[0];" \
+"const d=await market.loadItem(id);" \
+"if(d?.version!==2||d.kind!=='item'||d.market!==doc.market||d.id!==id||!Array.isArray(d.listings))throw Error();" \
+"const data={version:d.version,kind:d.kind,market:d.market,id:d.id,generated_at:d.generated_at," \
+"catalog:{id:c.id,catalogId:c.catalogId,name:c.name,unitBasis:c.unitBasis},history:saleHistory(d)};" \
+"const pause=ms=>new Promise(done=>setTimeout(done,ms));" \
+"const readCount=s=>Number(s.replace(/,/g,'').trim());" \
+"const text=(row,selector)=>row.querySelector(selector)?.textContent?.trim()||'';" \
+"const number=(s,re)=>{const match=s.match(re);return match?readCount(match[1]):null};" \
+"const displayedTime=label=>{" \
+"const age=label.toLowerCase();" \
+"if(/\\bnow\\b/.test(age))return new Date().toISOString();" \
+"const duration=age.match(/(\\d+)\\s*(min|m|h)\\b/);" \
+"if(!duration)throw Error();" \
+"return new Date(Date.now()-Number(duration[1])*(duration[2]==='h'?3600000:60000)).toISOString();" \
+"};" \
+LISTING_PRICE_SCRIPT \
+"let issue='incomplete';" \
+"const selectRow=row=>{" \
+"const flag=row.querySelector('[data-lr-flag]')?.dataset.lrFlag;" \
+"const fields=flag?JSON.parse(flag):null;" \
+"if(fields&&(fields.item_id!==id||fields.item_name!==c.name))throw Error();" \
+"const seller=text(row,'.sp3-seller-name');" \
+"const chip=row.querySelector('.buy-where');" \
+"const location=chip?.title||chip?.textContent?.trim()||'';" \
+"const room=number(chip?.textContent||'',/^FM\\s*(\\d+)$/i);" \
+"const channel=number(text(row,'.ch-chip'),/^CH\\s*(\\d+)/i);" \
+"const sub=text(row,'.sp3-price-sub');" \
+"const stock=number(sub,/([\\d,]+) in stock/i);" \
+"const copies=number(text(row,'.stack-x'),/^([\\d,]+)x/i)||1;" \
+"const qty=fields?.qty?? (number(sub,/in ([0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)s/i)||1);" \
+"if(!Number.isSafeInteger(qty)||qty<1)throw Error();" \
+"const shown=text(row,'.sp3-price-top .meso');" \
+"const price=listingPrice(fields?.price,shown,qty,c.unitBasis);" \
+"if(!Number.isFinite(price)||price<=0||price>2147483647){issue='price';throw Error()}" \
+"const approximate=!fields?.seen;" \
+"const lastSeen=approximate?displayedTime(text(row,'.sp3-meta-age')):fields.seen;" \
+"if(!seller||!Number.isFinite(Date.parse(lastSeen)))throw Error();" \
+"const gone=row.classList.contains('gone');" \
+"return {seller,channel,channelRoom:room,location,price,qty,stock,lastSeen,up:!gone,copies,approximate," \
+"printedEach:Number.isInteger(price)?undefined:shown," \
+"near:!!row.querySelector('.stack-x-near')," \
+"picked:!!row.querySelector('.ch-picked'),manual:!!row.querySelector('.own-only-mark,.self-chip')," \
+"status:gone?'gone':row.querySelector('.sold-chip')?'likely':row.querySelector('.gone-chip')?'reported':''};" \
+"};" \
+"const getTable=(first=false)=>{" \
+"const body=document.querySelector('#detail-body');" \
+"const tab=body?.querySelector('button[type=\"button\"][data-detail-view=\"buying\"]');" \
+"if(!tab)return null;" \
+"if(tab.getAttribute('aria-selected')!=='true'){tab.click();return null}" \
+"const label=text(tab,'.sp3-tab-cnt');" \
+"const total=readCount(label);" \
+"if(!label||!Number.isInteger(total)||total<0)return null;" \
+"if(total>8192)throw Error();" \
+"let table=body.querySelector('table.sp3-wtb');" \
+"if(!table||!table.querySelector('.sp3-sorted[data-sp3-sort=\"new\"]')||table.querySelector('.sp3-sk-tr,.loading-note'))return null;" \
+"if(!total&&!table.querySelector('.sp3-empty-row'))return null;" \
+"if(first){" \
+"const lead=[...table.querySelectorAll('tbody tr')].filter(row=>row.querySelector('.sp3-col-shop'));" \
+"if(lead.length&&lead.length<=64&&lead.length<total&&body.querySelector('button[data-sp3-more]'))" \
+"return {listingMode:'where-to-buy-v1',listingCount:lead.length,listings:lead.map(selectRow)};" \
+"return null;}" \
+"let remaining=Math.ceil(total/40)+1;" \
+"while(body.querySelector('button[type=\"button\"][data-sp3-more]')&&remaining-->0){" \
+"const count=table.rows.length;" \
+"body.querySelector('button[type=\"button\"][data-sp3-more]').click();" \
+"table=body.querySelector('table.sp3-wtb');" \
+"if(!table||table.rows.length<=count)throw Error();" \
+"}" \
+"if(body.querySelector('button[type=\"button\"][data-sp3-more]'))return null;" \
+"const rows=[...table.querySelectorAll('tbody tr')].filter(row=>row.querySelector('.sp3-col-shop'));" \
+"if(rows.length!==total)throw Error();" \
+"issue='row';" \
+"return {listingMode:'where-to-buy-v1',listingCount:total,listings:rows.map(selectRow)};" \
+"};" \
+"try{" \
+"const start=Date.now();" \
+"while(Date.now()-start<6000){" \
+"await pause(180);" \
+"const loaded=performance.getEntriesByType('resource').some(r=>r.name.includes('/live-item/')&&decodeURIComponent(r.name).includes('/'+id+'.json'));" \
+"if(!loaded&&location.href!=='about:blank'&&Date.now()-start<3500)continue;" \
+"if(window.__lupinProgressive&&!job.sent){" \
+"job.sent=true;let lead;" \
+"try{lead=getTable(true)}catch(_){issue='incomplete'}" \
+"if(lead){job.lead={preview:{...data,history:undefined,...lead}};" \
+"for(let i=0;i<10&&job.lead;i++)await pause(30);}}" \
+"let table;" \
+"try{table=getTable()}catch(error){" \
+"if(issue!=='price')throw error;" \
+"await pause(240);issue='incomplete';table=getTable();" \
+"if(!table)throw error;}" \
+"if(table){job.result={...data,...table};return}" \
+"}" \
+"}catch(_){}" \
+"job.result={...data,listingError:'table',listingReason:issue};" \
+"})().catch(()=>job.result={listingError:'unavailable'});" \
+"}" \
+"const current=window.__lupinListings;" \
+"if(current.lead){const first=current.lead;current.lead=null;return first}" \
+"return current.result;" \
+"})()"
 
-#define LISTING_SELF_TEST "<!doctype html><meta charset=utf-8><script>" \
-"const identity='basil:01082000',at=new Date().toISOString(),day=at.slice(0,10);" \
-"window.MarketData={doc:{version:2,kind:'list',market:'Classic World',preview:false," \
-"items:[{id:identity,catalogId:identity,name:'Work Gloves',unitBasis:'item'}]}};" \
-"window.fetch=async()=>new Response(JSON.stringify({version:2,kind:'item',market:'Classic World'," \
-"id:identity,generated_at:at,listings:[{seller:'Test seller',location:'Free Market &lt;7&gt;'," \
-"channel:3,channelRoom:7,price:15000,qty:1,stock:null,lastSeen:at,up:true}]," \
-"history:[{date:day,median:4000.5,sold:2,private:'omitted'}]," \
-"sales:[{price:3000,time:at,qty:2,private:'omitted'},{price:5001,time:at,qty:1,private:'omitted'}]}));" \
+#define LISTING_SELF_TEST "<!doctype html><meta charset=utf-8>" \
+"<div id=\"detail-body\">" \
+"<button type=\"button\" data-detail-view=\"buying\" aria-selected=\"true\"><span class=\"sp3-tab-cnt\">2</span></button>" \
+"<table class=\"sp3-wtb\"><thead><tr><th class=\"sp3-sorted\" data-sp3-sort=\"new\"></th></tr></thead><tbody>" \
+"<tr class=\"sp3-rec-row\"><td>List my item</td></tr>" \
+"</tbody></table>" \
+"<button type=\"button\" data-sp3-more onclick=\"add(3,7,15000,'Test seller');this.remove()\">Show more</button>" \
+"</div>" \
+"<script>" \
+"const id='basil:01082000',at=new Date().toISOString(),day=at.slice(0,10);" \
+"window.MarketData={doc:{version:2,kind:'list',market:'Classic World',preview:false,items:[{id,catalogId:id,name:'Work Gloves',unitBasis:'item'}]}," \
+"loadItem:async()=>({version:2,kind:'item',market:'Classic World',id,generated_at:at,listings:[]," \
+"history:[{date:day,median:4000.5,sold:2,private:'omitted'}],sales:[{price:3000,time:at,qty:2,private:'omitted'},{price:5001,time:at,qty:1,private:'omitted'}]})};" \
+"function add(ch,room,price,name,qty=1){" \
+"const td=document.querySelector('tbody').insertRow().insertCell();" \
+"td.className='sp3-col-shop';" \
+"td.innerHTML='<span class=\"sp3-seller-name\">'+name+'</span><span class=\"ch-chip\">CH '+ch+'</span><span class=\"buy-where\">FM'+room+'</span>';" \
+"td.dataset.lrFlag=JSON.stringify({item_id:id,item_name:'Work Gloves',seller:name,price,qty,seen:at,private:'omitted'});" \
+"}" \
+"add(5,4,11999.5,'Live seller',2);" \
+"const test=document.querySelector('.sp3-col-shop');" \
+"test.insertAdjacentHTML('beforeend','<span class=\"sp3-price-top\"><span class=\"meso\">12,000</span></span>');" \
+"test.querySelector('.ch-chip').classList.add('ch-picked');" \
+"test.insertAdjacentHTML('beforeend','<span class=\"stack-x stack-x-near\">3x</span><span class=\"gone-chip\">may be gone</span>');" \
 "</script>"
+
 
 static int valid_listing_item(const char *item) {
     const char *digits;

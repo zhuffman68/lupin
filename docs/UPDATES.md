@@ -21,10 +21,25 @@ The review sheet shows the new and installed versions, a short plain-text releas
 summary, download information and Later / Download & install actions. A desktop
 notification itself never downloads or installs anything.
 
+Closing Settings or the update sheet leaves the shared update job running.
+If you try to quit Lupin while an update is downloading or preparing, it asks
+whether to **Keep updating** or **Cancel update and quit**. **Keep updating** is
+the default. After handoff, Lupin closes itself and the external helper installs
+the package and relaunches the app. A system shutdown or forced stop of that
+helper can interrupt the native installer.
+
 The updater reads the public `zhuffman68/lupin` GitHub release feed without a token
 or browser. Only published stable releases and newer numeric versions qualify.
+It fetches the signed manifest and its signature only after finding a newer
+version. GitHub asset counters can include repeated requests for these files
+from the same installation. The separate [weekly count](USAGE_COUNT.md) is independent of update checks.
 It requires a public repository and correctly signed release; implementation
 does not publish releases or change repository visibility.
+
+Version 1.0.11 uses full native packages. The reader and capture protocol
+changed, so the update requires a fresh screen-sharing session. The separate
+[weekly usage count](USAGE_COUNT.md) starts only after a verified live read.
+Update checks and installer tests do not count as live use.
 
 ## Verification and transfer size
 
@@ -47,10 +62,9 @@ damaged patches and unsupported decoding fall back to the full download.
 Release preparation omits patches at or above 80 percent of the full size;
 compression changes can make a full download preferable.
 
-Two verified bases are retained through hard links, without extra model copies
-for each cache filename. The first update normally needs a full download because
-an existing installation does not contain its own installer. Both translation
-models remain included and unchanged.
+Two verified bases are retained. Hard links let cache names share a single copy
+of each retained package. The first update normally needs a full download because
+an existing installation does not contain its own installer.
 
 Settings shows cached installer storage and a Clear action. Accounting counts
 hard links once. Clearing is disabled during update work, ignores symlinks and
@@ -62,7 +76,7 @@ an installed build removes bases proven older than that installed version, along
 with managed installer names sharing their inode. Legacy bases without a known
 version remain until Clear; unknown files and symlinks are never removed. A
 filesystem without hard-link support retains the current named installer without
-copying another model payload, and retires older named installers.
+copying another complete installer, and retires older named installers.
 
 ## Native installation
 
@@ -145,7 +159,7 @@ Release-note bodies also include the centered donation footer used by the
 README and [change notes](CHANGELOG.md): heading, PayPal Donate button and
 drinking monkey beneath it. Keep the same absolute artwork URLs and spacing
 elements. The compact in-app summary omits the footer and HTML. The current
-[1.0.7 patch record](PATCH_1.0.7.md) contains the ready-to-copy footer; it does not
+[1.0.11 patch record](PATCH_1.0.11.md) contains the ready-to-copy footer; it does not
 authorize building or publication.
 
 ## Acceptance boundaries

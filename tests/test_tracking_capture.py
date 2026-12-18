@@ -68,6 +68,18 @@ class TrackingCaptureTests(unittest.TestCase):
         self.assertTrue(reader.tracking_ready)
         return reader
 
+    def test_faster_stream_only_when_both_tracking_and_pickups_are_active(self):
+        reader=self.located_reader()
+        self.assertAlmostEqual(reader.stream.delivery_interval,.15)
+        reader.experience_enabled=True
+        self.assertAlmostEqual(reader.stream.delivery_interval,.10)
+        reader.pickups_enabled=False
+        self.assertAlmostEqual(reader.stream.delivery_interval,.15)
+        reader.pickups_enabled=True
+        self.assertAlmostEqual(reader.stream.delivery_interval,.10)
+        reader.experience_enabled=False
+        self.assertAlmostEqual(reader.stream.delivery_interval,.15)
+
     def test_manual_crop_uses_real_locator_guards_and_keeps_display_coordinates(self):
         reader=self.located_reader(manual=True)
         self.assertFalse(reader.auto_active);self.assertIsNone(reader.game_area)
@@ -175,6 +187,37 @@ class TrackingCaptureTests(unittest.TestCase):
         self.assertEqual(len(results),1)
         self.assertEqual(results[0]['pickups'],{'valid':False,'covered':True,'lines':[]})
 
+    def test_intermediate_pickup_requires_same_frame_guards_name_and_context(self):
+        reader=self.located_reader()
+        reader.experience_enabled=True
+        reader.pickup_worker=PendingPickupWorker()
+        reader.tracking_identity_area=dict(x=680,y=570,width=224,height=32)
+        area=reader.pickup_area(reader.tracking_area)
+        plan=reader.pickup_plan(area)
+        self.assertIsNotNone(plan)
+        key,_,boxes=plan
+        tiles=[reader.image.copy(box) for box in boxes]
+        tiles[1].fill(QColor('black'))
+        for y in range(5,14):
+            for x in range(2,11):tiles[1].setPixelColor(x,y,QColor('white'))
+        at=reader.last_frame
+        before=reader.image_sequence
+        with patch('price_lens.capture.time.monotonic',return_value=at+.12):
+            broken=tiles.copy()
+            broken[2]=QImage(tiles[2].size(),QImage.Format.Format_RGBA8888)
+            broken[2].fill(QColor('black'))
+            reader.on_extra_pickup(key,broken,at+.04)
+            reader.on_extra_pickup(('old',),tiles,at+.045)
+            self.assertFalse(reader.pickup_frames.frames)
+            reader.on_extra_pickup(key,tiles,at+.05)
+            self.assertEqual(len(reader.pickup_frames.frames),1)
+            self.assertTrue(reader.pickup_frames.frames[0][-1]['mask'])
+            self.assertEqual(reader.last_frame,at)
+            self.assertEqual(reader.image_sequence,before)
+            reader.pickups_enabled=False
+            reader.on_extra_pickup(key,tiles,at+.10)
+            self.assertFalse(reader.pickup_frames.frames)
+
     def test_stopping_tracking_releases_worker_even_when_main_capture_is_paused(self):
         reader=self.located_reader();reader.experience_enabled=True
         pending=PendingPickupWorker();reader.pickup_worker=pending
@@ -262,6 +305,26 @@ class PickupWorkerTests(unittest.TestCase):
         self.assertIsNone(worker.context)
         worker.on_finished(0,QProcess.ExitStatus.NormalExit)
         self.assertFalse(worker.pending);self.assertFalse(worker.watchdog.isActive())
+
+    def test_deferred_retry_emits_only_one_observation_with_its_original_proof(self):
+        worker=self.worker
+        now=time.monotonic()
+        at=int(now*1000)
+        worker.pending=True
+        worker.context=(1,2,at,{'same':True})
+        worker.started_at=now
+        worker.retry_allowed=lambda:True
+        worker.retry_request=b'one retry'
+        reply=dict(atMs=at,pickupsRead=True,pickups=dict(valid=True,partial=True,deferred=True,lines=[]))
+        with patch.object(worker.process,'readAllStandardOutput',return_value=(json.dumps(reply)+'\n').encode()),patch.object(worker.process,'write') as send:
+            worker.on_output()
+            self.assertTrue(worker.pending)
+            self.assertFalse(self.results)
+            worker.on_output()
+            send.assert_called_once_with(b'one retry')
+            self.assertEqual(len(self.results),1)
+            self.assertEqual(self.results[0]['atMs'],at)
+            self.assertEqual(self.results[0]['pickupNameProof'],{'same':True})
 
     def test_close_does_not_block_qt_and_prevents_restart(self):
         worker=self.worker

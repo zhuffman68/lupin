@@ -2,8 +2,14 @@
 
 Prices search, watched/recent selections, automatically read inventory/equipment
 or linked-item descriptions, and Database items share the same detailed card.
-The item picture/name/watch control sit above a compact market/asking-price
-summary. Overview, Sources, Where seen and History span the width below it. Player-shop
+The image, wrapped name and category share a row with the market reference.
+The watch control sits immediately after the name block. The right-aligned
+Market caption and 19-pixel bold value use a fixed width for each card size.
+Changing digits cannot move the star or rewrap the name. Per-set units sit in the market caption. The last observed
+sale and sample count share one 16-pixel line. A listing adds 23 pixels for
+the current or last seen price and comparison. A short warning can occupy
+the market caption while retaining the sale details. Full text remains
+available in a tooltip. Overview, Sources, Where seen and History span the width below it. Player-shop
 rows retain a compact browsing form; clicking one opens the detailed card with
 its asking price and comparison. Clicking its star only changes the watch list.
 
@@ -13,13 +19,21 @@ its asking price and comparison. Clicking its star only changes the watch list.
 catalog ID/name before attaching local database details. Missing entries receive
 the same summary/tab layout with explicit unavailable-detail text. An ambiguous
 OCR identity remains a neutral compact card and cannot acquire another item's
-database entry or listings. Equipment Overview values are base database stats,
-independently of the native item's rolled/scrolled values.
+database entry or listings. Matching same-name consumables, scrolls and Cash
+equipment can show a standard variant reference when the catalog and release
+evidence agree. Those compact cards label the price and keep the watch control
+unavailable until the observed variant is identified. Equipment Overview shows
+base database stats independently of the native item's rolled or scrolled values.
 
 Automatic descriptions stay in the existing `ActiveCards`/`CardArea` lifecycle:
 the two-second grace and bounded session history remain in place. A new item
-replaces that active slot; only actual expiry moves it into history. Explicit
-search/watch/history/shop selections retain precedence over automatic readings.
+can replace the active slot directly. A replacement from another source can
+end the grace early. This compares incoming item, page and slot keys with
+the retained display keys. A recovered listing keeps its prior display
+identity, so the inventory card keeps its original deadline. Hover departure
+invalidates reader reuse, so returning can restore the overlay through a fresh
+read while the card is held. Explicit search, watch, history and shop
+selections retain precedence over automatic readings.
 The shared factory constructs the first item view; compatible changes rebind
 its retained summary/tabs and reusable fact cells. Quotes, report ages and
 counts update retained fields. The selected tab and list scroll positions
@@ -57,6 +71,13 @@ navigation behavior. Hidden details release visible source/listing demand; an
 on-screen description can supply that demand instead when its card is visible.
 The navigation state is GUI-only and cannot validate an offer or an overlay.
 
+Top Movers and regular Prices share a fixed viewport beneath the search field
+and market status. Search results, Watched items and the current Prices card
+travel together in the 130 ms slide. Fast reversals start at the displayed
+position. Leaving a ranked item through Back to Top Movers restores the
+ranking, filters and scroll position. Inactive Prices views release item
+details and image demand while their departing snapshots are still visible.
+
 List/detail navigation uses a **130 ms horizontal slide** between disjoint
 full-view snapshots. It does not morph one expanded card across unrelated list
 rows or blend their text. The incoming controls move with their displayed
@@ -75,8 +96,15 @@ observer is introduced.
 `PriceCard` supplies both compact shop rows and the detailed summary. Header,
 price and metadata rows have stable dimensions for the selected item/width, so
 changing digits or quote ages cannot move the tabs. `ItemDetailTabs` measures
-Overview's natural height. Sources and Where seen use a bounded list viewport,
-and History uses a compact chart.
+Overview's natural height. The selected, automatic and Database cards bind
+to their own outer viewport. Sources and Where seen use spare height up to
+640 logical pixels. History grows to 380 with a shared plot height for both
+chart modes. Small panes retain minimum content heights and outer scrolling.
+The listing count and check age share a fixed line above the toolbar.
+Newest or Cheapest and the channel menu use up to 90 and 110 logical
+pixels respectively. The refresh icon and MesoWatch link sit at the right.
+The controls stay visible while rows scroll. A long error has a tooltip. The room image uses the remaining space up to 216 pixels
+and keeps its aspect ratio.
 Overview contains a plain widget, with two fact cells per row and inline
 requirements. It has no nested scrollbar; unusually long content belongs to the
 outer Prices/Database page. Sources uses its list's scrolling rather than a
@@ -94,8 +122,10 @@ current geometry and transition clock.
 
 Detailed summaries are top-aligned so temporary spare card height cannot
 recenter the name and price fields. During subtab motion,
-`card_summary_motion.py` keeps two small live presentation images above the
-animated body. It uses the existing surface invalidation observers: quote/digit,
+`card_summary_motion.py` keeps the header, value, metadata and visible watch
+control in small live presentation images above the animated body. Rendering
+each part on the opaque card color avoids a second blend on the currency
+icon's edge during a slide. It uses the existing surface invalidation observers: quote/digit,
 thumbnail and watch-button changes remain live, and shortened text gets a clean
 native background. No extra animation clock is added. The surface never receives
 mouse input and discards its images and observers at completion, hide or Reduce
@@ -109,10 +139,15 @@ targets. Page slides, watched-section expansion and rolling numbers also retain
 their durations; only Reduce motion and hidden surfaces bypass their effects.
 Cached thumbnails are populated before the new card is shown, so the full card
 reveal includes its image instead of capturing an inner image fade at zero.
+For late artwork, the placeholder and sprite crossfade inside the existing
+slot. Lists share a short animation clock for visible artwork and repaint only
+those slots. Hidden lists and Reduce motion settle the images immediately.
 
 `card_morph.py` interpolates the actual styled frame when replacing cards of
 different sizes. Foreground text and images keep their native size and crossfade
-with the existing short lift; the complete card is never stretched as a bitmap.
+with the existing short lift. Both the transition surface and the snapshot
+backing use the already styled parent's background. Selecting a different
+search result uses that same card morph.
 When an inventory card appears, changes items or expires alongside a shop, the
 item frame morphs independently. Each retained shop row moves at one shared
 position through the same 180 ms animation, keeping its text and border steady.
@@ -121,7 +156,7 @@ visible composition, avoiding a jump to an obsolete endpoint.
 
 Animation work is bounded independently of its duration. Number rolls reuse
 glyph advances, wrapped labels cache a small set of measured heights, and
-unchanged capture/translation status cannot repeatedly repolish its style.
+unchanged capture status cannot repeatedly repolish its style.
 Watched expansion settles only the affected owner layouts, stopping before
 the main page stack. `AnimatedTabs` owns its tab bar/stack geometry and changes
 the native current page after the slide, so Qt cannot prematurely hide the
@@ -172,11 +207,17 @@ reference values still come from the local full-market snapshot.
 Stats and cached sources come from the local database. External item-source
 requests begin only for a visible Sources view. An automatic cash card showing
 its default Sources tab uses cached data until the user activates that tab.
-Where seen and History share a 15-minute positive/empty/failure cache. Only the
-selected visible market detail tab supplies demand. The chart or sighting rows
-are created when their tab is visible, with the last display available on return.
-`listing_rows.py` holds at most 100 lightweight sighting records in one painted
-viewport, without a widget tree per seller. Only exposed rows paint. Minute age
+Where seen and the Reported sales view share a 15-minute positive/empty/failure
+cache. The default Daily reference chart reads the shared archive and today's
+local reference. Only the selected visible detail requests item-specific data.
+Widgets build when selected and retain their last display on return.
+`listing_rows.py` uses a single painted viewport for the returned sightings.
+The parser rejects tables above 8,192 rows. Newest and Cheapest are local
+sorts shared across item views. The channel filter resets on item changes.
+One expandable map or status fits under the selected offer. The lookup
+checks the reported seller and location without collecting the other stock.
+See [shop positions](MARKET_LISTINGS.md#seller-reports-and-room-maps).
+Only exposed rows paint. Minute age
 changes retain visible rolling digits/fades using shared clocks rather than one
 animation per row; unchanged refreshes do not restart them.
 A new automatic item starts on its default

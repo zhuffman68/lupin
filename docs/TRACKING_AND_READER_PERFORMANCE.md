@@ -5,7 +5,292 @@ remaining acceptance checks. It supplements [ARCHITECTURE.md](../ARCHITECTURE.md
 and [SHOP_RECOGNITION.md](SHOP_RECOGNITION.md); the latter remains authoritative
 for shop, inventory and NPC source proofs.
 
-## Current pickup checkpoint — 2026-11-17
+## Intermediate samples and burst recovery — 2026-12-18
+
+An active watch now has two input paths. Full frames retain the 100 ms
+delivery interval. After a successful location and name proof, supported
+helpers can also send the pickup region and three small verification tiles
+from an intermediate OS frame. The extra packet has its own revision.
+The screen selection, source dimensions, session, game guards, mask and
+name must still match. A busy reader can skip an extra sample. The
+capture helper and the worker stay single-instance. The optional replay
+buffer remains separate and off by default.
+
+On Linux, available compositor frames determine actual cadence. On Windows,
+the extra grab is limited to an unscaled screen whose geometry still
+matches. The existing full-frame reader remains the fallback on scaled
+Windows desktops, old helpers and low-cadence sources. The target of
+roughly 20 samples per second is conditional. Switching to the updated
+helper requires a fresh sharing session if an older one is still running.
+
+The reader recognizes more native strokes including punctuation, digits
+inside names and the Equip ending. It retains ordinary OCR for unsupported
+characters and scales. A deferred candidate may get one more native pass
+on its original crop if no newer work is waiting. That pass cannot supply
+a second observation. A short history of row evidence lets the next
+observation reveal earlier movement. A matching shifted anchor and two
+readings can distinguish a fresh identical drop from an old drop returning
+through a gap. A dim upper remnant cannot remove and recreate a lower
+receipt merely by outlasting it.
+
+[Verification and limitations](../VERIFICATION.md#responsive-listings-and-intermediate-pickup-samples--2026-12-18)
+include simulated frame loss and measurements from recorded pixels.
+The tracker still cannot see a pickup that never appeared in a captured
+frame or verify a receipt that only appeared once.
+
+## Receipt accuracy and local replay — 2026-12-17
+
+Training still uses a single pickup reader, six queued crops, up to ten
+distinct frames per second and two agreeing literal reads at least 80 ms
+apart. No wallet estimate enters the count.
+
+- A known window clipping a margin leaves the original row geometry intact.
+  The reader masks that margin before OCR and rejects text too close to the
+  cut. Coverage through the right-hand receipt lane still suspends counting.
+  A masked top with no visible lines cannot prove the whole log is empty.
+- The normal-size Use and Etc reader can now read a complete supported name
+  letter by letter with the visible multiplier, digits and category. The
+  general recognizer remains available for other characters and sizes.
+- An omitted bottom line no longer moves the baseline up to the last
+  readable line. A unique pending receipt can move up by one or several
+  rows when newer, brighter receipts appear. Stale party messages cannot
+  overrule the fresher evidence. A fading copy above an unreadable tail
+  cannot establish movement by itself.
+
+### Reviewing a missed pickup locally
+
+In **Settings → Connection details**, turn on **Keep up to 30 seconds of
+pickup images** before the test. Close the dialog and train as usual. After
+a suspected miss, open Connection details and choose **Save locally…** while
+Training is running. Finish saving promptly. The buffer keeps rolling and
+clears on pause, context reset, disabling the option or exit. The switch
+starts off on the next launch.
+
+The ZIP contains a manifest and zlib-compressed, tightly packed RGBA crops
+in time order. Each frame has a relative time in milliseconds, width and
+height. The manifest also includes cumulative pickup counters for that app
+run. Counters cover queue losses, masking, delivery, quality, confirmations,
+retirements and interruptions. A candidate is a proven arrival awaiting its
+second literal read. A retired candidate expired without that confirmation.
+A batch can contain several receipts. Counters cannot see an event for
+which no evidence reached the reader.
+
+The recorder only accepts crops with matching same-frame character proof.
+It omits that proof from the ZIP. Nearby text can appear inside a crop.
+The archive stays on the selected device unless the user shares it.
+The recorder drops a sample if its single compressor is busy and retains
+at most 300 crops or 64 MiB of compressed data. Saving is independent of
+the existing session history and the optional numerical diagnostics file.
+
+See [the measured limits](../VERIFICATION.md#shop-positions-and-pickup-replay--2026-12-17)
+for the recorded-cadence and simulated loss checks.
+
+## Pickup continuity and interruption counts — 2026-12-12
+
+The initial swamp fix recovered both reference totals but still flagged
+individual fades as gaps. The next revision follows native strokes through
+changes in the scenery, checks alternative shadow masks and rejects digit
+conflicts. A fading shape can keep its place while unreadable. Only new
+literal readings authorize amounts and quantities. The ledger distinguishes
+upward movement from a briefly hidden row returning to the same slot.
+
+During active Training, the existing shared stream now requests up to ten
+frames per second. The normal delivery interval remains 150 ms outside
+Training. The six-crop limit, single worker, timeout, two agreeing readings
+and display refresh clocks remain in place. Capturing more full frames can
+increase transport work during Training. The faster reader reduces time
+spent recognizing old messages. In two direct replays the mean processing
+times per crop fell from 28.3 to 13.3 ms and from 23.3 to 7.7 ms. These
+runs used the same recorded pixels and included cold starts. CPU load and
+inference time vary. They do not measure live capture cost.
+
+History records interruptions after established coverage and tracks
+unconfirmed readings separately. Old counters included ordinary unmatched
+frames. Do not interpret old warnings or new interruptions as a tally of
+missed items. See [pickup continuity tests](../VERIFICATION.md#pickup-continuity-and-confirmation--2026-12-12)
+for replay counts, stress tests and known limits.
+
+## Murky Swamp and party bursts — 2026-12-12
+
+On moving swamp scenery, the old ink mask admitted vines and parts of the
+ground. OCR spent time on scenery and lost real notices as pairs of EXP lines
+scrolled through the stack. The full phrase for a single item was also often
+read with a lowercase l instead of the digit 1.
+
+The reader now uses the terminating parenthesis and its shadow to estimate
+each line's ink before trying scene subtraction. A 14-pixel pitch and a shared
+right edge group the native rows. Exact column matching handles full English
+currency and EXP lines without a neural call. Item names still come from OCR.
+A printed single unit must agree with the multiplier and complete category
+ending for the native quantity check. Other formats retain the bounded model
+path. This first revision kept the previous capture cadence, six-crop queue and two-observation rule.
+
+The ledger can now follow an omitted interior row and resolve recurring EXP
+anchors. It distinguishes an old, fading top line from a fresh lower stack
+using the measured contrast of consecutive right edges. Positions or brightness
+alone cannot supply any currency amount or item identity.
+
+On the same two sets of submitted crops the mean native processing times went
+from 88.7 to 28.3 ms and from 84.1 to 23.3 ms. A single model inference can
+still exceed the 50 ms scheduling budget. These are elapsed times for the
+reader on this machine. They exclude waiting for screen capture and drawing
+the overlay. See the [timed panel replays](../VERIFICATION.md#murky-swamp-pickup-replays--2026-12-12)
+for counts and limitations.
+
+## Faint pickups over moving scenery — 2026-12-07
+
+The native pickup worker keeps a bounded background from a textured crop
+whose ordinary read found an empty log. It aligns that background to current
+scenery before isolating the current white and yellow glyphs. A small margin
+keeps already observed scenery available when the camera reverses, including
+when the notices are close to the right edge. Clearing or changing capture
+context discards the background. Foreground changes that remain unreadable
+preserve arrival continuity.
+
+Two controlled replays use the same visible 274 mesos and five item units,
+with different notice insets and pan speeds. The earlier reader credited 216
+mesos and three item units in one, and 200 mesos and two item units in the
+other. The revised reader credited the exact totals in both. The earlier
+recorded clips retain their exact totals. Text entirely covered on every
+frame remains unavailable to the screen reader.
+
+## Pickup completeness check — 2026-12-07
+
+Bright scenery beside the notices can join separate receipts into one band
+even after colour filtering. The reader now checks for multiple separate
+closing strokes along a single narrow column inside that band. Each row
+needs clear gaps on the text side before it continues through ordinary OCR
+and independent confirmation. Across 54 cluttered composite crops, this
+retained the earlier candidate counts and added less than 5 ms of mean reader
+CPU time per crop in each of the two sampled segments.
+
+The previous reader returned empty for all frames of a controlled crop with
+three bright rails beside the notices. The revised reader credited the
+visible 29 mesos and one item once each, with zero gain from the rails alone.
+Two recorded Tree Dungeon segments matched their visible totals of 274 mesos
+and five items, and 258 mesos and ten items. The earlier annotated training
+clip matched 419 mesos and 33 item units through the normal pickup queue and
+Training panel.
+
+The tracker can still undercount when foreground detail crosses the letters
+or when a notice fades before a second readable frame. Compositing recorded
+notices over a cluttered scene reproduced that limit. No new live training
+sample was available during this check.
+
+## Inset pickup notices on textured maps — 2026-12-07
+
+A 21-second capture of the live swamp map shows readable item and meso notices
+ending 24 pixels inside the crop. Map texture joined the main row mask, and the
+fallback looked only 4–16 pixels inside the edge. The old reader returned
+empty for all 121 crops. It now covers the wider inset and uses a group of
+aligned closing strokes to reject scattered scenery candidates. Recovered
+white text uses sharper resampling to distinguish small quantity digits.
+
+The original-speed replay delivered all 121 crops and its seed through the
+pickup worker and Training panel. It credited 337 mesos and four item units.
+Faint or partly covered rows still caused some missed confirmations. The
+earlier annotated 180-frame clip still credited 419 mesos and 33 item units.
+The live preview loaded the rebuilt pickup worker within its existing sharing
+session.
+
+## Fast item bursts and duplicate receipts — 2026-12-07
+
+In the annotated training replay, dropping one frame exposed a false match
+between two Squishy Liquid notices. The shorter scroll placed 17 arrows in a
+slot occupied by a meso receipt. When two scroll distances match
+the same number of rows, the ledger now prefers the one with fewer conflicts
+against currently readable slots. At two of eight 200 ms sampling offsets the
+old ledger counted 15 of 33 item units. The revised ledger counted all 33 at
+every offset. A meso receipt seen only once in the sparser replay remains
+unconfirmed. With all 180 frames, both versions counted 33 items and 419 mesos.
+
+Two adjacent notices can now split even inside an ordinary-height contrast
+band if their closing strokes align. An item revealed inside a fast burst can
+count after two agreeing readings if its position is bracketed by the scrolled
+former bottom and a newer proven receipt. Exact and uniquely clipped names
+compare using their catalog name, and a changed quantity on a stationary item
+alone cannot create a second pickup. The existing capture queue and OCR limits
+apply throughout.
+
+## Pickup recognition over textured maps — 2026-12-06
+
+In the subway, scenery registered as high-contrast ink and joined neighbouring
+log rows. The ordinary row detector discarded the resulting oversized band.
+Recovery now looks within those bands for the right-aligned closing stroke of
+actual notifications. Separate foreground masks keep white meso and item
+messages readable alongside yellow EXP, and a search for the row's complete
+text follows the stroke match. The same capped inference budget, literal
+amount checks and independent arrival confirmations apply.
+
+In a 33-second shared-screen sample, the previous reader returned 170 empty
+results and 19 unreadable results across 189 frames, with zero recorded
+pickups. The revised reader and ledger credited 300 mesos and three item units
+from the same frames. Individual obscured or partly faded rows can still be
+unreadable. The earlier 180-frame reference sample still credited its
+annotated 419 mesos and 33 item units.
+
+## EXP pace scheduling — 2026-12-06
+
+Live EXP reads sometimes arrived 2.7 seconds apart during ordinary training.
+With that spacing, one unreadable sample could take the next accepted interval
+beyond the five-second pace coverage limit. Leaving the shop rectangle empty
+incorrectly reserved priority for a new shop on subsequent frames. A due EXP
+read now uses the one-second slot ahead of ordinary no-shop price discovery.
+An explicit rescan or new viewport retains the 2.5-second priority window.
+
+The same captured game frame replayed through the native worker produced seven
+valid EXP results with a maximum gap of 2.701 seconds before the change, and ten
+with a maximum gap of 1.051 seconds afterward. A clocked regression reaches pace
+after 32 clear seconds when every other read is unreadable. The coverage and
+identity checks continue to apply.
+
+The separate pickup worker replay delivered all 180 crops from the annotated
+31.8-second log at a median interval of 150 ms. It recovered all 419 mesos and
+33 item units. Sampling those same readings once per second recovered 263–332
+mesos and 7–10 item units across ten start offsets.
+
+## EXP recovery and item pickups — 2026-11-30
+
+Slow EXP gains can recover an incorrect total after three distinct consistent
+readings. Repeated frames and short OCR dropouts preserve the distinct evidence.
+Pause, a character change or loss of verified capture still clears it. A confirmed
+level-up keeps its percentage gain when the old raw EXP total is unavailable.
+
+When a blurred bottom pickup row becomes readable, it can be confirmed against
+the previous complete log. The tracker requires two agreeing readings before
+crediting an amount. Item receipts use the same arrival proof and crop worker.
+The Training tab shows a current count, and the details and CSV include
+confirmed names and quantities for each saved segment. The live and saved
+details load thumbnails for visible rows through the shared item image cache
+when the name and category match a unique released item.
+
+**Show item overlay** draws the session total and the latest confirmed item
+using those same receipt results. Digits roll at the next confirmation and a
+replacement item crossfades within the strip. The detailed strip keeps only
+the current icon in its cache demand. The compact version shows the total.
+
+The saved 31.799-second training clip reproduced the annotated total of 419
+mesos in an original-speed reader and panel replay. The replay recorded one
+ambiguous transition as the log faded. Independent review found 33 visible item
+units across seven names, of which both replays credited 28 across five names.
+The December 2 repeat reproduced the count with zero reported coverage gaps.
+The replay uses fixture-supplied game readiness and character proofs.
+EXP totals use the status bar, so the pickup crop cannot validate EXP.
+Fresh live training and Windows capture were outside this verification.
+
+## Item receipt recovery — 2026-12-02
+
+Right-edge ink sets the crop threshold used for both OCR and pending receipt
+identity. The parser keeps the quantity literal when OCR confuses the `x`
+marker with `?`. A single alternate OCR scale can recover an ambiguous digit
+when the item label and category agree. The same four-call and 50 ms soft
+budgets apply, and quantity still needs two agreeing observations.
+
+Two original-cadence replays of the annotated training clip credited all 33
+visible item units and all 419 mesos. The previous reader credited 28 item
+units in the same clip. The visible log remains the coverage boundary.
+
+## Pickup checkpoint — 2026-11-17
 
 The latest missing-meso report reproduced two distinct problems: slow receipt
 OCR skipped short-lived captures, and initially unknown arrivals could be

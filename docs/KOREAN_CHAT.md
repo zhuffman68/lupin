@@ -1,5 +1,7 @@
 # Local Korean chat translation
 
+Historical implementation notes for Lupin 1.0.9 and earlier.
+
 The Translation tab has independent **Read Korean** and **Write Korean** pages. Reading uses the approved shared game image; writing needs only an English draft. Neither direction uses cloud translation or game input.
 
 ## Read Korean

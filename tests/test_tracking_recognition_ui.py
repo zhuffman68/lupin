@@ -4,10 +4,16 @@ import unittest
 from unittest.mock import patch
 
 from PySide6.QtCore import QRect
+from PySide6.QtGui import QColor, QImage
 
 import test_ui_context as fixtures
+from price_lens.domain import Catalog, Item
+from price_lens.overlay_layout import PICKUP_KEY
+from price_lens.pickup_art import decode_icon
+from price_lens.thumbnails import source_url
 from test_experience import payload
 from test_meso_tracking import log
+from test_pickup_arrivals import loot, packet
 
 
 class TrackingRecognitionUiTests(unittest.TestCase):
@@ -59,6 +65,51 @@ class TrackingRecognitionUiTests(unittest.TestCase):
         self.exp()
         self.assertIsNotNone(w.exp_panel.tracker.run)
         self.assertEqual(reader.tracking_epoch,w.exp_panel.tracking_epoch)
+
+    def test_pickup_strip_uses_only_confirmed_receipts_and_the_current_visible_image(self):
+        w = self.window
+        panel = w.exp_panel
+        reader = w.reader
+        reader.game_guards = [(QRect(288, 744, 36, 37), None)]
+        panel.set_pickup_catalog(Catalog.from_items([Item(2000003, 'Blue Potion')]))
+
+        def shown():
+            return next((row for row in w.overlay.rows if row['key'] == PICKUP_KEY), None)
+
+        w.on_exp_hotkey()
+        self.exp(pickupsRead=True, pickups=packet())
+        self.assertIsNone(shown())
+        w.exp_panel.pickup_overlay_check.setChecked(True)
+        self.assertEqual(shown()['text'], '0')
+        receipt = packet(loot('Blue Potion', 2, category='use'))
+        self.frame(seconds=.2)
+        self.exp(pickupsRead=True, pickups=receipt)
+        self.assertEqual(shown()['text'], '0')
+        self.frame(seconds=.2)
+        self.exp(pickupsRead=True, pickups=receipt)
+        self.assertEqual((shown()['text'], shown()['name'], shown()['quantity']), ('2', 'Blue Potion', '×2'))
+        self.assertEqual(shown()['item_icon'], '')
+        url = source_url(2000003)
+        self.assertEqual(w.pickup_artwork.url, url)
+        image = QImage(12, 16, QImage.Format.Format_ARGB32)
+        image.fill(QColor('#4578af'))
+        w.image_cache.remember(url, image)
+        w.image_cache.ready.emit(url)
+        self.assertEqual(decode_icon(shown()['item_icon']).pixelColor(9, 9), QColor('#4578af'))
+
+        reader.game_guards = [(QRect(224, 744, 36, 37), None)]
+        self.frame(seconds=.2)
+        self.exp()
+        self.assertTrue(shown()['pickup_compact'])
+        self.assertEqual(w.pickup_artwork.url, '')
+        self.assertEqual(shown()['item_icon'], '')
+        panel.toggle_pause()
+        self.frame(seconds=.2)
+        self.exp(pickupsRead=True, pickups=packet(loot('Red Potion', 5, category='use')))
+        self.assertEqual(shown()['text'], '2')
+        self.frame(False, seconds=0)
+        self.assertIsNone(shown())
+        self.assertEqual(w.pickup_artwork.url, '')
 
     def test_lost_recognition_immediately_holds_and_only_original_character_resumes(self):
         w=self.window;panel=w.exp_panel;reader=w.reader

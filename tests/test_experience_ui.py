@@ -1,14 +1,38 @@
 """Explicit EXP tracking, rate units and history; no OS capture or network."""
+import csv
+import json
 import os
 from pathlib import Path
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
-from PySide6.QtCore import QCoreApplication,QEvent
+from PySide6.QtCore import QCoreApplication,QEvent,QObject,Qt,Signal
+from PySide6.QtGui import QColor,QImage
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
+from price_lens.domain import Catalog, Item
 from price_lens.experience_ui import ExperiencePanel
+from price_lens.experience_widgets import LatestPickup
+from price_lens.mesos import ItemReceipt
+from price_lens.thumbnails import source_url
 from test_experience import payload
+from test_pickup_arrivals import loot, packet
+
+
+class PickupMedia(QObject):
+    ready = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.scopes = {}
+        self.images = {}
+
+    def observe(self, urls, *, owner):
+        self.scopes[owner] = tuple(urls)
+
+    def image(self, url, *, scoped=False):
+        return self.images.get(url, QImage())
 
 
 class ExperienceUiTests(unittest.TestCase):
@@ -60,6 +84,99 @@ class ExperienceUiTests(unittest.TestCase):
         self.feed(2000)
         for _ in range(31):self.feed(self.panel.tracker.current.exp+10,1)
 
+    def test_live_item_totals_save_with_the_training_segment_and_export(self):
+        panel = self.panel
+        media = PickupMedia()
+        panel.pickup_media = media
+        panel.set_connected(True)
+        panel.start()
+        self.feed(2000)
+        for rows in ((), (loot('Bronze Ore', 2),), (loot('Bronze Ore', 2),)):
+            self.now += .2
+            panel.feed({'atMs': int(self.now * 1000), 'pickupsRead': True, 'pickups': packet(*rows)})
+        self.feed(2002, 2)
+        self.assertEqual(panel.items_count.text(), '2')
+        self.assertEqual(panel.latest_pickup.name.text(), 'Bronze Ore')
+        self.assertEqual(panel.latest_pickup.quantity.text(), '×2')
+        panel.items_button.click()
+        cell = panel.pickup_details.table.item(0, 0)
+        self.assertEqual(cell.text(), 'Bronze Ore')
+        self.assertEqual(panel.pickup_details.table.item(0, 2).text(), '2')
+        self.app.processEvents()
+        self.assertFalse(media.scopes)
+        panel.set_pickup_catalog(Catalog.from_items([Item(4010000, 'Bronze Ore'), Item(2000000, 'Bronze Ore')]))
+        self.app.processEvents()
+        exact_url = source_url(4010000)
+        self.assertEqual(media.scopes['training-live-pickups'], (exact_url,))
+        self.assertIsNone(cell.data(Qt.ItemDataRole.UserRole))
+        image = QImage(16, 16, QImage.Format.Format_ARGB32)
+        image.fill(QColor('#ab572d'))
+        media.images[exact_url] = image
+        media.ready.emit(exact_url)
+        self.app.processEvents()
+        with patch('price_lens.thumbnails.time.monotonic',return_value=time.monotonic()+1):
+            panel.pickup_details.artwork.advance()
+        self.assertEqual(cell.icon().pixmap(22, 22).toImage().pixelColor(11, 11), QColor('#ab572d'))
+        panel.pickup_details.reject()
+        self.assertEqual(media.scopes['training-live-pickups'], ())
+        panel.stop()
+
+        panel.history_button.click()
+        self.app.processEvents()
+        history_cell = panel.table.item(0, 0)
+        self.assertIsNotNone(history_cell)
+        QTest.mouseClick(panel.table.viewport(), Qt.MouseButton.LeftButton,
+                         pos=panel.table.visualItemRect(history_cell).center())
+        self.assertTrue(panel.history_items_button.isEnabled())
+        panel.history_items_button.click()
+        self.app.processEvents()
+        saved = panel.saved_pickup_details.table.item(0, 0)
+        self.assertEqual(saved.text(), 'Bronze Ore')
+        self.assertEqual(media.scopes['training-saved-pickups'], (exact_url,))
+        self.assertEqual(saved.icon().pixmap(22, 22).toImage().pixelColor(11, 11), QColor('#ab572d'))
+        panel.set_pickup_catalog(Catalog.from_items([Item(4010000, 'Bronze Ore'), Item(4010001, 'Bronze Ore')]))
+        self.app.processEvents()
+        self.assertEqual(media.scopes['training-saved-pickups'], ())
+        self.assertIsNone(saved.data(Qt.ItemDataRole.UserRole))
+        panel.saved_pickup_details.reject()
+        path = Path(self.directory.name) / 'sessions.csv'
+        panel.history.export(path)
+        with path.open(encoding='utf-8-sig', newline='') as stream:
+            row = next(csv.DictReader(stream))
+        self.assertEqual(row['item_quantity'], '2')
+        self.assertEqual(json.loads(row['items_picked_up']), [dict(name='Bronze Ore', category='etc', quantity=2)])
+
+    def test_latest_pickup_requests_art_only_for_the_visible_current_item(self):
+        media = PickupMedia()
+        card = LatestPickup(media)
+        card.resize(260, 50)
+        self.addCleanup(card.deleteLater)
+        self.addCleanup(card.close)
+        ore = Item(4010000, 'Bronze Ore')
+        ore_url = source_url(ore.game_id)
+        scope = card.IMAGE_SCOPE
+        card.present(ItemReceipt(ore.name, 'etc', 2), ore)
+        self.assertFalse(media.scopes)
+        card.show()
+        self.app.processEvents()
+        self.assertEqual(media.scopes[scope], (ore_url,))
+        image = QImage(16, 16, QImage.Format.Format_ARGB32)
+        image.fill(QColor('#ab572d'))
+        media.images[ore_url] = image
+        media.ready.emit(ore_url)
+        self.assertEqual(card.icon.image.pixelColor(12, 12), QColor('#ab572d'))
+
+        unknown = ItemReceipt('A long unresolved item name', 'etc', 3)
+        card.present(unknown, None)
+        self.assertEqual(media.scopes[scope], ())
+        self.assertEqual(card.name.text(), unknown.name)
+        self.assertTrue(card.icon.image.isNull())
+        media.ready.emit(ore_url)
+        self.assertTrue(card.icon.image.isNull())
+        card.present(ItemReceipt(ore.name, 'etc', 1), ore)
+        card.hide()
+        self.assertEqual(media.scopes[scope], ())
+
     def test_percent_is_default_with_minute_hour_and_eta(self):
         self.train()
         self.assertEqual(self.panel.rate.text(),"+6.00%")
@@ -68,6 +185,7 @@ class ExperienceUiTests(unittest.TestCase):
         self.assertIn("%",self.panel.overlay_rows()[0]["metrics"][1][1])
         self.assertNotIn("EXP",self.panel.overlay_rows()[0]["metrics"][1][1])
         self.assertIn("Lv.",self.panel.overlay_rows()[0]["name"])
+        self.assertEqual(self.panel.overlay_rows()[0]["raw_hour"],"+36,000 EXP/hr")
 
     def test_completing_warmup_keeps_the_same_exp_and_meso_session_running(self):
         self.train();panel=self.panel;run=panel.tracker.run
@@ -159,7 +277,8 @@ class ExperienceUiTests(unittest.TestCase):
         self.assertTrue(all('EXP' in w.text() for w in (self.panel.gain,self.panel.rate,self.panel.hour_rate)))
         self.panel.set_display('both')
         self.assertTrue(all('%' in w.text() for w in (self.panel.gain,self.panel.rate,self.panel.hour_rate)))
-        self.assertIn('EXP gained', self.panel.raw_hint.text())
+        self.assertEqual([widget.text() for widget in self.panel.raw_figures],
+                         ['+310 EXP', '600 EXP', '36,000 EXP'])
 
     def test_meso_units_wait_for_confirmed_log_then_remain_inline(self):
         self.panel.show();self.app.processEvents()
@@ -177,15 +296,15 @@ class ExperienceUiTests(unittest.TestCase):
         self.panel.feed({'atMs':int(self.now*1000),'pickupsRead':True,'pickups':log(*amounts)})
 
     def test_warmup_is_explicit_only_during_a_session(self):
-        self.assertEqual(self.panel.observation.text(), '')
-        self.assertTrue(self.panel.observation.isHidden())
+        self.assertEqual(self.panel.state.text(), '')
+        self.assertTrue(self.panel.state.isHidden())
         self.panel.set_connected(True);self.panel.start();self.feed(2000)
-        self.assertIn('Measuring pace', self.panel.observation.text())
-        self.assertIn('30s', self.panel.observation.text())
+        self.assertIn('Measuring pace', self.panel.state.text())
+        self.assertIn('30s', self.panel.state.text())
         for _ in range(31):self.feed(self.panel.tracker.current.exp+10,1)
-        self.assertNotIn('remaining', self.panel.observation.text())
+        self.assertNotIn('remaining', self.panel.state.toolTip())
         self.panel.stop()
-        self.assertTrue(self.panel.observation.isHidden())
+        self.assertTrue(self.panel.state.isHidden())
 
     def test_exp_and_meso_rate_columns_align_at_compact_and_wide_sizes(self):
         self.train();self.panel.show()
@@ -202,16 +321,18 @@ class ExperienceUiTests(unittest.TestCase):
         self.assertEqual(self.panel.rate.text(),"600 EXP")
         self.assertEqual(self.panel.hour_rate.text(),"36,000 EXP")
         self.assertEqual(self.panel.overlay_rows()[0]["metrics"][1][1],"600 EXP")
+        self.assertNotIn("raw_hour",self.panel.overlay_rows()[0])
         self.panel.set_display("both")
         self.assertIn("%",self.panel.rate.text())
         self.assertIn("%",self.panel.overlay_rows()[0]["metrics"][1][1])
-        self.assertIn("EXP/min",self.panel.overlay_rows()[0]["secondary"])
+        self.assertEqual(self.panel.overlay_rows()[0]["raw_gain"],"+310 EXP")
+        self.assertEqual(self.panel.overlay_rows()[0]["raw_hour"],"+36,000 EXP/hr")
 
     def test_pause_excludes_unseen_gain_and_stop_saves_without_restarting(self):
         self.train()
         self.panel.pause_button.click()
         self.assertTrue(self.panel.tracker.paused)
-        self.assertEqual(self.panel.pause_button.text(),"Resume")
+        self.assertEqual(self.panel.pause_button.text(),"Resume tracking")
         before=self.panel.tracker.run.exp
         self.feed(3000,1)
         self.assertEqual(self.panel.tracker.run.exp,before)
@@ -407,15 +528,21 @@ class ExperienceUiTests(unittest.TestCase):
 
     def test_pickup_waiting_distinguishes_real_cover_from_delayed_reading(self):
         panel=self.panel;panel.set_connected(True);panel.start()
-        for issue,text,note in (('covered','covered','Log covered'),
-                                ('late_frame','delayed','Reading delayed'),
-                                ('unreadable','Reading pickup','Reading pickups')):
+        for issue,text in (('late_frame','delayed'),('unreadable','Reading pickup')):
             panel.set_pickup_issue(issue)
-            self.assertIn(text,panel.meso_status.text())
-            self.assertEqual(panel.overlay_rows()[1]['compact_note'],note)
+            self.assertIn(text,panel.state.text())
+            self.assertEqual(panel.overlay_rows()[1]['compact_note'],'')
+        panel.set_pickup_issue('covered')
+        self.assertIn('covered',panel.state.text())
+        self.assertEqual(panel.overlay_rows()[1]['compact_note'],'')
+        self.now+=.6;panel.set_pickup_issue('covered')
+        self.assertEqual(panel.overlay_rows()[1]['compact_note'],'')
+        self.now+=.5
+        self.assertEqual(panel.overlay_rows()[1]['compact_note'],'Log covered')
         self.pickup()
         self.assertEqual(panel.pickup_issue,'')
-        self.assertNotIn('covered',panel.meso_status.text())
+        self.assertNotIn('covered',panel.state.text())
+        self.assertEqual(panel.overlay_rows()[1]['compact_note'],'')
 
     def test_stop_then_start_on_another_character_discards_only_the_old_session_binding(self):
         from test_tracking_identity import proof
@@ -545,11 +672,12 @@ class ExperienceUiTests(unittest.TestCase):
     def test_warmup_counts_clear_reading_time_and_gain_can_appear_before_rates(self):
         self.panel.set_connected(True);self.panel.start();self.feed(2000);self.feed(2010,2)
         self.assertEqual(self.panel.overlay_rows()[0]['text'],'+0.10%')
+        self.assertEqual(self.panel.overlay_rows()[0]['raw_hour'],'— EXP/hr')
         self.assertIsNone(self.panel.tracker.window(300)['rate'])
-        self.assertIn('clear EXP readings remaining',self.panel.observation.text())
+        self.assertIn('clear EXP readings remaining',self.panel.state.toolTip())
         self.now+=60;self.feed(2500)
         self.assertIsNone(self.panel.tracker.window(300)['rate'])
-        self.assertIn('clear EXP readings remaining',self.panel.observation.text())
+        self.assertIn('clear EXP readings remaining',self.panel.state.toolTip())
         self.assertEqual(self.panel.overlay_rows()[0]['text'],'+0.10%')
         for _ in range(31):self.feed(self.panel.tracker.current.exp+10,1)
         self.assertIsNotNone(self.panel.tracker.window(300)['rate'])
@@ -562,14 +690,23 @@ class ExperienceUiTests(unittest.TestCase):
         row=self.panel.overlay_rows()[0]
         self.assertEqual(row['basis'],'')
         self.assertEqual(row['status'],'')
-        self.assertEqual(self.panel.observation.text(),'')
+        self.assertEqual(self.panel.state.text(),'')
         self.assertEqual(self.panel.rates_note.text(),'Rates based on the last 5 minutes')
         self.assertAlmostEqual(self.panel.tracker.window(300)['seconds'],300)
         self.assertGreater(self.panel.mesos.seconds,300)
-        self.assertIn('Level 28 · ETA',row['footer'])
+        self.assertTrue(row['footer'].startswith('ETA '))
         self.panel.toggle_pause()
         self.assertEqual(self.panel.overlay_rows()[0]['compact_note'],'Paused')
         self.assertEqual(self.panel.overlay_rows()[0]['basis'],'')
+
+    def test_raw_overlay_keeps_units_consistent_while_raw_rate_is_unavailable(self):
+        self.train()
+        self.panel.set_display('raw')
+        values=self.panel.numeric_values()
+        values['window'].update(rate=.05,exp_hour=None)
+        fields=dict(self.panel.overlay_rows()[0]['metrics'])
+        self.assertEqual(fields['Per minute'],'—')
+        self.assertEqual(fields['Per hour'],'—')
 
     def test_shared_pickup_tracking_holds_pause_and_saves_its_basis(self):
         self.train();self.pickup();self.pickup(1200);self.pickup(1200)
@@ -617,7 +754,7 @@ class ExperienceUiTests(unittest.TestCase):
             self.assertEqual((self.panel.rate.text(),self.panel.hour_rate.text()),rates)
             self.assertEqual(self.panel.overlay_rows()[0]['footer'],footer)
         self.assertEqual(self.panel.eta_caption.text(),'Level 28 · ETA')
-        self.assertIn('Level 28 · ETA',footer)
+        self.assertEqual(footer,f'ETA {eta}')
 
     def test_detected_map_header_keeps_the_start_of_the_name_and_full_tooltip(self):
         self.panel.set_connected(True);self.panel.start();self.feed(2000)
@@ -655,7 +792,7 @@ class ExperienceUiTests(unittest.TestCase):
         self.assertAlmostEqual(self.panel.totals()['exp'],gains['exp'])
         self.assertEqual(self.panel.mesos.gain,money);self.assertGreater(self.panel.mesos.seconds,seconds)
         self.assertEqual(self.panel.mesos.last_pickup,120)
-        self.assertNotIn('remaining',self.panel.observation.text())
+        self.assertNotIn('remaining',self.panel.state.toolTip())
 
     def test_resume_reacquires_without_restarting_exp_or_meso_pace(self):
         self.train();self.pickup();self.pickup(120);self.pickup(120)
@@ -669,7 +806,7 @@ class ExperienceUiTests(unittest.TestCase):
         self.assertFalse(self.panel.reacquiring)
         self.assertIsNotNone(self.panel.tracker.window(300)['rate'])
         self.assertEqual(self.panel.tracker.window(300)['seconds'],seconds)
-        self.assertNotIn('remaining',self.panel.observation.text());self.assertNotEqual(self.panel.elapsed.text(),clock)
+        self.assertNotIn('remaining',self.panel.state.toolTip());self.assertNotEqual(self.panel.elapsed.text(),clock)
         self.assertEqual(self.panel.overlay_rows()[0]['metrics'],before[0]['metrics'])
 
     def test_meso_footer_has_last_pickup_and_paused_header_survives_empty_basis(self):

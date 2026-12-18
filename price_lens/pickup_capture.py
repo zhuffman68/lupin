@@ -15,7 +15,8 @@ class PickupFrames:
     MAX_FRAMES = 6
     MAX_AGE = 1.0
 
-    def __init__(self):
+    def __init__(self, metrics=None):
+        self.metrics = metrics
         self.frames = deque()
         self.latest = None
         self.submitted_at = None
@@ -31,8 +32,12 @@ class PickupFrames:
                 and captured_at <= self.latest[2]):
             return
         self.latest = key
+        if self.metrics:
+            self.metrics.record('pickup.captured')
         if len(self.frames) >= self.MAX_FRAMES:
             self.frames.popleft()
+            if self.metrics:
+                self.metrics.record('pickup.queue_overflow')
         # QImage is an owned immutable crop; no full-display frames or files
         # are retained. The name proof belongs to these same captured pixels.
         self.frames.append((QImage(image), captured_at, generation, epoch, name_proof))
@@ -46,6 +51,8 @@ class PickupFrames:
             if (source != generation or session != epoch or int(at*1000) <= covered_at
                     or not 0 <= now-at < self.MAX_AGE):
                 self.frames.popleft()
+                if self.metrics:
+                    self.metrics.record('pickup.queue_rejected')
                 continue
             if not worker.submit(*frame):
                 return False
@@ -78,6 +85,9 @@ class PickupWorker(QObject):
         self.buffer = b""
         self.pending = False
         self.context = None
+        self.scene_revision = 0
+        self.retry_request = None
+        self.retry_allowed = lambda:False
         self.started_at = 0.0
         self.last_start = float("-inf")
         self.closed = False
@@ -105,14 +115,17 @@ class PickupWorker(QObject):
         self.watchdog.start()
         request = {"path": str(self.path), "width": image.width(),
                    "height": image.height(), "at_ms": self.context[2],
-                   "pickups_only": True}
-        self.process.write((json.dumps(request) + "\n").encode())
+                   "pickups_only": True,
+                   "pickup_context": (generation, epoch, self.scene_revision)}
+        self.retry_request=(json.dumps(request) + "\n").encode()
+        self.process.write(self.retry_request)
         return True
 
     def invalidate(self):
         # Leave the one in-flight buffer owned by its current read. Its result
         # is discarded; a newer frame is submitted only after it has finished.
-        self.context = None
+        self.context = self.retry_request = None
+        self.scene_revision += 1
 
     def on_output(self):
         self.buffer += bytes(self.process.readAllStandardOutput())
@@ -139,7 +152,22 @@ class PickupWorker(QObject):
             except (ValueError, TypeError):
                 self.issue.emit('invalid_output')
                 continue
-            self.timings.append((time.monotonic() - self.started_at) * 1000)
+            # One bounded second pass over the worker-owned pixels. Exact
+            # cache hits leave inference slots for previously deferred rows.
+            # Keep the original deadline, proof and timestamp. The ledger
+            # receives exactly one observation even after a successful retry.
+            now=time.monotonic()
+            payload=result.get("pickups")
+            if (self.retry_request and isinstance(payload,dict) and payload.get("deferred") is True
+                    and now-self.started_at<.12 and 0<=now-context[2]/1000<.25
+                    and self.retry_allowed()):
+                self.context=context
+                self.pending=True
+                self.watchdog.start()
+                self.process.write(self.retry_request)
+                self.retry_request=None
+                continue
+            self.timings.append((now - self.started_at) * 1000)
             result["captureGeneration"] = context[0]
             result["trackingEpoch"] = context[1]
             result["pickupNameProof"] = context[3]

@@ -6,7 +6,7 @@ from PySide6.QtCore import QRect,Qt
 from PySide6.QtGui import QColor,QImage,QPainter
 
 from price_lens.domain import Catalog,Item
-from price_lens.item_identity import observed_item,resolve_icon,resolve_shop_item,shop_icon_rect
+from price_lens.item_identity import observed_item,resolve_icon,resolve_shop_item,same_artwork,shop_icon_rect
 
 
 def icon(seed=0):
@@ -47,6 +47,13 @@ class ItemIdentityTests(unittest.TestCase):
         self.assertIsNone(self.resolve(icons={self.top.game_id:same,self.earring.game_id:same}).item)
         near=same.copy();near.setPixelColor(10,10,QColor('#ff00ff'))
         self.assertIsNone(self.resolve(icons={self.top.game_id:same,self.earring.game_id:near}).item)
+
+    def test_standard_cosmetics_require_all_sprites_to_match(self):
+        candidates = [self.top, self.earring]
+        self.assertFalse(same_artwork(candidates, self.icons.get))
+        shared = self.icons[self.top.game_id]
+        self.assertFalse(same_artwork(candidates, {self.top.game_id:shared}.get))
+        self.assertTrue(same_artwork(candidates, lambda _:shared.copy()))
 
     def test_fully_or_partly_covered_icons_and_changed_frames_abstain(self):
         self.assertIsNone(self.resolve(row={**self.row,'covered':True}).item)

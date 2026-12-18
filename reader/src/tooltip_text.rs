@@ -28,8 +28,10 @@ pub struct MarkerTitles {
 fn title_local(capture:&ItemCapture,area:ScreenRect)->Option<(u32,u32)> {
     let x=i64::from(area.x)-i64::from(capture.origin.x);
     let y=i64::from(area.y)-i64::from(capture.origin.y);
-    if x<0 || y<0 || !(40..=1440).contains(&area.width) || !(8..=64).contains(&area.height)
-        || u64::from(area.width)*u64::from(area.height)>65_536
+    // A proved wide pane can have a title lane wider than 1440 physical
+    // pixels at high scale. Bound the work independently of the pane body.
+    if x<0 || y<0 || !(40..=2048).contains(&area.width) || !(8..=64).contains(&area.height)
+        || u64::from(area.width)*u64::from(area.height)>81_920
         || x+i64::from(area.width)>i64::from(capture.frame.width)
         || y+i64::from(area.height)>i64::from(capture.frame.height) {return None}
     Some((x as u32,y as u32))
@@ -73,15 +75,20 @@ fn marker_key(capture:&ItemCapture,area:ScreenRect)->Option<Vec<u8>> {
     // Match the current-title proof's 150-light ink policy: only dark native
     // background can vary. All included glyph colours/positions remain exact.
     let (x,y)=title_local(capture,area)?;
-    let mut key=Vec::with_capacity((area.width*area.height*4+8) as usize);let mut strokes=0;
+    let positions=(area.width*area.height) as usize;
+    let mask_end=8+positions.div_ceil(8);
+    let mut key=Vec::with_capacity(mask_end+2048);
     key.extend_from_slice(&area.width.to_le_bytes());key.extend_from_slice(&area.height.to_le_bytes());
+    key.resize(mask_end,0);
     for row in y..y+area.height {for col in x..x+area.width {
-        let at=((row*capture.frame.width+col)*4) as usize;
         if crate::tooltip_surface::title_light(crate::tooltip_surface::rgb(&capture.frame,col,row)).is_some_and(|v|v>=150) {
-            strokes+=1;key.extend_from_slice(&capture.frame.rgba[at..at+4]);
-        } else {key.extend_from_slice(&[0;4]);}
+            let pixel=((row-y)*area.width+col-x) as usize;
+            key[8+pixel/8]|=1<<(pixel%8);
+            let at=((row*capture.frame.width+col)*4) as usize;
+            key.extend_from_slice(&capture.frame.rgba[at..at+4]);
+        }
     }}
-    (strokes>=16).then_some(key)
+    (key.len()>=mask_end+16*4).then_some(key)
 }
 
 impl MarkerTitles {
@@ -123,22 +130,25 @@ impl MarkerTitles {
 }
 
 impl AlternativeTitles {
-    pub fn read(&mut self,frame:&Frame,origin:ScreenPoint,found:&Value,marker_title:bool)->Vec<String> {
-        let Some(key)=alternative_key(frame,origin,found,marker_title) else {return Vec::new()};
+    pub fn read(&mut self,frame:&Frame,origin:ScreenPoint,found:&Value,marker_title:bool,source_bound:bool)->Vec<String> {
+        // A full inventory header can yield just the letters of a short name.
+        // Generic and shop descriptions keep the larger minimum.
+        let minimum=if source_bound {20} else {40};
+        let Some(key)=alternative_key(frame,origin,found,marker_title,minimum) else {return Vec::new()};
         if let Some((_,value))=self.cache.iter().find(|(old,_)|*old==key) {return value.clone()}
-        let value=alternatives(frame,origin,found,marker_title);
+        let value=alternatives(frame,origin,found,marker_title,minimum);
         if self.cache.len()>=32 {self.cache.pop_front();}
         self.cache.push_back((key,value.clone()));value
     }
 }
 
-fn alternative_key(frame:&Frame,origin:ScreenPoint,found:&Value,marker_title:bool)->Option<Vec<u8>> {
+fn alternative_key(frame:&Frame,origin:ScreenPoint,found:&Value,marker_title:bool,minimum:u32)->Option<Vec<u8>> {
     let area=found.get("area")?;
     let x=area["x"].as_i64()?.checked_sub(i64::from(origin.x))?;
     let y=area["y"].as_i64()?.checked_sub(i64::from(origin.y))?;
     let w=u32::try_from(area["width"].as_u64()?).ok()?;
     let h=u32::try_from(area["height"].as_u64()?).ok()?;
-    if x<0 || y<0 || !(40..=720).contains(&w) || !(8..=32).contains(&h)
+    if x<0 || y<0 || !(minimum..=720).contains(&w) || !(8..=32).contains(&h)
         || x+w as i64>i64::from(frame.width) || y+h as i64>i64::from(frame.height) {return None}
     let mut key=Vec::with_capacity((w*h*4+9) as usize);
     key.extend_from_slice(&w.to_le_bytes());key.extend_from_slice(&h.to_le_bytes());
@@ -200,14 +210,14 @@ pub fn popup(reader:&ItemTooltipReader,capture:&mut ItemCapture)->Option<ItemToo
     capture.pointer=original;result
 }
 
-pub fn alternatives(frame:&Frame,origin:ScreenPoint,found:&Value,marker_title:bool)->Vec<String> {
+fn alternatives(frame:&Frame,origin:ScreenPoint,found:&Value,marker_title:bool,minimum:u32)->Vec<String> {
     let read = || -> Option<Vec<String>> {
         let area=found.get("area")?;
         let x=area["x"].as_i64()?.checked_sub(i64::from(origin.x))?;
         let y=area["y"].as_i64()?.checked_sub(i64::from(origin.y))?;
         let w=area["width"].as_u64()? as u32;
         let h=area["height"].as_u64()? as u32;
-        if x<0 || y<0 || !(40..=720).contains(&w) || !(8..=32).contains(&h)
+        if x<0 || y<0 || !(minimum..=720).contains(&w) || !(8..=32).contains(&h)
             || x as u32+w>frame.width || y as u32+h>frame.height {return None}
         // Preserve `found.area` for panel geometry and pixel proofs. Only this
         // independent OCR crop excludes a structurally verified leading marker.
@@ -319,15 +329,18 @@ mod tests {
         let mut frame=Frame{width:100,height:50,rgba:vec![255;100*50*4],at_ms:1};
         let origin=ScreenPoint{x:20,y:30};
         let found=serde_json::json!({"area":{"x":30,"y":40,"width":60,"height":17}});
-        let key=alternative_key(&frame,origin,&found,true).unwrap();
+        let key=alternative_key(&frame,origin,&found,true,40).unwrap();
         frame.at_ms=2;
-        assert_eq!(alternative_key(&frame,origin,&found,true).unwrap(),key);
+        assert_eq!(alternative_key(&frame,origin,&found,true,40).unwrap(),key);
         frame.rgba[(49*100+99)*4]=0;
-        assert_eq!(alternative_key(&frame,origin,&found,true).unwrap(),key);
+        assert_eq!(alternative_key(&frame,origin,&found,true,40).unwrap(),key);
         frame.rgba[(15*100+20)*4]=0;
-        assert_ne!(alternative_key(&frame,origin,&found,true).unwrap(),key);
-        assert_ne!(alternative_key(&frame,origin,&found,false).unwrap(),key);
+        assert_ne!(alternative_key(&frame,origin,&found,true,40).unwrap(),key);
+        assert_ne!(alternative_key(&frame,origin,&found,false,40).unwrap(),key);
+        let short=serde_json::json!({"area":{"x":30,"y":40,"width":31,"height":10}});
+        assert!(alternative_key(&frame,origin,&short,false,40).is_none());
+        assert!(alternative_key(&frame,origin,&short,false,20).is_some());
         let invalid=serde_json::json!({"area":{"x":30,"y":40,"width":u64::MAX,"height":17}});
-        assert!(alternative_key(&frame,origin,&invalid,true).is_none());
+        assert!(alternative_key(&frame,origin,&invalid,true,40).is_none());
     }
 }

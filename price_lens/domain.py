@@ -79,6 +79,7 @@ def item_name_matches(item, name):
 class Catalog:
     def __init__(self, document, cash_document=None):
         by_id = {}
+        records = {}
         self.warning = None
         for row in document.get("items", []) + document.get("scrolls", []):
             if (not isinstance(row,dict) or type(row.get('id')) is not int or not 1<=row['id']<=99999999
@@ -88,6 +89,7 @@ class Catalog:
             by_id[item_id] = Item(item_id, row["name"], row.get("category") == "Equipment",
                                   item_id // 10000 in (207, 233), row.get("tier"), gender=row.get('gender'),
                                   sub_category=row.get('sub_category'))
+            records[item_id] = row
         for category in (cash_document or {}).get("categories", []):
             if not isinstance(category,dict) or not isinstance(category.get('items'),list):continue
             for row in category.get("items", []):
@@ -97,7 +99,24 @@ class Catalog:
                 by_id[row["id"]] = Item(row["id"], row["name"], row.get("category") == "Equipment",
                                         cash=True,gender=row.get('gender'),
                                         sub_category=row.get('sub_category'))
+                records[row['id']] = row
         self._index_items(list(by_id.values()))
+        for title, candidates in self.names.items():
+            if not 2 <= len(candidates) <= 8:
+                continue
+            first = candidates[0]
+            source = records[first.game_id]
+            description = source.get('description')
+            use_item = source.get('category') == 'Consumable' or bool(first.tier)
+            if not (first.cash and first.equipment or use_item and isinstance(description, str) and description.strip()):
+                continue
+            # A standard-price hint requires the same complete catalog fields.
+            # A different effect, equipment type or time limit disqualifies it.
+            fields = [{key: value for key, value in records[item.game_id].items()
+                       if key not in ('id', 'name', 'icon_url', 'thumbnail')} for item in candidates]
+            if all(item.cash == first.cash and item.per_set == first.per_set for item in candidates) and all(
+                    profile == fields[0] for profile in fields[1:]):
+                self.equivalent_titles.add(title)
 
     @classmethod
     def from_items(cls,items):
@@ -109,6 +128,7 @@ class Catalog:
         self.names = {}
         self.read_names = {}
         self.glyph_names = {}
+        self.equivalent_titles = set()
         for item in self.items:
             self.names.setdefault(key(item.name), []).append(item)
             self.read_names.setdefault(item_words(item.name), []).append(item)
@@ -176,8 +196,11 @@ class Quote:
     condition: str = "clean"
     uncertain: bool = False
     published_at: float | None = None
+    valid_until: float | None = None
 
     def expires_at(self, ttl=DEFAULT_TTL):
+        if self.valid_until is not None:
+            return self.valid_until
         if self.published_at is not None:
             return min(self.fetched_at + ttl, self.published_at + MAX_SNAPSHOT_AGE)
         return self.fetched_at + ttl

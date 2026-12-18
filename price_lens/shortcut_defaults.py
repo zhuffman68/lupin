@@ -1,9 +1,9 @@
 """Shared cross-platform defaults; retain explicitly customized assignments."""
 import sys
 
-DEFAULTS={'prices':'Meta+F9','exp':'Meta+F10','chat':'Meta+F11','write':'Meta+F8'}
-KEYS={'prices':'hotkey-sequence','exp':'exp-hotkey','chat':'chat-hotkey','write':'write-hotkey'}
-LEGACY={'prices':'F10','exp':'F11','chat':'F9' if sys.platform=='win32' else 'F12','write':'F8'}
+DEFAULTS={'prices':'Meta+F9','exp':'Meta+F10'}
+KEYS={'prices':'hotkey-sequence','exp':'exp-hotkey'}
+LEGACY={'prices':'F10','exp':'F11'}
 
 
 def load(settings):

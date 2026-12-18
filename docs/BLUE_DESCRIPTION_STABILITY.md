@@ -5,6 +5,44 @@ This is unreleased source work following the
 It changes independent description prices, not the ownership of player-shop
 listing labels. No game hooks, input handling or game-process access are added.
 
+## Crafted equipment and cursor motion — 2026-12-12
+
+A crafted item's signature can put its name about 24 pixels lower than an
+ordinary title at 1×. The two panels in a comparison can therefore have
+different title rows even when their top edges align. The reader now checks
+a weak marker on the hovered pane even if it sees a clear marker on the
+equipped pane. A dark warm patch showing through the pane can also trigger
+this check. It requires a complete native frame and two agreeing reads of
+the visible glyphs. A markerless, independently capped companion pane uses
+its own centered gold inscription to choose the lower title lane. The
+inscription never supplies the catalog identity.
+
+When the title is read without its marker or blank margin, a short equipment
+name such as Zeco can occupy just 32 pixels. Verified inventory titles can
+now retry and display down to 20 pixels wide. Below 40 pixels, a unique exact
+catalog name, visible title ink, verified cell, tab header and current native
+panes are required. Shop, generic and release-evidence checks are unchanged.
+
+A cursor trail through a future title previously vetoed a correct first
+reading. The verified inventory path checks the submitted and current hands.
+The shop path still uses the 750 ms trail. On 1× inventories a pair of
+positively identified hand sprites can expose the pixels in the corners of
+the ordinary cursor rectangle. The same interior and gold-rim checks apply.
+No pointer location alone establishes the sprite shape or item identity.
+
+Shop labels sometimes hide the middle of a description's side while leaving
+its title and corners clear. The reader can check more of the exposed side
+beside the title and between the usual sample positions. It still needs
+two sides, a closed top and visible title ink. A scenery line extending
+past one side can only be trimmed at a separately verified lower rim.
+Shop rows stay visible throughout.
+
+The overlay publishes the final occupied rectangles after movement and
+retirement. A previous label that has finished fading cannot mask the next
+title indefinitely. A blocked inventory read releases its image fingerprint
+and can retry on the next captured frame. There is no recurring retry timer.
+See the [replay results](../VERIFICATION.md#inventory-prices-and-crafted-items--2026-12-12).
+
 ## Current pixels own the reference
 
 Previously, missing inventory metadata could clear a valid description before
@@ -84,6 +122,26 @@ NPC-list exclusion, viewport epochs, exact amount checks and add-item-form
 fading are unchanged. See [shop recognition](SHOP_RECOGNITION.md).
 
 ## Verification
+
+### Wide panes and bright inventory flashes
+
+The 1.0.9 reader could miss a wide description before OCR. It bounded both the
+title marker's distance from the pointer and the search for the opposite rail.
+The inventory path now measures up to 960 logical pixels between the left edge
+and right-rail candidate. A more distant marker has to belong to a current
+frame near the hovered cell or to its adjoining description. If the selected
+tab is fully obscured, a wide comparison pair can block generic recognition.
+The equipped member cannot supply the hovered item's title.
+
+Rust and Python also recognize the residual pink of a nearly white selected
+tab. Both validate the same per-pixel brightness limits and preserve letter
+shapes across peak or inactive flashes. Resampled outer rows account for the
+same stationary paper in both captures. A fully white tab supplies no selection
+proof. Faint orange rims across resized inventory cells can be matched when
+both phases fit the same bevel shade and an exposed line corroborates the
+change. Changed opaque title strokes, controls, exposed icon pixels and
+unrelated tints still invalidate the reference. See the current inventory
+checks in [VERIFICATION.md](../VERIFICATION.md).
 
 ### Non-equipment inventory follow-up
 

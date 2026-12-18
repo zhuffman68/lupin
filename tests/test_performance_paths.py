@@ -4,7 +4,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
-import json
 import threading
 import time
 import unittest
@@ -13,7 +12,6 @@ from unittest.mock import patch
 from PySide6.QtCore import QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QImage,QColor
 from PySide6.QtCore import QRect
 
 from price_lens.background_job import LatestJob
@@ -23,8 +21,6 @@ from price_lens.reference_availability import market_proofs
 from price_lens.reference_data import ReferenceStore
 from price_lens.snapshot import SnapshotStore
 from price_lens.snapshot_updater import SnapshotUpdater
-from price_lens.chat import ChatTranslation
-from price_lens.chat_ocr import pixels,with_frame_pixels
 from price_lens.reader_process import ReaderProcess
 from price_lens.process_lifecycle import drain_retired
 from price_lens.update_cache import usage,clear
@@ -101,43 +97,13 @@ class PerformancePathTests(unittest.TestCase):
         release=threading.Event();started=threading.Event();heartbeat=[]
         original=store.prepare
         def slow(doc,*args,**kwargs):started.set();release.wait(2);return original(doc,*args,**kwargs)
-        updater.enabled=True
+        updater.enabled=True;updater.operation='manual'
         with patch.object(store,'prepare',side_effect=slow):
             updater.accept(document());self.assertTrue(started.wait(1))
             QTimer.singleShot(0,lambda:heartbeat.append(True));self.wait_for(lambda:bool(heartbeat))
             self.assertIsNone(store.meta);updater.set_enabled(False);release.set()
             self.wait_for(lambda:updater.storage.future is None)
             self.assertIsNone(store.meta)
-
-    def test_translation_counts_only_current_accepted_rows_including_late_results(self):
-        class Pipe:
-            def readAllStandardOutput(self):data,self.output=self.output,b'';return data
-        image=QImage(100,80,QImage.Format.Format_RGB888);image.fill(QColor('#eeeeee'))
-        row=dict(box=[5,5,50,30],speaker='Fixture',original='안녕하세요',text='Hello',note='Local')
-        for changed,expected in ((False,1),(True,0)):
-            chat=ChatTranslation(Path(self.folder.name));pipe=Pipe();chat.process=pipe;chat.enabled=chat.ready=True
-            chat.frame=QImage(image);chat.region=image.rect();chat.current_frame=QImage(image)
-            if changed:chat.current_frame.fill(QColor('#111111'))
-            chat.current_frame_at=time.monotonic();chat.started=time.monotonic()-3;chat.identity=chat.batch_identity=1
-            pipe.output=(json.dumps(dict(id=1,row=row))+'\n'+json.dumps(dict(id=1,done={'count':20}))+'\n').encode()
-            try:
-                chat.receive();self.assertEqual(chat.hits,expected);self.assertEqual(len(chat.cards),expected)
-                if changed:self.assertIn('changed',chat.notice)
-            finally:chat.process=None;chat.close()
-
-    def test_enabling_translation_is_lazy_and_releases_without_disabling_feature(self):
-        chat=ChatTranslation(Path(self.folder.name));chat.enable(True)
-        self.assertTrue(chat.enabled);self.assertIsNone(chat.process)
-        chat.release_idle();self.assertTrue(chat.enabled);self.assertFalse(chat.ready);chat.close()
-
-    def test_rgb_analysis_is_shared_only_inside_the_current_frame_scope(self):
-        image=QImage(40,30,QImage.Format.Format_RGB888);image.fill(QColor('#4488aa'))
-        @with_frame_pixels
-        def check(frame):
-            first=pixels(frame);self.assertIs(first,pixels(frame))
-            edited=QImage(frame);edited.fill(QColor('#222222'));self.assertIsNot(first,pixels(edited))
-            return first
-        first=check(image);self.assertIsNot(first,pixels(image))
 
     def test_reader_starts_lazily_recovers_and_stops_retrying_when_paused(self):
         import sys
@@ -177,7 +143,8 @@ class PerformancePathTests(unittest.TestCase):
         with patch('price_lens.service.load_catalog',side_effect=slow),patch('price_lens.snapshot_fetcher.SnapshotFetcher.start'):
             service.start();self.wait_for(lambda:bool(ready))
             self.assertTrue(service.catalog_pending);self.assertEqual(ready[0].items[0].game_id,4010000)
-            service.set_snapshot_enabled(True);service.snapshot_updater.accept(document())
+            service.set_snapshot_enabled(True);service.snapshot_updater.timer.stop()
+            service.refresh_market();service.snapshot_updater.accept(document())
             self.wait_for(lambda:not service.snapshot_updater.busy)
             self.assertTrue(service.catalog_pending);self.assertEqual(service.snapshot.meta['rows'],1)
             release.set();self.wait_for(lambda:not service.catalog_pending)

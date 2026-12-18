@@ -10,7 +10,7 @@ from unittest.mock import patch
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QRect, Qt, QTimer, Signal,QPoint
 from PySide6.QtGui import QColor, QImage, QKeySequence, QMouseEvent,QPainter
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QKeySequenceEdit, QLabel, QPushButton
+from PySide6.QtWidgets import QApplication, QCheckBox, QDialog, QDialogButtonBox, QKeySequenceEdit, QLabel, QPushButton
 
 from price_lens.domain import Catalog, Quote
 from price_lens.ui import LensWindow
@@ -19,9 +19,6 @@ from price_lens.capture import PixelReader as ActualPixelReader
 
 class FakeOverlay(QObject):
     pointer = Signal(int, int)
-    writer_event = Signal(dict)
-    writer_lost = Signal()
-    writer_available = True
 
     def __init__(self, root, parent=None):
         super().__init__(parent)
@@ -29,8 +26,6 @@ class FakeOverlay(QObject):
 
     def update(self, geometry, rows, hover_enabled=False):
         self.rows = rows
-
-    def update_writer(self,state):self.writer_state=state
 
     def close(self):
         pass
@@ -108,7 +103,7 @@ class FakeService(QObject):
     def set_snapshot_enabled(self, enabled):
         self.refresh_snapshot = enabled
 
-    def set_refresh_interval(self,seconds):self.interval=seconds
+    def refresh_market(self):pass
 
     def cached(self,item):return getattr(self,'cached_values',{}).get(item.game_id) if item else None
 
@@ -177,8 +172,9 @@ class ContextUiTests(unittest.TestCase):
             w.tabs.setCurrentIndex(w.exp_tab_index)
             self.assertTrue(w.tabs.sliding);self.assertFalse(w.database_panel.isVisible())
             QTest.qWait(300)
-            w.tabs.setCurrentIndex(w.translation_tab_index)
+            w.tabs.setCurrentIndex(w.search_tab_index)
             self.assertTrue(w.tabs.sliding);shown.assert_not_called()
+            QTest.qWait(300);w.tabs.setCurrentIndex(w.exp_tab_index)
             QTest.qWait(300);w.tabs.setCurrentIndex(w.database_tab_index)
             self.assertTrue(w.tabs.sliding);self.assertTrue(w.database_panel.isVisible())
             self.assertGreater(shown.call_count,0)
@@ -318,13 +314,12 @@ class ContextUiTests(unittest.TestCase):
         w.shop_open=False
         self.assertEqual(w.effective_shop_context(),w.reader.shop_context)
 
-    def test_database_is_the_fourth_tab_and_browsing_needs_no_capture_or_price_request(self):
+    def test_database_browsing_needs_no_capture_or_price_request(self):
         from test_reference import generation,allow_fixture
         w=self.window;w.reference.store.replace(*generation())
         allow_fixture(w.reference.store)
         w.on_catalog(Catalog({'items':[{'id':1001,'name':'Leaf Earrings','category':'Equipment'}]}))
         w.database_panel.reloaded();w.tabs.setCurrentIndex(w.database_tab_index)
-        self.assertEqual(w.database_tab_index,3);self.assertEqual(w.tabs.tabText(3),'Database')
         w.database_panel.query.setText('leaf');w.database_panel.open_first()
         self.assertEqual(w.database_panel.selected.id,1001);self.assertEqual(w.reader.starts,0)
         self.assertEqual(w.service.requests,[])
@@ -344,8 +339,6 @@ class ContextUiTests(unittest.TestCase):
             p=w.database_panel;self.assertLessEqual(abs(p.kind_bar.geometry().center().x()-p.rect().center().x()),2)
             p.open(('monsters',13));self.app.processEvents()
             self.assertLessEqual(abs(p.detail.tabs.tabBar().geometry().center().x()-p.detail.tabs.rect().center().x()),2)
-            w.tabs.setCurrentIndex(w.translation_tab_index);QTest.qWait(300);self.app.processEvents()
-            tabs=w.translation_panel.modes;self.assertLessEqual(abs(tabs.tabBar().geometry().center().x()-tabs.rect().center().x()),2)
 
     def test_database_update_check_lives_in_settings_and_does_not_force_a_redownload(self):
         w=self.window
@@ -353,6 +346,26 @@ class ContextUiTests(unittest.TestCase):
         self.assertFalse(w.database_panel.isAncestorOf(w.database_update_button))
         with patch.object(w.reference,'start') as start:
             w.database_update_button.click();start.assert_called_once_with(check_drop_pack=True)
+
+    def test_weekly_usage_has_a_default_on_privacy_control_and_checks_only_live_recognition(self):
+        w = self.window
+        general, _ = w.settings_dialog.pages['General']
+        checkbox = next(box for box in general.findChildren(QCheckBox) if box.text() == 'Share weekly usage count')
+        self.assertTrue(checkbox.isChecked())
+        with patch.object(w.weekly_usage, 'consider') as consider:
+            w.reader.tracking_ready = True
+            w.mode = 'screenshot'
+            w.tick()
+            consider.assert_called_with(False)
+            w.mode = 'live'
+            w.tick()
+            consider.assert_called_with(True)
+            w.reader.tracking_ready = False
+            w.tick()
+            consider.assert_called_with(False)
+        checkbox.setChecked(False)
+        self.assertFalse(w.weekly_usage.enabled)
+        self.assertIs(w.settings.value('share-weekly-usage', True, type=bool), False)
 
     def test_source_navigation_from_prices_returns_to_the_same_selected_card(self):
         w=self.window;w.show();w.search_panel.query.setText('Example');w.search_panel.choose_first()
@@ -379,14 +392,14 @@ class ContextUiTests(unittest.TestCase):
         quote=Quote(1001,6000,now,now,25,'MesoWatch','https://meso.watch/items/1001','24h')
         w.service.deliver_quote(1001,quote);self.assertIs(w.search_panel.price_view,card);self.assertIs(card.item_name,header);self.assertIs(card.watch_button,watch)
         self.assertIn('6,000',card.fields['market'].text());self.assertTrue(card.fields['age'].isHidden())
-        self.assertIn('Latest observed sale',card.fields['recent'].text())
+        self.assertTrue(card.fields['recent'].text().startswith('Last sale '))
         w.database_panel.open(('items',1001));self.assertEqual(card.row,w.database_panel.detail.row)
         self.assertEqual(w.reader.starts,0);self.assertEqual(w.service.requests,[])
 
     def test_real_panel_keeps_the_slide_running_after_page_layout_updates(self):
         w=self.window;w.resize(460,960);w.show();self.app.processEvents()
         self.app.setProperty('reduceMotion',False)
-        for index in (w.exp_tab_index,w.translation_tab_index,0):
+        for index in (w.exp_tab_index,w.database_tab_index,w.search_tab_index):
             w.tabs.setCurrentIndex(index)
             self.assertTrue(w.tabs.sliding)
             QTest.qWait(80)
@@ -416,16 +429,6 @@ class ContextUiTests(unittest.TestCase):
             self.assertFalse(settings.values['keep-on-top'])
             self.assertFalse(hasattr(fresh,'pin_check'))
         finally:fresh.close();fresh.deleteLater()
-
-    def test_translation_timings_fit_inline_at_minimum_width(self):
-        w=self.window;w.resize(460,960);w.show();w.tabs.setCurrentIndex(w.translation_tab_index)
-        QTest.qWait(350);self.app.processEvents()
-        panel=w.translation_panel
-        for label,spin,value in zip(panel.timing_labels,(panel.scan,panel.linger),(10,5)):
-            spin.setValue(value);self.app.processEvents()
-            self.assertLess(abs(label.mapTo(panel,label.rect().center()).y()-spin.mapTo(panel,spin.rect().center()).y()),3)
-            editor=spin.lineEdit()
-            self.assertLess(editor.fontMetrics().horizontalAdvance(editor.text())+8,editor.width())
 
     def test_display_selector_and_tab_position_remain_stable_on_every_page(self):
         self.window.mode="idle"
@@ -692,7 +695,7 @@ class ContextUiTests(unittest.TestCase):
         for ms in range(0,section.body.animation.duration()+1,20):
             section.body.animation.setCurrentTime(ms);self.app.processEvents()
             gap=ready.mapTo(w,QPoint()).y()-section.mapTo(w,QPoint()).y()-section.height()
-            self.assertEqual(gap,w.prices_layout.spacing())
+            self.assertEqual(gap,8)
         self.assertTrue(w.search_panel.detail_scroll.isHidden())
         self.assertFalse(w.scroll.isHidden())
         self.app.setProperty('reduceMotion',True)
@@ -779,6 +782,95 @@ class ContextUiTests(unittest.TestCase):
         self.assertEqual(self.window.last_diagnostic,message)
         self.assertIn('secure item connection',self.window.search_panel.hint.text())
 
+    def test_training_panels_fit_the_default_window(self):
+        from PySide6.QtCore import QSize
+        from PySide6.QtWidgets import QFrame
+        from price_lens.window_size import DEFAULT_SIZE
+        from test_experience import payload
+        from test_pickup_arrivals import loot, packet
+
+        window = self.window
+        panel = window.exp_panel
+        window.timer.stop()
+        previous = self.app.property('reduceMotion')
+        self.addCleanup(self.app.setProperty, 'reduceMotion', previous)
+        self.app.setProperty('reduceMotion', True)
+        window.resize(DEFAULT_SIZE)
+        window.mode = 'idle'
+        window.update_capture_controls()
+        window.show()
+        window.tabs.setCurrentIndex(window.exp_tab_index)
+        panel.set_display('both')
+        cards = panel.findChildren(QFrame, 'trainingCard')
+
+        def card_bounds():
+            return tuple(card.geometry() for card in cards)
+
+        def assert_card_alignment():
+            headings = [card.findChild(QLabel, 'trackingHeading') for card in cards]
+            captions = [next(caption for caption in card.findChildren(QLabel, 'expEyebrow')
+                             if caption.text().startswith('Session ')) for card in cards]
+            for row in (headings, captions, (panel.gain, panel.meso_gain, panel.items_count)):
+                locations = [widget.mapTo(card, QPoint()) for widget, card in zip(row, cards)]
+                self.assertTrue(all(point == locations[0] for point in locations), locations)
+            latest = panel.latest_pickup
+            self.assertEqual(latest.mapTo(cards[2], QPoint()), panel.rate.mapTo(cards[0], QPoint()))
+            self.assertEqual(latest.mapTo(cards[2], QPoint(latest.width(), 0)).x(),
+                             panel.hour_rate.mapTo(cards[0], QPoint(panel.hour_rate.width(), 0)).x())
+
+        def assert_fits(size=DEFAULT_SIZE):
+            self.app.processEvents()
+            self.assertEqual(window.size(), size)
+            self.assertEqual(window.exp_scroll.verticalScrollBar().maximum(), 0)
+            self.assertEqual(window.exp_scroll.horizontalScrollBar().maximum(), 0)
+            self.assertTrue(panel.items_button.isVisible())
+            self.assertTrue(panel.history_button.isVisible())
+            assert_card_alignment()
+
+        assert_fits()
+        stacked = card_bounds()
+        self.assertEqual(len(stacked), 3)
+        window.mode = 'live'
+        window.last_screen = time.time()
+        window.update_capture_controls()
+        start = time.monotonic()
+        with patch('price_lens.experience_ui.time.monotonic') as clock:
+            clock.return_value = start
+            panel.set_connected(True)
+            panel.start()
+            name = 'Two-Handed Sword Attack Scroll: Intermediate'
+            panel.feed({'atMs': int(start * 1000), 'experience': payload()})
+            assert_fits()
+            self.assertEqual(card_bounds(), stacked)
+            for elapsed, rows in ((.2, ()), (.4, (loot(name, 12, category='use'),)),
+                                  (.6, (loot(name, 12, category='use'),))):
+                clock.return_value = start + elapsed
+                panel.feed({'atMs': int((start + elapsed) * 1000), 'pickupsRead': True,
+                            'pickups': packet(*rows)})
+            for second in range(1, 32):
+                clock.return_value = start + second
+                panel.feed({'atMs': int((start + second) * 1000), 'experience': payload(2000 + second * 10)})
+            self.assertEqual(panel.latest_pickup.name.text(), name)
+            self.assertEqual(panel.items_count.text(), '12')
+            panel.set_pickup_issue('covered')
+            panel.best.setText('Your best maps: Suburban Forest of Shaded Trees North V · Ant Tunnel IV')
+            panel.best.show()
+            assert_fits()
+            self.assertEqual(card_bounds(), stacked)
+            self.assertTrue(all(figure.isVisible() for figure in panel.raw_figures))
+            self.assertIn('Pickup log covered', panel.state.text())
+            panel.toggle_pause()
+            assert_fits()
+            self.assertEqual(card_bounds(), stacked)
+            self.assertTrue(all(figure.isVisible() for figure in panel.raw_figures))
+            window.resize(460, DEFAULT_SIZE.height())
+            assert_fits(QSize(460, DEFAULT_SIZE.height()))
+            pickup_name = panel.latest_pickup.name
+            area = pickup_name.contentsRect()
+            needed = pickup_name.fontMetrics().boundingRect(
+                QRect(0, 0, area.width(), 120), int(Qt.TextFlag.TextWordWrap), name)
+            self.assertLessEqual(needed.height(), area.height())
+
     @classmethod
     def setUpClass(cls):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -791,6 +883,7 @@ class ContextUiTests(unittest.TestCase):
                          [("Overlay", FakeOverlay), ("PixelReader", FakeReader),
                           ("PriceService", FakeService), ("QSettings", FakeSettings), ("HotkeyManager", FakeHotkeys),
                           ("data_directory", lambda: Path(self.exp_directory.name)),("ThumbnailCache",FakeThumbnails)]]
+        self.patchers.append(patch('price_lens.weekly_usage.post_check_in', return_value=False))
         for patcher in self.patchers:
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -979,32 +1072,11 @@ class ContextUiTests(unittest.TestCase):
         self.assertIsNone(w.tooltip_result);self.assertIsNone(w.tooltip_context)
         self.assertEqual(w.overlay.rows,[])
 
-    def test_translation_store_context_is_current_clipped_and_in_full_frame_coordinates(self):
-        w=self.window;geometry=w.screens[w.screen_index].geometry()
-        dpr=w.screens[w.screen_index].devicePixelRatio()
-        w.reader.image=QImage(round(geometry.width()*dpr),round(geometry.height()*dpr),QImage.Format.Format_RGBA8888)
-        w.reader.image.fill(QColor('navy'));w.reader.last_frame=time.monotonic()
-        w.reader.auto_active=False;w.reader.crop=QRect(100,50,500,500)
-        w.reader.manual_game_footer=QRect(100,510,500,40)
-        w.reader.shop_context=QRect(30,40,200,160);w.shop_open=True
-        w.chat.watching=True
-        with patch.object(w.chat,'request') as request:
-            w.submit_chat_frame()
-            self.assertEqual(request.call_args.kwargs['hud'],w.reader.manual_game_footer)
-            self.assertEqual(request.call_args.kwargs['contexts'],[
-                {'role':'store','box':[130,90,200,160],'verified':True}])
-            w.shop_open=False;w.submit_chat_frame()
-            self.assertEqual(request.call_args.kwargs['contexts'],[])
-            w.shop_open=True;w.reader.shop_context=QRect(450,450,200,160);w.submit_chat_frame()
-            self.assertEqual(request.call_args.kwargs['contexts'],[
-                {'role':'store','box':[550,500,50,50],'verified':True}])
-
-    def test_chat_and_pickups_exclude_only_current_visible_control_panel_paint(self):
+    def test_pickups_exclude_only_current_visible_control_panel_paint(self):
         w=self.window;w.resize(506,914);w.show();self.app.processEvents()
         screen=w.screens[w.screen_index].geometry()
         image=QImage(screen.width(),screen.height(),QImage.Format.Format_RGB888);image.fill(QColor('navy'))
         w.reader.image=image;w.reader.auto_active=False;w.reader.crop=image.rect()
-        w.chat.watching=True
         with patch.object(w,'mapToGlobal',return_value=QPoint(0,0)),\
              patch('price_lens.owned_capture.time.monotonic',return_value=1):
             self.assertEqual(w.owned_capture_exclusions(),[])
@@ -1012,13 +1084,11 @@ class ContextUiTests(unittest.TestCase):
         painter=QPainter(image);painter.drawImage(x,y,w.grab().toImage());painter.end()
         expected=QRect(x,y,w.width(),w.height()).intersected(image.rect())
         with patch.object(w,'mapToGlobal',return_value=QPoint(0,0)),\
-             patch('price_lens.owned_capture.time.monotonic',return_value=2.1),\
-             patch.object(w.chat,'request') as request:
+             patch('price_lens.owned_capture.time.monotonic',return_value=2.1):
             w.reader.image=image;w.reader.last_frame=2.1
-            w.submit_chat_frame()
-            self.assertIn(list(expected.getRect()),request.call_args.args[2])
-            self.assertNotIn([0,0,w.width(),w.height()],request.call_args.args[2])
-            self.assertIn(expected,w.pickup_capture_exclusions())
+            excluded=w.pickup_capture_exclusions()
+            self.assertIn(expected,excluded)
+            self.assertNotIn(QRect(0,0,w.width(),w.height()),excluded)
 
     def test_automatic_game_area_is_enabled_by_default(self):
         self.assertTrue(self.window.auto_area_check.isChecked())
@@ -1034,12 +1104,87 @@ class ContextUiTests(unittest.TestCase):
                 self.assertEqual(w.keep_capture,keep)
         w.keep_capture=False
 
-    def test_market_updates_on_launch_with_the_selected_global_interval(self):
+    def test_update_quit_defaults_to_keep_updating_from_the_window_and_tray(self):
+        w = self.window
+        w.show()
+        w.updates.state = 'downloading'
+        try:
+            w.open_settings()
+            w.settings_dialog.close()
+            self.assertIsNone(w.update_quit_prompt)
+            self.assertFalse(w.updates.cancelled.is_set())
+
+            self.assertFalse(w.close())
+            prompt = w.update_quit_prompt
+            self.assertEqual(prompt.defaultButton().text(), 'Keep updating')
+            self.assertFalse(w.close())
+            self.assertIs(w.update_quit_prompt, prompt)
+            QTest.keyClick(prompt, Qt.Key.Key_Return)
+            self.assertIsNone(w.update_quit_prompt)
+            self.assertFalse(w.closing)
+
+            quit_action = next(action for action in w.tray.menu.actions() if action.text() == 'Quit Lupin')
+            quit_action.trigger()
+            self.assertIsNotNone(w.update_quit_prompt)
+            QTest.keyClick(w.update_quit_prompt, Qt.Key.Key_Escape)
+            self.assertIsNone(w.update_quit_prompt)
+            self.assertEqual(w.updates.state, 'downloading')
+            self.assertFalse(w.updates.cancelled.is_set())
+        finally:
+            w.quit_now()
+
+    def test_confirmed_update_quit_cancels_preparation_and_closes(self):
+        from test_update_service import Helper
+
+        w = self.window
+        w.show()
+        w.updates.state = 'preparing'
+        helper = w.updates.helper = Helper()
+        try:
+            self.assertFalse(w.close())
+            cancel = next(button for button in w.update_quit_prompt.buttons()
+                          if button.text() == 'Cancel update and quit')
+            cancel.click()
+            self.assertTrue(w.closing)
+            self.assertTrue(w.updates.cancelled.is_set())
+            self.assertTrue(helper.stopped)
+            self.assertTrue(helper.stdin.closed)
+        finally:
+            w.quit_now()
+
+    def test_ready_update_restarts_even_with_a_quit_prompt_open(self):
+        from test_update_service import Helper
+        from test_updates import offer
+
+        w = self.window
+        w.show()
+        w.updates.offer = offer()
+        w.updates.state = 'preparing'
+        helper = w.updates.helper = Helper()
+        try:
+            self.assertFalse(w.close())
+            self.assertIsNotNone(w.update_quit_prompt)
+            w.install_update_restart()
+            self.assertIsNone(w.update_quit_prompt)
+            self.assertTrue(w.closing)
+            self.assertTrue(w.updates.committed)
+            self.assertFalse(helper.stopped)
+            self.assertFalse(w.updates.cancelled.is_set())
+        finally:
+            w.quit_now()
+
+    def test_system_session_exit_does_not_show_the_update_quit_prompt(self):
+        w = self.window
+        w.updates.state = 'downloading'
+        with patch.object(QApplication, 'isSavingSession', return_value=True):
+            self.assertTrue(w.close())
+        self.assertIsNone(w.update_quit_prompt)
+        self.assertTrue(w.updates.cancelled.is_set())
+
+    def test_market_checks_on_launch_and_offers_manual_refresh_on_prices(self):
         self.assertTrue(self.window.service.refresh_snapshot)
-        self.assertEqual(self.window.service.interval,self.window.ttl)
-        self.window.ttl_combo.setCurrentIndex(0)
-        self.assertEqual(self.window.service.interval,300)
-        self.assertFalse(hasattr(self.window,'bulk_check'))
+        self.assertEqual(self.window.search_panel.market_refresh.text(), 'Refresh market')
+        self.assertFalse(hasattr(self.window,'ttl_combo'))
 
     def test_lost_game_area_hides_labels_and_stops_price_requests(self):
         self.window.on_reading(self.reading(shop_hover=True))
@@ -1654,6 +1799,104 @@ class ContextUiTests(unittest.TestCase):
         self.window.recovery_button.click()
         self.assertEqual(self.window.reader.starts, 1)
 
+    def prepare_display_mismatch(self):
+        from types import SimpleNamespace
+        from price_lens.ui_components import display_labels
+        from PySide6.QtCore import QSignalBlocker
+
+        w = self.window
+        w.timer.stop()
+        w.resize(524, 898)
+        w.screens = [
+            SimpleNamespace(name=lambda i=i: f'output-{i}', devicePixelRatio=lambda: 1,
+                            availableGeometry=lambda i=i: QRect(1920 * i, 0, 1920, 1080),
+                            geometry=lambda i=i: QRect(1920 * i, 0, 1920, 1080))
+            for i in range(3)
+        ]
+        with QSignalBlocker(w.monitor):
+            w.monitor.clear()
+            for i, title in enumerate(display_labels(w.screens)):
+                w.monitor.addItem(title, i)
+            w.monitor.setCurrentIndex(2)
+        w.screen_index = 2
+        w.reader.stream = SimpleNamespace(workspace_cropped=False)
+        w.show()
+        w.update_capture_controls()
+        self.app.processEvents()
+        self.enterContext(patch.object(LensWindow, "screen", lambda panel: panel.screens[1]))
+        self.enterContext(patch('price_lens.ui.uses_system_picker', return_value=True))
+        image = QImage(1920, 1080, QImage.Format.Format_RGBA8888)
+        image.fill(QColor('#26445c'))
+        painter = QPainter(image)
+        painter.drawImage(1380, 65, w.grab().toImage())
+        painter.end()
+        w.reader.image = image
+        return w
+
+    def test_same_size_portal_share_realigns_once_without_closing_the_stream(self):
+        w = self.prepare_display_mismatch()
+        panel_image = w.reader.image
+        w.reader.last_frame = 5.
+        w.on_pointer(3065, 351)
+        self.assertIsNone(w.reader.pointer)
+        with patch('price_lens.ui.time.monotonic', return_value=5.1):
+            w.align_shared_display()
+            w.align_shared_display()
+        self.assertEqual(w.screen_index, 2)
+        w.reader.last_frame = 6.
+        with patch('price_lens.ui.time.monotonic', return_value=6.1):
+            w.align_shared_display()
+            w.align_shared_display()
+        self.assertEqual((w.screen_index, w.monitor.currentIndex()), (1, 1))
+        self.assertEqual(w.settings.values['monitor-name'], 'output-1')
+        self.assertEqual(w.reader.starts, 1)
+        self.assertEqual(w.reader.pauses, [])
+        self.assertIsNone(w.reader.pointer)
+        self.assertEqual(w.mode, 'live')
+        self.assertTrue(w.capture_starting)
+        w.reader.image = panel_image
+        w.on_pointer(3065, 351)
+        self.assertEqual(w.reader.pointer, (1145, 351))
+
+    def test_portal_geometry_alone_cannot_select_a_screen(self):
+        w = self.prepare_display_mismatch()
+        with patch.object(w.shared_display.locator, 'rectangle', side_effect=AssertionError('unexpected scan')):
+            for mode in (True, None):
+                w.reader.stream.workspace_cropped = mode
+                w.align_shared_display()
+            w.reader.stream.workspace_cropped = False
+            w.reader.crop = QRect(0, 0, 440, 250)
+            w.align_shared_display()
+            w.reader.crop = None
+            w.exp_panel.requested = True
+            w.align_shared_display()
+            w.exp_panel.requested = False
+            with patch('price_lens.ui.uses_system_picker', return_value=False):
+                w.align_shared_display()
+            w.hide()
+            w.align_shared_display()
+        self.assertEqual(w.screen_index, 2)
+        self.assertEqual(w.reader.starts, 0)
+
+    def test_partial_header_and_stale_frames_cannot_redirect_labels(self):
+        w = self.prepare_display_mismatch()
+        def sample(at, age=.1):
+            w.reader.last_frame = at - age
+            with patch('price_lens.ui.time.monotonic', return_value=at):
+                w.align_shared_display()
+        sample(1.)
+        sample(2., age=1.4)
+        sample(3.)
+        self.assertEqual(w.screen_index, 2)
+        painter = QPainter(w.reader.image)
+        painter.fillRect(QRect(w.monitor.mapTo(w, QPoint()), w.monitor.size()).translated(1380, 65),
+                         QColor('#26445c'))
+        painter.end()
+        sample(4.)
+        sample(5.)
+        self.assertEqual(w.screen_index, 2)
+        self.assertEqual(w.reader.starts, 0)
+
     def test_changing_display_stops_the_old_source_without_opening_another_picker(self):
         from types import SimpleNamespace
         self.window.screens.append(SimpleNamespace(name=lambda:'Other',geometry=lambda:QRect(800,0,800,800),devicePixelRatio=lambda:1))
@@ -1806,7 +2049,8 @@ class ContextUiTests(unittest.TestCase):
         self.assertFalse(hasattr(self.window,'display_map'))
         self.window.monitor.setCurrentIndex(0)
         self.assertIsNotNone(self.window.screen_index)
-        self.assertEqual([self.window.tabs.tabText(i) for i in range(3)],['Prices','EXP/Meso Tracking','Translation'])
+        self.assertEqual([self.window.tabs.tabText(i) for i in range(self.window.tabs.count())],
+                         ['Prices','Training','Database'])
         self.assertEqual(self.window.search_panel.parentWidget(),self.window.prices_page)
         self.assertFalse(self.window.exp_enabled)
         for i in range(3):

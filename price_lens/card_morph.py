@@ -59,8 +59,8 @@ def capture_card(widget,root,pixels):
 
 
 class CardMorph:
-    def __init__(self,before,after,old,new,host):
-        self.old=old;self.new=new;self.colour=background(host)
+    def __init__(self,before,after,old,new,host,*,colour):
+        self.old=old;self.new=new;self.colour=colour
         self.style=QFrame(host);self.style._motion_style_only=True;self.style.setObjectName('card');self.style.hide()
         self.before=self.erased(before,old);self.after=self.erased(after,new)
 
