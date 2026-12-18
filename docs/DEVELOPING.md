@@ -150,7 +150,7 @@ For a separate usage-counter deployment, see [usage count](USAGE_COUNT.md).
 | Tools | Purpose |
 | --- | --- |
 | `download_runtime.py`, `build_market_helpers.py` | Obtain pinned inputs and build the platform market helper. |
-| `package_common.py`, `package_linux.py`, `package_windows.py`, `trim_runtime.py` | Stage the application and notices, then trim unused runtime files. |
+| `package_common.py`, `package_linux.py`, `package_windows.py`, `trim_runtime.py` | Stage the application and notices, then trim unused runtime files. Source-only JavaScript fixtures run under `scripts/tests` with QtQml. |
 | `build_linux_packages.py`, `build_windows_installer.py` | Produce Arch, DEB and Windows Setup packages. |
 | `test_arch_package.py`, `test_linux_packages.py`, `test_windows_installer.py` | Check install, upgrade, uninstall and installed offline behavior in isolated environments. |
 | `qa_common.py`, `windows_stage.py` | Select exact QA artifacts, isolate test desktops, report migration coverage and reject incomplete Windows release stages. |
