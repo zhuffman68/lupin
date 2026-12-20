@@ -28,13 +28,15 @@ class TlsTests(unittest.TestCase):
         context=ssl.create_default_context()
         response=Mock();response.read.return_value=b'{"value": 12}'
         response.__enter__=Mock(return_value=response);response.__exit__=Mock(return_value=False)
-        transport=JsonTransport()
+        transport=JsonTransport(allow=lambda url,*_: 'fixture')
         with patch('price_lens.http_json.make_context',return_value=context), \
              patch('price_lens.http_json.urllib.request.getproxies',return_value={'https':'http://proxy.test:8080'}), \
              patch('price_lens.http_json.urllib.request.proxy_bypass',return_value=False), \
-             patch('price_lens.http_json.urllib.request.urlopen',return_value=response) as fetch:
+             patch('price_lens.http_json.urllib.request.build_opener') as opener:
+            fetch=opener.return_value.open
+            fetch.return_value=response
             self.assertEqual(transport.get('https://items.test/catalog'),{'value':12})
-        self.assertIs(fetch.call_args.kwargs['context'],context)
+        self.assertIs(opener.call_args.args[1]._context,context)
         self.assertEqual(context.verify_mode,ssl.CERT_REQUIRED)
 
     def test_certificate_failure_has_a_specific_user_message(self):

@@ -604,25 +604,22 @@ class LensWindow(QMainWindow):
 
     def update_database_settings(self):
         if not hasattr(self,'database_update_button'):return
-        reference=self.reference;state=reference.store.metadata();stamp=state.get('checked_at')
+        from .database_feed import describe
+        reference=self.reference
+        state=reference.store.metadata()
         self.database_update_button.setEnabled(not reference.busy)
-        self.database_update_button.motion.set_busy(reference.busy, failed=bool(
-            reference.error or reference.availability_error or reference.drop_error
-            or reference.drop_pack_error or getattr(reference,'sources_error','')))
-        if reference.busy:message='Checking for updates…'
-        elif reference.error:message='Update check unavailable · saved data kept'
-        elif stamp:
-            from datetime import datetime
-            message=('Database updated' if reference.core_changed else 'Reference data is up to date')+' · checked '+datetime.fromtimestamp(stamp).strftime('%b %d, %H:%M')
-        else:message='Not checked yet'
-        if reference.availability_error or reference.drop_error or reference.sources_error:message+=' · some source indexes unavailable'
-        if pack:=state.get('drop_pack'):
-            message+=f"\nDrop pack r{pack['revision']} · {pack['published_on']}"
-            if reference.drop_pack_error and not reference.busy:message+=' · saved copy kept'
-            elif not reference.busy and (getattr(reference,'remote_pack_revision',None) or pack['revision'])<pack['revision']:
-                message+=' · newer local copy'
-        elif reference.drop_pack_error and not reference.busy:message+='\nDrop pack unavailable'
-        self.database_update_status.setText(message)
+        failed=bool(reference.error or reference.availability_error or reference.drop_error
+                    or reference.drop_pack_error or reference.sources_error or reference.feed_error)
+        self.database_update_button.motion.set_busy(reference.busy,failed=failed)
+        message,details=describe(state,reference.busy,reference.feed_error or reference.error)
+        if reference.availability_error:
+            message+='\nSome local sources are unavailable'
+        heading,_,summary=message.partition('\n')
+        self.database_update_heading.setText(heading)
+        self.database_update_heading.setToolTip(details)
+        self.database_update_status.setText(summary)
+        self.database_update_status.setVisible(bool(summary))
+        self.database_update_status.setToolTip(details)
 
     def configure_shortcuts(self,focus='prices'):
         if focus not in ('prices','exp'):focus='prices'
@@ -950,7 +947,7 @@ class LensWindow(QMainWindow):
         standards_changed = standards != self.standard_items
         self.standard_items = standards
         state=self.reference.store.metadata();count=self.reference.store.released_counts()['items']
-        signature=(id(self.catalog),state.get('manifest'),count)
+        signature=(id(self.catalog),state.get('manifest'),count,(state.get('database_feed') or {}).get('revision'))
         if signature!=self.reference_catalog_signature:
             self.reference_catalog_signature=signature;catalog=self.reference.store.catalog(self.catalog)
             self.search_panel.set_catalog(catalog,preserve=True);self.database_panel.set_catalog(catalog)

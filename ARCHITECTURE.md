@@ -1209,9 +1209,47 @@ Programs install to `/opt/lupin` or `%LOCALAPPDATA%\\Programs\\Lupin`; launchers
 
 Database is the third tab, with Items / Monsters / Skills / Maps / Quests and local prefix search. Items start with category tiles, then subcategories and weapon types. Skills start with illustrated job families and job lists. Search stays available at each depth; Back restores category, query, scroll position and the selected entry's subpage/rank. Main and subnavigation tabs are centered and use the shared selected/hover colors. `reference_widgets.py` provides fixed-geometry list/tile rows, nearby-image demand and interruptible forward/back slides. Search uses the same content fade as Prices.
 
-`reference_data.py` stores verified source blobs, entities and FTS5 in per-user SQLite WAL storage. `reference_service.py` checks the OSMS Classic World version/hash manifest on launch and daily. Changed items/cash/monsters/skills/maps files replace one complete generation atomically. Wrong-world, hash, count, shape, duplicate and identity failures keep last-good records. Raw client presence does not make a record browsable.
+The [database publisher](docs/DATABASE_UPDATES.md) runs every six hours
+on GitHub Actions, on demand and when publisher inputs change on main.
+`scripts/collect_database.py` reads the OSMS manifest, reuses unchanged
+catalog files, and evaluates independent secondary sources. It keeps
+known identity bindings when an index is unavailable. Newly reported
+sales can confirm circulation via the existing public market archive.
+Measurements can advance only for unambiguous reviewed monster/item
+pairs with valid sample counts. Missing identities and conflicting
+observations go to the review report.
 
-`reference_availability.py` imports positive evidence from NiaMeowDB's sourced release indexes and its never-sold cosmetic exclusion, with exact canonical ID/name matching, future-date/closed-test rejection and explicit GM/test/unreleased exclusions. Monster identity also matches level/HP; duplicate encounter variants do not inherit the ordinary monster's status. Validated MesoWatch snapshots can confirm circulation only with exact names/IDs/world, a positive observed-sale sample and a sale since Founder's Access. Catalog membership, client on-sale flags and undated prices are not evidence. Positive records remain after a sale/event ends; ID/name changes invalidate their join. Release indexes refresh daily with bounded pagination and normal error backoff; saved proofs work offline. Known scheduled content requires a verified release update rather than automatically unlocking on a calendar date. This is a conservative sourced view, not an authoritative complete release registry.
+Database HTTP requests are limited to reviewed HTTPS paths in
+`source_policy.py`, including redirect destinations. The collector
+serializes requests with a two-second gap per provider. A 403 or 429
+pauses the provider across requests and subsequent scheduled runs.
+The desktop JSON transport persists its own pauses in the cache.
+Image requests are OSMS-only, reject cross-origin redirects and stop
+pending work on a denial. These controls cover reference data traffic.
+The native market web view, installer and usage counter are separate.
+See [source controls](docs/DATABASE_UPDATES.md#source-controls).
+
+The publisher creates a new temporary database with the client validator
+before advancing the dedicated `database-data` branch. A single Git commit
+publishes content-addressed files, manifest and health report. A check
+can advance its timestamp without incrementing the data revision. The
+read-only PR review cannot publish.
+
+`database_feed.py` reads a bounded manifest on launch, every six hours
+and on demand. The client verifies the hashes of its local payloads
+and downloads only changed or missing files from a fixed HTTPS origin.
+The accepted build, lookup index, reviewed relationships, shared
+observations, release evidence, maps and progress metadata commit
+together in the reference store. A stale, invalid, cancelled or
+unavailable download preserves saved data. Retries back off from
+15 minutes to six hours. A fresh installation can bootstrap directly
+from the OSMS manifest and bundled pack if GitHub is unavailable.
+Saved local reports, personal notes and training records remain separate.
+
+The older community parsers are inactive. Existing local records retain source credit. Confirmed
+availability requires exact identity, excludes test content and respects
+scheduled event gates. Catalog presence alone does not grant availability.
+[Source health audit](VERIFICATION.md#database-update-audit--december-20-2026).
 
 The bundled drop pack also carries dated release confirmations for exact item,
 monster, map and quest records. `ReferenceStore` stores those claims with the
@@ -1222,11 +1260,13 @@ newer bundled pack stays active while the shared copy is an older revision.
 
 `reference_recipes.py` verifies the optional recipe payload against that same manifest and derives only exact, reachable scroll/catalyst outcomes, using the documented crafting cap and already-released ingredients/base/catalyst. User-confirmed sightings have separate provenance. Fresh native item observations can add `screen` evidence only after exact raw identity and current game/panel pixel checks; aliases, presentation retention and manual searches do not qualify. The raw OCR catalog remains separate from the released search catalog. Already-known observations avoid writes and new identities coalesce catalog refreshes. Neither source creates a market price.
 
-Wiki Cargo observations refresh daily. Their own monster/drop/item joins must match canonical IDs and names; sampled percentages/counts/version/date/interval remain attached. `reference_community.py` supplements a selected ordinary item/monster, cached for 24 hours with a 30-minute error cache. Cash entries have neither generic drop controls nor generic drop requests. Votes never become rates. Related item/monster rows must also have release evidence. Two single-thread reference workers use cancellable requests and GUI-thread result delivery; idle browsing does not poll.
+Earlier Wiki Cargo observations and saved community records remain
+available locally. Selecting a monster or item reads cached relationships.
+No automated requests to NiaMeowDB, the retired wiki or GMS Hub are
+enabled, including when the primary database is unavailable.
 
 `reference_drop_pack.py` decodes the bundled, size-bounded Classic World feed.
-The existing reference worker checks the fixed Lupin GitHub path on launch and
-daily or from Settings. SQLite replaces the revision, direct drops, reward-box
+The publisher validates the pack and the reference worker checks its digest in the shared manifest. SQLite replaces the revision, direct drops, reward-box
 rows, acquisition notices and release corrections in one transaction. Lookups check canonical
 identities and release evidence. Cash notices also check the item's Cash flag
 and retain the date and source of each rotation. Official and firsthand reports
@@ -1253,12 +1293,10 @@ keep their intervals. Votes and mirrors cannot establish a second independent
 measurement. Historical event, disputed, observed, official and reported
 states use text, color and hover details.
 
-`workbook_ui.py` offers one direct public English workbook download or file
-selection. The opt-in automatic check uses a separate daily deadline and
-never approves changes. Review lists additions, changes and removals. The
-worker writes only after Apply, rechecks the saved file fingerprint and uses
-a temporary file in the destination directory. Successful saves rebuild
-the per-user index on the worker and refresh open cards on the GUI thread.
+`workbook_ui.py` accepts a user-selected local file and requires
+explicit review. Old download preferences are ignored. The worker
+checks the file fingerprint and replaces only the user's workbook.
+
 The private workbook, notes and pickup journal are outside the shared pack.
 `scripts/review_drop_sources.py` compares the public catalog, reviewed
 baseline, wiki observations and optional previous revision without publishing.
@@ -1322,6 +1360,24 @@ layers; another row's update cannot rewind a settled price. Only visible history
 thumbnails enter image demand. Market references are
 local snapshot reads, with large rolling prices and muted expired values. History
 is cleared on application exit and has no persistent file.
+
+Quest titles, rewards and requirements come from the current catalog.
+The reviewed quest registry and UTC gates work offline. The publisher
+reports new and renamed IDs for review without scraping quest indexes.
+
+The optional `quest_index` in the GitHub data pack populates
+`reviewed_quests`. Titles must match the current catalog ID and exact
+name. The pack digest and lookup index change in the same transaction.
+An older installation can adopt this section from a previously downloaded
+revision. FTS includes the title, region, native chain and reviewed alias.
+The store rebuilds quest search rows on schema migration, pack update and
+catalog replacement. Aliases add search terms only.
+
+The `release_evidence` view gates scheduled events by UTC date, including
+early claims from other sources. A separate local Qt timer refreshes
+open pages at release without a network request. Released events remain
+searchable after they end. Automatic companion records have no separate
+entry. See [quest sources](docs/DATABASE_SOURCES.md#quests-maps-and-images).
 
 NPC and quest bulk files join the existing validated reference generation. A
 cached old manifest that lacks these files triggers only the missing downloads.
@@ -1532,7 +1588,10 @@ delay or guessed item identity is used to hide cursor animation.
 
 ## Named item sources
 
-`reference_sources.py` imports one bounded public NPC-shop page daily. An exact canonical icon ID and name must match the local item, and the NPC ID/name must match its local entry. Published shop prices remain NPC purchase costs, never market references or historical shop asking prices. Selected-item reward-box relationships use separately verified public item-index bindings for both the item and box. Successes/empty results cache for a day, failures for 30 minutes, and failed updates preserve last-good rows. These calls retrieve database relationships, not individual market prices. Sources sort named shops and boxes first, use compact image rows, and navigate to proven NPC/item entries. Raw versioned reference payloads remain hash-verified and unchanged; conservative scroll-family corrections apply only to the local presentation records.
+The publisher matches open Classic Maple Wiki shop reports to
+unambiguous OSMS NPCs and items, requiring a matching shop location.
+A reported shop has no inferred price. Existing local shop prices remain
+separate from market prices. No live stock or box scraping runs.
 
 Sources uses a per-generation index of the verified local recipe payload. Visible
 crafting rows batch exact, released ingredient and output lookups and share the

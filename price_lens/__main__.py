@@ -67,6 +67,8 @@ def main():
         return 0 if request("activate") else 1
     app.setWindowIcon(app_icon(root))
     cache = args.cache or cache_directory() / "prices.sqlite"
+    from .http_json import configure_source_pauses
+    configure_source_pauses(cache_directory())
     from .kde_window_policy import ensure_kde_window_policy
     ensure_kde_window_policy(app.platformName(), cache_directory())
     try:

@@ -22,15 +22,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Compare public data without publishing
-        shell: bash
+      - name: Validate pack and source policy offline
         run: |
-          set -euo pipefail
-          args=()
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            git show HEAD^1:price_lens/resources/classic-drop-pack-v1.json > "$RUNNER_TEMP/prior.json"
-            args+=(--previous-pack "$RUNNER_TEMP/prior.json")
-          fi
-          trap 'echo "</pre>" >> "$GITHUB_STEP_SUMMARY"' EXIT
-          echo "<pre>" >> "$GITHUB_STEP_SUMMARY"
-          python3 -B scripts/review_drop_sources.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -B -m unittest scripts.tests.test_database_feed scripts.tests.test_source_policy -v
+          python3 -B -c 'from price_lens.reference_drop_pack import PACK_FILE, decode_drop_pack; print(decode_drop_pack(PACK_FILE.read_bytes()).revision)'

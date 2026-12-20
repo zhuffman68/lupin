@@ -21,7 +21,7 @@ def blob(name):
     if name=='items.json':return [dict(id=1001,name='Ore')]
     if name=='quests.json':return [dict(id=100,name='Find Ore',region='Town')]
     if name=='maps.json':return [dict(id=20,name='Town')]
-    if name=='npcs.json':return [dict(id=30,name='Shopkeeper')]
+    if name=='npcs.json':return [dict(id=30,name='Shopkeeper',maps=[20])]
     return [dict(id=1,name='Skill')]
 
 
@@ -35,10 +35,12 @@ def publication():
     group=dict(source_name='test source',source_url='https://example.org/',checked_on=day,
                evidence='reference',monster=dict(id=2,name='Mushroom'),items=[dict(id=1001,name='Ore')])
     files['pack.json']=feed.encode(dict(market=feed.WORLD,revision=1,published_on=day,
-                                        schema_version=1,reports=[group]))
-    files['availability.json']=feed.encode([[kind,i,feed.binding(kind,catalog[kind][i]),'nia-release']
-                                          for kind,i in [('items',1001),('monsters',2),('maps',20),('quests',100)]])
-    files['shops.json']=feed.encode([[30,1001,20,12,feed.shop_key(catalog,30,1001,20)]])
+                                        schema_version=1,reports=[group],
+                                        quest_index=[dict(source_name='test',source_url='https://example.org/',
+                                        evidence='reference',checked_on=day,entries=[dict(id=100,name='Find Ore')])]))
+    files['availability.json']=feed.encode([[kind,i,feed.binding(kind,catalog[kind][i]),'market' if kind=='items' else 'reviewed']
+                                          for kind,i in [('items',1001),('monsters',2),('maps',20)]])
+    files['shops.json']=feed.encode([[30,1001,20,None,feed.shop_key(catalog,30,1001,20)]])
     files['observations.json']=feed.encode([[2,1001,100,5,day,'test']])
     files['map_manifest.json']=feed.encode({'000000020':'d'*32})
     files['portals.json']=feed.encode({'000000020':[]})
@@ -72,7 +74,7 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(len(self.calls),15)
         self.assertTrue(self.store.available('quests',100))
         self.assertEqual(self.store.drops_for('monsters',2)[0]['rate'],5)
-        self.assertEqual(self.store.sources_for(1001)[0]['price'],12)
+        self.assertIsNone(self.store.sources_for(1001)[0]['price'])
         self.calls.clear()
         self.assertFalse(feed.refresh(self.store,self.fetch,lambda:None))
         self.assertEqual(self.calls,[feed.BASE+'manifest.json'])

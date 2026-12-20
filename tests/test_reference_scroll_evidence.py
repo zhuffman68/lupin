@@ -89,7 +89,7 @@ class ScrollEvidenceTests(unittest.TestCase):
     def test_service_migrates_the_confirmed_item_offline_without_claiming_a_sale(self):
         fetch_json=Mock(side_effect=AssertionError('Migration fetched a price'))
         fetch_bytes=Mock(side_effect=AssertionError('Migration fetched a source'))
-        service=ReferenceService(self.store.path,fetch_json=fetch_json,fetch_bytes=fetch_bytes);self.addCleanup(service.close)
+        service=ReferenceService(self.store.path,fetch_json=fetch_json,fetch_bytes=fetch_bytes,shared_feed=False);self.addCleanup(service.close)
         self.assertTrue(service.store.available('items',2040803))
         self.assertEqual(service.store.evidence('items',2040803)[0]['source'],'user-confirmed')
         fetch_json.assert_not_called();fetch_bytes.assert_not_called()
@@ -97,8 +97,7 @@ class ScrollEvidenceTests(unittest.TestCase):
     def test_background_refresh_applies_recipe_proofs_after_core_verification(self):
         service=SimpleNamespace(store=self.store,fetch_json=lambda url:self.meta if url.endswith('meta.json') else {'cargoquery':[]},
             fetch_bytes=Mock(return_value=self.raw),sources=SimpleNamespace(refresh_shops=Mock()),refresh_drop_pack=Mock(return_value=''))
-        with patch('price_lens.reference_service.AvailabilityLoader.refresh'):
-            self.assertEqual(ReferenceService.refresh(service,RequestToken(),False),{})
+        self.assertEqual(ReferenceService.refresh(service,RequestToken(),False),{})
         self.assertTrue(self.store.available('items',2040803))
         for identity in EXPECTED:self.assertTrue(self.store.available('items',identity))
         service.fetch_bytes.assert_called_once()

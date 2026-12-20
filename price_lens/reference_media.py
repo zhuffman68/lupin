@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor,QImage,QImageReader,QMovie,QPainter
 from PySide6.QtNetwork import QNetworkAccessManager,QNetworkReply,QNetworkRequest
 from PySide6.QtWidgets import QWidget
 from .reference_data import image_url
+from .http_json import USER_AGENT,media_paused,pause_media
 from .motion import enabled
 
 MAX_BYTES=4*1024*1024
@@ -89,12 +90,15 @@ class ReferenceMedia(QObject):
         self.pump()
 
     def pump(self):
+        if media_paused():
+            self.queue.clear()
+            return
         while self.queue and len(self.active)+len(self.processing)<self.concurrency and not self.closed:
             url=self.queue.popleft()
             if url not in self.demand or url in self.active or url in self.processing:continue
             request=QNetworkRequest(QUrl(url));request.setTransferTimeout(10000)
             request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,QNetworkRequest.RedirectPolicy.SameOriginRedirectPolicy)
-            request.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader,'Lupin (Classic World reference images)')
+            request.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader,USER_AGENT)
             reply=self.manager.get(request);reply.setReadBufferSize(MAX_BYTES+1);reply._reference_data=bytearray();self.active[url]=reply
             def receive(reply=reply):
                 reply._reference_data.extend(bytes(reply.readAll()))
@@ -103,6 +107,12 @@ class ReferenceMedia(QObject):
 
     def finish(self,url,reply):
         self.active.pop(url,None)
+        if reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute) in (403,429):
+            pause_media()
+            self.queue.clear()
+            for other in list(self.active.values()):
+                other._reference_cancelled=True
+                other.abort()
         if self.closed:reply.deleteLater();return
         if getattr(reply,'_reference_cancelled',False):reply.deleteLater();self.pump();return
         data=bytes(reply._reference_data)+bytes(reply.readAll()) if reply.error()==QNetworkReply.NetworkError.NoError else b''

@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import NamedTemporaryFile
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
@@ -154,22 +154,6 @@ def review_workbook(workbook,database):
     return WorkbookReview(destination,previous,data,stamp,len(incoming),
                           len({k[0] for k in incoming}),labels(incoming.keys()-old.keys(),incoming),
                           labels(old.keys()-incoming.keys(),old),labels(changed,incoming))
-
-
-WORKBOOK_URL='https://gms-hub.com/xlsx/monsters-en.xlsx'
-
-
-def fetch_workbook(database, fetch, guard=lambda:None):
-    """Download a single published English workbook for a local review."""
-    guard()
-    raw=fetch(WORKBOOK_URL)
-    guard()
-    if not isinstance(raw,bytes) or not raw.startswith(b'PK') or len(raw)>WORKSHEET_LIMIT:
-        raise ValueError('No valid workbook received')
-    with TemporaryDirectory(prefix='lupin-workbook-') as temp:
-        path=Path(temp)/'monsters-en.xlsx'
-        path.write_bytes(raw)
-        return review_workbook(path,database)
 
 
 def apply_workbook(review,guard=lambda:None):

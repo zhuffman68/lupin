@@ -52,11 +52,13 @@ The **Items** panel shows how many items you picked up and your latest pickup. S
 
 ## Database
 
-Browse Classic World **Items, Monsters, Skills, Maps, and Quests**. Search for an entry or explore illustrated categories and jobs.
+Browse Classic World **Items, Monsters, Skills, Maps, and Quests**. Search by questline or individual title, or explore illustrated categories and jobs.
 
 Look up item stats, market prices and recent shop locations in the same item card. Browse monster drops and locations, skill ranks, and quest rewards. Zoom into maps, hover over portal pins to see their destinations, or use **Find portal** to locate an entrance. Downloaded information stays available offline.
 
-For more monster drops, open **Settings → Updates → Drop reports → Check GMS Hub**. Review and apply the English workbook locally. Daily checks are optional. Hover over a drop to see the evidence, including when any percentage was measured.
+Lupin checks for [database updates](docs/DATABASE_UPDATES.md) at launch and every six hours. **Settings → Updates** shows the last check, data revision and source outages. [View the latest report](https://github.com/zhuffman68/lupin/blob/database-data/REVIEW.md).
+
+For local reports, use **Settings → Updates → Drop reports → Import file** with a workbook you have permission to use. Hover over a drop to see its evidence.
 
 ## Installation
 

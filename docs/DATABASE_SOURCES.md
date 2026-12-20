@@ -31,14 +31,10 @@ has ever been obtainable in the live game. The raw records remain cached for
 identity validation; both manual item searches, Database groups and related entries require
 positive release/circulation evidence.
 
-- The public [Nia item browser](https://meowdb.com/msclassic/item-db) supplies its
-  sourced `avail=launch` filter for equipment, use, etc, setup and cash utilities.
-  Cosmetics use its curated `unsold=hide` filter. Requests also exclude Ossyria
-  and closed-test-only content; explicit `cashShopLastSeenIn` flags and future
-  `availableDate` values are independently rejected. An internal provider ID
-  alone never establishes identity: canonical icon ID and English name must match.
-- Monsters use the public index's canonical ID/name/level/HP. Encounter-specific
-  duplicate aliases need their own evidence. GM and test records remain hidden.
+- Earlier NiaDB release facts and reports stay in local storage with
+  their original credit. Lupin no longer requests these indexes. New
+  installations use reviewed map and monster identities, patch notes,
+  exact sales and quest grants. See [source controls](DATABASE_UPDATES.md#source-controls).
 - The [November 18 patch notes](https://www.nexon.com/maplestory/news/update/48255/november-update-forgotten-hollow-patch-notes)
   and [individual quest listings](https://mapleclassic.wiki/wiki/Update:18_November_2026_Forgotten_Hollow#Quests)
   confirm exact game IDs and names in the verified November 18 or later catalog.
@@ -106,8 +102,7 @@ and quests. Matches require the exact catalog ID and name on a generation
 dated on or after the release. Sources include the Darkwood Firefly Earrings
 drop, Zelya’s box and house furnishings, the Happyville reward pools and
 exchanges, and the announced Aurora Stamp coupons. Official drop and box
-descriptions leave probabilities unknown. New Year’s Celebration and Winter
-Box have later start dates and await separate release confirmation.
+descriptions leave probabilities unknown. New Year’s Celebration and Winter Box have scheduled releases in revision 8.
 
 Cash entries show release evidence and dated acquisition sources, including Cash
 Shop rotations and relevant exchanges. Opening one does not request a drop feed.
@@ -123,12 +118,29 @@ whose lowest-ID entry has no artwork.
 
 ## Quests, maps and images
 
-The public [map index](https://meowdb.com/msclassic/maps/all) and
-[quest index](https://meowdb.com/msclassic/quest-tracker/all) confirm exact game
-IDs/names. Known chain/step/class decorations are normalized, never guessed by
-similarity. Developer maps and unconfirmed records stay hidden. Published Hollow
-quest steps and their follow-ups use the same release evidence as the rest of
-Database browsing. The cached API quest fields supply requirements, rewards, quest givers
+Revision 8 includes 420 reviewed IDs alongside the ten quest records in
+the existing release groups. Against the December 17 catalog, 428 quests
+are searchable as of December 20 UTC. The other five raw records include
+two upcoming quests and three internal event or reset records.
+
+The reviewed index covers 332 earlier quest tracker matches, 54 November
+entries, three later steps in the [Perion quest guide](https://ms-classic.com/guides/new-victoria-island-quests-november-update),
+28 quests from the [December quest guide](https://ms-classic.com/guides/new-victoria-island-quests-december-update)
+and the current title of [Light Fingers step three](https://meowdb.com/msclassic/quest-tracker/10629).
+Both the earlier and current titles find that entry. Group names such as
+The Circulation Desk are searchable even where the individual steps have
+different names in the client catalog.
+
+The [Hearth and Hollow schedule](https://gcmaple.com/en/news/49578)
+opens New Year’s Celebration on December 31, 2026 and Winter Box on
+January 6, 2027 at midnight UTC. These are scheduled dates. Released
+quests remain searchable for reference after the event ends. The automatic
+companion rows for Tasty Snowball and Winter Box and the Midnight Rest
+reset record stay out of the public list.
+
+Historical credits include the [NiaDB map index](https://meowdb.com/msclassic/maps/all)
+and [quest index](https://meowdb.com/msclassic/quest-tracker/all). The
+reviewed records are matched against current OSMS IDs and names. The cached API quest fields supply requirements, rewards, quest givers
 and portraits. Items granted when accepting a released quest and items in its
 completion reward pools link back to that quest from Sources. Accepting a quest
 and receiving a completion reward have distinct labels on its Rewards page.
@@ -227,12 +239,8 @@ date and reported interval. It is not presented as an official server chance.
 Unknown rates stay unknown. Currency and no-drop observations are not fake items.
 The public report page is linked from the card.
 
-[NiaMeowDB](https://meowdb.com/msclassic/) supplements the selected item or monster
-with community drop reports. Its monster identity must independently match
-ID/name/level/HP from the public monster table. Its item identity must match the
-exact canonical image ID and name; internal provider IDs alone are insufficient.
-Unmatched or ambiguous rows are omitted. In the checked sample, Green Mushroom
-had 32 combined relationships, and Pan Lid linked back to Green Mushroom.
+Locally stored [NiaDB](https://meowdb.com/msclassic/) reports may appear
+on item and monster cards. Opening these cards does not contact NiaDB.
 
 Community votes are shown as votes in the source tooltip, **never as a percentage**.
 Reports with more negative than positive votes are marked disputed. Where sources
@@ -254,8 +262,10 @@ community reports.
 
 ### Lupin drop pack
 
-Lupin bundles a reviewed pack of monster drops and item sources. It checks the
-same file on GitHub in the background on launch and daily. **Settings → Updates → Check for database
+Lupin bundles reviewed relationships and downloads the
+[shared database](DATABASE_UPDATES.md) at launch and every six hours.
+The database revision tracks the whole publication. Drop pack revisions
+track reviewed author edits separately. **Settings → Updates → Check for database
 updates** can check it immediately. Settings shows the active revision and its
 publication date. A data-only change on that branch can reach an installed
 version that supports the pack without an app update or API key. The bundled
@@ -331,11 +341,15 @@ where available. The display uses the most recent measured sample, preferring
 the original wiki record on equal dates. Multiple reports remain attached
 to one pair. A community vote or a workbook mirror cannot increase a rate.
 
-The GitHub **Review Classic World drops** workflow checks the open wiki
-export and OSMS catalog weekly, on demand and on relevant pull requests.
+The GitHub **Publish Classic World database** workflow checks the catalog,
+release evidence and observations every six hours. Its [review report](https://github.com/zhuffman68/lupin/blob/database-data/REVIEW.md)
+lists gaps and failed sources. The separate **Review Classic World drops**
+workflow tests source controls and the local pack offline. The manual review utility checks the approved exports.
 It compares the pack with public data and a baseline of catalog IDs and
 identity fingerprints. The report flags missing, new, ambiguous or changed
 observations, removed catalog entries, new items and changed monster stats.
+It also compares the reviewed quest titles and IDs with the current catalog
+to flag additions, removals and renames.
 An inaccessible provider produces an incomplete check, never an inferred
 removal. Its token is read-only. Check the report before releasing a new
 version of the data file. To repeat locally, run:
@@ -346,7 +360,7 @@ python scripts/review_drop_sources.py --database /path/to/reference-v1.sqlite --
 ```
 
 The local folder takes Classic Maple Wiki's public `items.json` and
-`monsters.json`. The database option uses only the two verified public
+`monsters.json`. The database option uses only the three verified public
 catalog files. After verifying a new catalog, use
 `--write-baseline scripts/drop-catalog-baseline.json` to advance the
 baseline. Review names, monster variants, quest and event restrictions,
@@ -378,6 +392,11 @@ revise an exclusion when the item becomes available in Classic World.
 monster, map and quest identities. It confirms availability, while acquisition
 links come from reports, boxes or notices with their own evidence. Each claim
 binds to its pack digest, and catalog replacements recheck eligible identities.
+
+`quest_index` supplies sourced exact ID and title pairs. An optional
+`alias` adds a search term for every step in a group. The optional
+`starts_on` field requires an official source and event titles. Existing
+release groups and this section must have disjoint quest IDs.
 
 Check a proposed revision against an existing database before publishing it.
 The audit opens the source read-only and applies the pack to a temporary copy.
@@ -430,14 +449,10 @@ The notes omit reference rates and are separate from the app's distributed files
 
 ### Downloaded monster workbook
 
-Open **Settings → Updates → Drop reports** and select **Check GMS Hub**.
-If the public download is unavailable, **GMS Hub ↗** opens the source
-page. Choose **Download Excel**, then **Import file…**. Both paths preview
-local changes. **Apply** replaces only the imported workbook, validates the
-new copy and refreshes open cards. The optional daily check starts off.
-When enabled, it checks after a catalog is available and a day has passed
-since the last download attempt. Changes wait for review. A failed request
-or an older workbook keeps the current data. No private records are shared.
+Open **Settings → Updates → Drop reports → Import file** to review an
+English worksheet you have permission to use. No automated downloads
+run. See [GMS Hub terms](https://gms-hub.com/en/terms/). Apply replaces
+only the local workbook and refreshes open cards.
 
 The **Drop journal** under Training History groups saved receipts by map.
 Possible indicates a single spawn identity in the public map data. Listed
@@ -473,14 +488,14 @@ as the November 30 export. The new star reports come from drop pack revision 5.
 
 ## Refresh and offline behavior
 
-- Check the bulk manifest asynchronously on launch and daily; download changed
-  files only, then replace the complete validated generation atomically.
-- Refresh the Wiki observation table daily. Preserve the last-good generation on
-  malformed, empty-after-nonempty, failed or cancelled updates.
-- Release indexes refresh daily. Positive historical evidence remains after a sale ends.
-- Supplementary reports are fetched only for an explicitly selected ordinary item/monster,
-  then cached for 24 hours (30 minutes for a failed lookup). Idle or repeated
-  selection does not poll. The update check is in Settings; it compares the manifest without forcing unchanged files or still-fresh source indexes to download again.
+- Check the public manifest on launch, on demand and every six hours.
+  Verify changed files before applying one database transaction.
+- Retain prior measurements and public release matches on source failures.
+  Keep the last working database after invalid, failed or cancelled updates.
+- Publish newer validated samples for established pairs. Unknown relationships,
+  variant conflicts and changed identities are listed for review.
+- Opening a source or monster card reads local records. The publisher
+  checks permitted public exports and retains good data on errors.
 - Cache images for 30 days, misses for six hours; use at most four downloads,
   eight MiB/128 native decoded images and 64 MiB/1,024 files on disk. Visible rows precede nearby thumbnail prefetch; up to twelve landing icons can warm in the background. Obsolete requests are cancelled without being cached as misses. Only one selected monster animation plays; hidden/minimized or reduced-motion views pause it.
 - Market cards read the existing full-market snapshot. Browsing Database never
@@ -504,9 +519,11 @@ rewards. Both exact item IDs are searchable and link to the box in Sources.
 The other four boss sacks still need release evidence independently of their
 records in the client export.
 
-The public [Nia NPC shop list](https://meowdb.com/msclassic/npc-shops) supplies named inventories, locations and published purchase prices. Lupin checks canonical item icon IDs and names and verifies the NPC identity. Both published icon URL formats are supported, with explicit name aliases for the two arrow types and Subi Throwing Stars. An equipment name ending in `(M)` or `(F)` matches only when the icon ID and the catalog's gender agree. On November 20, all 44 rows for Luma, Torin and Nyroth matched the November catalog. Those launch inventory entries fill missing rows when the live index is offline. Refreshes can replace them with newer published data. NPC prices are displayed separately from market references and player shop asking prices.
-
-Selected item pages may also publish player-reported reward boxes, for example [Green Bamboo Hat](https://meowdb.com/msclassic/item-db/790). Both ends require a fresh matching public index binding before a box is linked to a canonical database entry. Box relationships are reports, not drop rates. Shops refresh daily; selected-item source checks cache successful/empty results for a day and errors for 30 minutes. Failures preserve matching last-good relationships.
+The historical [NiaDB NPC shop list](https://meowdb.com/msclassic/npc-shops)
+is credited on earlier priced entries. The publisher uses [Classic Maple
+Wiki open data](https://classicmaple.wiki/contributing/#open-data) for
+new stock reports, with exact location and item checks. No price is
+inferred from a listing. Reward boxes come from reviewed or saved rows.
 
 ## Crafting sources
 

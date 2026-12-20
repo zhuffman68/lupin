@@ -10,6 +10,8 @@ on:
       - 'scripts/database-baseline.json'
       - 'scripts/collect_database.py'
       - 'price_lens/database_feed.py'
+      - 'price_lens/http_json.py'
+      - 'price_lens/source_policy.py'
       - '.github/workflows/database.yml'
 
 concurrency:
@@ -29,7 +31,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify database and publisher contracts
-        run: python3 -B -m unittest discover -s scripts/tests -p 'test_database_feed.py' -v
+        run: |
+          python3 -B -m unittest scripts.tests.test_database_feed scripts.tests.test_source_policy -v
       - name: Load published data from its own branch
         shell: bash
         run: |
@@ -63,8 +66,23 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- manifest.json files README.md REVIEW.md
+          if [[ -f paused.json ]]; then git add -- paused.json; fi
           if ! git diff --cached --quiet; then
             git commit -m "Check Classic World data and publish verified changes"
             git -c credential.helper='!gh auth git-credential' push origin HEAD:refs/heads/database-data
           fi
-        # The data branch never runs release jobs or updates the installer tag.
+      - name: Preserve a provider pause even when validation fails
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lupin-data" || exit 0
+          [[ -f paused.json ]] || exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- paused.json
+          if ! git diff --cached --quiet -- paused.json; then
+            git commit -m "Pause denied data provider" --only -- paused.json
+            git -c credential.helper='!gh auth git-credential' push origin HEAD:refs/heads/database-data
+          fi

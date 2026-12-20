@@ -75,6 +75,13 @@ def facts(layout,values):
     grid.setColumnStretch(0,1);layout.addLayout(grid)
 
 
+
+def shop_price_label(row):
+    if row.get('price') is None:
+        return 'Reported shop · price unknown'
+    return f"Shop · {row['price']:,} mesos"
+
+
 class EntryDetails(QFrame):
     media_changed=Signal()
 
@@ -252,7 +259,7 @@ class EntryDetails(QFrame):
         for row in rows:
             location=relationship(self.store,'maps',row.get('map_id'),'Shop location')
             if location and location not in locations:locations.append(location)
-            item=relationship(self.store,'items',row['item_id'],f"Shop · {row['price']:,} mesos")
+            item=relationship(self.store,'items',row['item_id'],shop_price_label(row))
             if item:items.append(item)
         if locations:heading(layout,'Location');self.add_list(layout).populate(locations)
         heading(layout,'Shop inventory');self.add_list(layout).populate(items)
@@ -328,7 +335,10 @@ class EntryDetails(QFrame):
             for caption,value in numbers:totals.addWidget(text(value+' '+caption,16,'#ead1a8',True))
             totals.addStretch();body.addLayout(totals)
         if records:self.add_list(body).populate(records)
-        source=QPushButton('Quest source ↗');source.setObjectName('quiet');source.clicked.connect(lambda:self.panel.source_requested.emit('https://meowdb.com/msclassic/quest-tracker/'+str(self.entry.id)))
+        evidence=self.store.evidence('quests',self.entry.id)
+        url=next((proof['url'] for proof in evidence if proof.get('url','').startswith('https://')),
+                 'https://osmsdataexplorer.com/data/api/v1/quests.json')
+        source=QPushButton('Quest source ↗');source.setObjectName('quiet');source.clicked.connect(lambda:self.panel.source_requested.emit(url))
         layout.addWidget(source,0,Qt.AlignmentFlag.AlignLeft)
 
     def map(self,layout):
@@ -442,7 +452,7 @@ class EntryDetails(QFrame):
                 records.append(self.notice_source(row,today));continue
             kind='npcs' if row['kind']=='npc' else 'items';source=self.store.entry(kind,row['id'])
             if source is None:continue
-            if row['kind']=='npc':detail=f"Shop · {row['price']:,} mesos"
+            if row['kind']=='npc':detail=shop_price_label(row)
             elif row.get('evidence')=='official':detail='Reward box · official notice'
             else:detail='Reward box · player reported'
             records.append(dict(key=('source',row['kind'],row['id']),target=source[0].key if self.store.available(*source[0].key) else None,

@@ -413,8 +413,11 @@ class ReferenceRefreshTests(unittest.TestCase):
 
     def setUp(self):
         self.folder=tempfile.TemporaryDirectory();self.addCleanup(self.folder.cleanup);self.meta,self.payloads=generation();self.calls=[]
-        release_patch=patch('price_lens.reference_service.AvailabilityLoader.refresh',lambda loader,token,force=False:allow_fixture(loader.store))
-        release_patch.start();self.addCleanup(release_patch.stop)
+        original=ReferenceStore.replace
+        def fixture(store,*args,**kwargs):
+            original(store,*args,**kwargs)
+            allow_fixture(store)
+        self.enterContext(patch.object(ReferenceStore,'replace',fixture))
         def fetch_json(url):
             self.calls.append(url)
             if url==API+'meta.json':return deepcopy(self.meta)
@@ -425,7 +428,7 @@ class ReferenceRefreshTests(unittest.TestCase):
             if url.endswith('/npc-shops'):
                 return b'<div><a href="/msclassic/npcs/103">Jane</a>Launch prices<table><tr><td><img src="/msclassic/api/assets/icons/1001"></td><td><a href="/msclassic/item-db/991">Leaf Earrings</a></td><td>2,000 mesos</td></tr></table></div>'
             return self.payloads[url.rsplit('/',1)[1]]
-        self.service=ReferenceService(Path(self.folder.name)/'reference.sqlite',fetch_bytes=fetch_bytes,fetch_json=fetch_json)
+        self.service=ReferenceService(Path(self.folder.name)/'reference.sqlite',fetch_bytes=fetch_bytes,fetch_json=fetch_json,shared_feed=False)
         self.addCleanup(self.service.close)
 
     def test_initial_download_then_only_manifest_until_a_file_or_report_interval_changes(self):
@@ -477,15 +480,17 @@ class ReferenceRefreshTests(unittest.TestCase):
         self.assertEqual(s.store.value('drop_pack')['revision'],4)
         self.assertEqual(len(s.store.drops_for('items',1001)),1)
 
-    def test_drop_pagination_is_bounded_and_malformed_refresh_keeps_the_good_table(self):
-        s=self.service;s.refresh(RequestToken(),False)
-        s.fetch_json=lambda url:self.meta if url==API+'meta.json' else {'error':'temporary'}
-        self.assertIn('drops',s.refresh(RequestToken(),True));self.assertEqual(len(s.store.drops_for('items',4001)),1)
-        s.fetch_json=lambda url:self.meta if url==API+'meta.json' else {'cargoquery':[]}
-        self.assertIn('drops',s.refresh(RequestToken(),True));self.assertEqual(len(s.store.drops_for('items',4001)),1)
+    def test_bootstrap_and_forced_refresh_only_request_approved_exports(self):
+        from price_lens.source_policy import provider
+        self.service.refresh(RequestToken(),False)
+        self.service.refresh(RequestToken(),True)
+        self.assertTrue(all(provider(url) in ('github','osms') for url in self.calls))
+        self.assertFalse(self.service.extra.enabled)
+        self.assertFalse(self.service.sources.enabled)
+        self.assertFalse(any('meowdb' in url for url in self.calls))
 
     def test_failed_core_refresh_preserves_search_and_valid_drop_reports(self):
-        s=self.service;s.refresh(RequestToken(),False);s.fetch_json=lambda url:{'schema_version':9}
+        s=self.service;s.refresh(RequestToken(),False);s.store.save_drops([report()]);s.fetch_json=lambda url:{'schema_version':9}
         self.assertIn('core',s.refresh(RequestToken(),False));self.assertEqual(s.store.search('items','leaf')[1],1)
         self.assertEqual(len(s.store.drops_for('items',4001)),1)
 
@@ -505,7 +510,7 @@ class ReferenceRefreshTests(unittest.TestCase):
             time.sleep(.001)
         self.assertEqual(finished,[threading.get_ident()]);self.assertFalse(self.service.busy)
         self.assertEqual(self.calls.count(API+'meta.json'),1)
-        self.assertEqual(self.service.timer.interval(),86400000)
+        self.assertEqual(self.service.timer.interval(),6*60*60*1000)
 
     def test_closing_inflight_update_discards_late_results(self):
         entered=threading.Event();release=threading.Event();finished=[]

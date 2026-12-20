@@ -19,7 +19,7 @@ from price_lens.reference_data import ReferenceStore
 from price_lens.reference_drop_notes import DROP_WORKBOOK_FILE,load_local_drop_notes
 from price_lens.reference_drop_pack import decode_drop_pack,PACK_FILE
 from price_lens.reference_service import ReferenceService
-from price_lens.reference_workbook import review_workbook,apply_workbook,fetch_workbook
+from price_lens.reference_workbook import review_workbook,apply_workbook
 from price_lens.workbook_ui import WorkbookImport
 from test_reference import generation,allow_fixture,report,pack_bytes,documents
 
@@ -100,35 +100,40 @@ class DropTests(unittest.TestCase):
         before=review.destination.read_bytes()
         with self.assertRaises(ValueError):apply_workbook(review)
         with self.assertRaises(ValueError):review_workbook(excel(path,'2026-11-29'),self.path)
-        with self.assertRaises(ValueError):fetch_workbook(self.path,lambda url:b'<html>offline</html>')
+        path.write_bytes(b'<html>offline</html>')
+        from zipfile import BadZipFile
+        with self.assertRaises(BadZipFile):review_workbook(path,self.path)
         self.assertEqual(review.destination.read_bytes(),before)
         self.store.local_drop_notes=load_local_drop_notes(self.path)
         row,=self.store.drops_for('items',1001)
         self.assertEqual(row['origin'],'workbook')
         self.assertEqual(describe(row,'2026-12-18')[0],'Reported')
 
-    def test_optional_daily_download_requires_review_and_updates_open_store(self):
+    def test_workbook_import_is_local_even_with_legacy_automatic_preferences(self):
         service=ReferenceService(self.path)
         self.addCleanup(service.close)
         parent=QDialog()
         self.addCleanup(parent.deleteLater)
         settings=QSettings(str(self.path.with_suffix('.ini')),QSettings.Format.IniFormat)
+        settings.setValue('auto-drop-workbook',True)
+        settings.setValue('auto-drop-additions',True)
         panel=WorkbookImport(parent,service,lambda _:None,settings,QPushButton(parent))
         self.addCleanup(panel.job.close)
-        self.assertFalse(panel.auto.isChecked())
+        self.assertFalse(hasattr(panel,'timer'))
+        self.assertFalse(hasattr(panel,'download'))
+        service.updated.emit()
+        self.assertFalse(panel.busy)
         book=excel(self.path.with_suffix('.xlsx'))
-        with patch('price_lens.workbook_ui.get_bytes',return_value=book.read_bytes()) as download:
-            panel.auto.setChecked(True)
-            self.wait_for(lambda:panel.review is not None)
-            self.assertFalse(self.path.with_name(DROP_WORKBOOK_FILE).exists())
-            self.assertEqual(service.store.drops_for('items',1001),[])
-            QTimer.singleShot(20,lambda: QApplication.activeModalWidget().accept())
-            panel.show_review()
-            self.wait_for(lambda:not panel.busy)
-            self.assertEqual(len(service.store.drops_for('items',1001)),1)
-            self.assertEqual(len(service.store.drops_for('monsters',13)),1)
-            self.assertEqual(download.call_count,1)
-            self.assertTrue(panel.timer.isActive())
+        panel.show()
+        with patch.object(panel,'show_review') as review:
+            panel.start(book)
+            self.wait_for(lambda:review.called)
+        self.assertFalse(self.path.with_name(DROP_WORKBOOK_FILE).exists())
+        QTimer.singleShot(20,lambda: QApplication.activeModalWidget().accept())
+        panel.show_review()
+        self.wait_for(lambda:not panel.busy)
+        self.assertEqual(len(service.store.drops_for('items',1001)),1)
+        panel.close()
 
     def wait_for(self,predicate):
         end=time.monotonic()+4

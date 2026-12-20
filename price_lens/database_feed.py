@@ -16,7 +16,6 @@ CORE = (*FILES, 'recipes.json')
 EXTRA = ('pack.json', 'availability.json', 'shops.json', 'observations.json', 'portals.json', 'map_manifest.json')
 SOURCES = ('catalog','pack','market','quests','items','monsters','maps','shops','observations','portals')
 MAX_BYTES = 8 * 1024 * 1024
-NIA = 'https://meowdb.com/msclassic/'
 
 
 def encode(data):
@@ -99,7 +98,9 @@ def released(catalog,proofs):
         raise ValueError('Invalid availability')
     for kind,i,key,source in proofs:
         if (kind not in ('items','monsters','maps','quests') or type(i) is not int
-                or source not in ('nia-release','market') or (source=='market' and kind!='items')):
+                or source not in ('market','reviewed','quest') or
+                ((source in ('market','quest')) != (kind=='items')) or
+                (source=='reviewed' and kind not in ('maps','monsters'))):
             raise ValueError('Invalid release identity')
         row=catalog[kind].get(i)
         if (not row or row.get('region')=='Dev' or excluded(row['name']) or binding(kind,row)!=key):
@@ -111,16 +112,17 @@ def shop_records(catalog,shops):
     if not isinstance(shops,list) or len(shops)>20000:
         raise ValueError('Invalid shop inventory')
     for npc,item,location,amount,fingerprint in shops:
-        if (any(type(n) is not int for n in (npc,item,amount)) or not 0<=amount<=2147483647
+        if (any(type(n) is not int for n in (npc,item)) or amount is not None
                 or (location is not None and type(location) is not int)):
             raise ValueError('Invalid shop record')
         n=catalog['npcs'][npc];i=catalog['items'][item]
         m=catalog['maps'][location] if location is not None else {}
-        if (i.get('cash') or fingerprint!=shop_key(catalog,npc,item,location)):
+        if (i.get('cash') or location is None or location not in n.get('maps',[])
+                or fingerprint!=shop_key(catalog,npc,item,location)):
             raise ValueError('Shop identity mismatch')
         yield dict(kind='npc',id=npc,name=n['name'],item_id=item,item_name=i['name'],price=amount,
-                   map_id=location,map_name=m.get('name',''),basis='Published shop inventory',
-                   source_url=NIA+'npc-shops',feed=True)
+                   map_id=location,map_name=m.get('name',''),basis='Reported inventory · price unknown',
+                   source_url='https://classicmaple.wiki/data/shops.json',feed=True)
 
 
 def shop_key(catalog,npc,item,location):
@@ -189,12 +191,20 @@ def install(store,doc,files,guard=lambda:None,*,repair=False):
             store.save_drop_pack(pack,verified_at=now,guard=guard,connection=db)
             db.executemany('INSERT OR REPLACE INTO files VALUES(?,?,?)',
                            [('feed/'+k,digest(files[k]),files[k]) for k in EXTRA])
-            db.executemany('''INSERT OR IGNORE INTO availability VALUES(?,?,?,?,?,?,?)''',
-                [(kind,i,name,source,now,now,json.dumps(dict(label='Observed in the Classic World market' if source=='market' else
-                   'NiaMeowDB release index',url='https://meso.watch/' if source=='market' else NIA)))
+            evidence={
+                'market':('Observed in the Classic World market','https://meso.watch/'),
+                'quest':('Quest grant','https://osmsdataexplorer.com/data/api/v1/quests.json'),
+                'reviewed':('Reviewed release','https://github.com/zhuffman68/lupin/blob/main/docs/DATABASE_UPDATES.md'),
+            }
+            db.execute("DELETE FROM availability WHERE source IN ('feed-quest','feed-reviewed')")
+            db.executemany('INSERT OR IGNORE INTO availability VALUES(?,?,?,?,?,?,?)',
+                [(kind,i,name,'market' if source=='market' else 'feed-'+source,now,now,
+                  json.dumps(dict(label=evidence[source][0],url=evidence[source][1])))
                  for kind,i,name,source in proofs])
-            db.execute("DELETE FROM item_sources WHERE kind='npc' AND json_extract(body,'$.feed')=1")
-            db.executemany("INSERT OR REPLACE INTO item_sources VALUES('npc',?,?,?)",
+            # Only clear previous price-free open reports. Preserve existing
+            # dated shop prices and personal data on an upgrade.
+            db.execute("DELETE FROM item_sources WHERE kind='npc' AND json_extract(body,'$.feed')=1 AND json_extract(body,'$.price') IS NULL")
+            db.executemany("INSERT OR IGNORE INTO item_sources VALUES('npc',?,?,?)",
                            [(r['item_id'],r['id'],json.dumps(r)) for r in shops])
             db.execute('DELETE FROM feed_drops')
             db.executemany('INSERT INTO feed_drops VALUES(?,?,?)',

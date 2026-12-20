@@ -140,7 +140,7 @@ before treating the first download as verified.
 ### Drop data
 
 Run `python scripts/review_drop_sources.py` to compare public data with the
-reviewed pack. The scheduled GitHub workflow is read-only. Check the
+reviewed pack. The [publisher](DATABASE_UPDATES.md) advances only the data branch. Pull-request review is read-only. Check the
 [database guide](DATABASE_SOURCES.md#lupin-drop-pack) before changing the
 revision. Keep user workbooks, notes and training history out of Git.
 For a separate usage-counter deployment, see [usage count](USAGE_COUNT.md).

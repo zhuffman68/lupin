@@ -23,6 +23,7 @@ def stage_application(out):
     shutil.copy2(ROOT / "docs/ARTWORK.md", documentation / "ARTWORK.md")
     shutil.copy2(ROOT / "docs/PRICE_LOOKUP_LATENCY.md", documentation / "PRICE_LOOKUP_LATENCY.md")
     shutil.copy2(ROOT / "docs/DATABASE_SOURCES.md", documentation / "DATABASE_SOURCES.md")
+    shutil.copy2(ROOT / "docs/DATABASE_UPDATES.md", documentation / "DATABASE_UPDATES.md")
     shutil.copy2(ROOT / "docs/UPDATES.md", documentation / "UPDATES.md")
     shutil.copy2(ROOT / "docs/CHANGELOG.md", documentation / "CHANGELOG.md")
     for name in ("SHOP_RECOGNITION.md", "TRACKING_AND_READER_PERFORMANCE.md", "PERFORMANCE_PASS.md", "STORAGE_MAINTENANCE.md", "INVENTORY_AND_KOREAN_FOLLOWUP.md", "BLUE_DESCRIPTION_STABILITY.md", "MARKET_LISTINGS.md", "ITEM_CARDS.md", "USAGE_COUNT.md"):

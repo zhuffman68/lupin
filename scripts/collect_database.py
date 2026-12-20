@@ -14,13 +14,13 @@ sys.path.insert(0,str(ROOT))
 from price_lens.database_feed import (CORE, WORLD, binding, digest, encode, geometry, indexes,
                                       install, released, shop_key, shop_records, samples, timestamp,
                                       validate_manifest, verified)
-from price_lens.http_json import RequestToken, get_bytes
+from price_lens.http_json import JsonTransport
+from price_lens.source_policy import provider, SourceDisabled
 from price_lens.market_archive import ARCHIVE_URL, decode_archive
-from price_lens.reference_availability import AvailabilityLoader
+from price_lens.reference_relations import quest_rewards,quest_start_items
 from price_lens.reference_data import API, ReferenceStore, validate_meta
 from price_lens.reference_drop_pack import PACK_FILE, decode_drop_pack
 from price_lens.reference_indexes import QUEST_HELPERS
-from price_lens.reference_shop_index import BASE, npc_shops
 from price_lens.snapshot import parse_snapshot
 
 BASELINE=ROOT/'scripts/database-baseline.json'
@@ -33,7 +33,8 @@ See [the review report](REVIEW.md) for unresolved changes and last successful ch
 
 Data from [OSMS Data Explorer](https://osmsdataexplorer.com), CC BY 4.0.
 Game names, descriptions, stats and artwork belong to Nexon.
-Availability and NPC shop facts from [NiaMeowDB](https://meowdb.com/msclassic/).
+Shop reports from the [Classic Maple Wiki open exports](https://classicmaple.wiki/contributing/#open-data).
+Historical source credits include [NiaDB](https://meowdb.com/). No live NiaDB requests.
 Observed market circulation from [MesoWatch](https://meso.watch/).
 Drop observations adapted from [Classic Maple Wiki](https://classicmaple.wiki/contributing/#open-data)
 and MapleClassic Wiki contributors. Curated data and adapted drop observations
@@ -118,7 +119,83 @@ def previous(folder):
     return doc,files
 
 
-def collect(folder,fetch=get_bytes):
+def public_shops(catalog, exports, review):
+    # Public wiki slugs are not game IDs. Cross-check unique names, map
+    # membership and exact SKU. No prices appear in the public export.
+    def index(rows):
+        if not isinstance(rows,list) or not 0<len(rows)<=20000:
+            raise ValueError('Invalid shop export')
+        records={r['id']:r for r in rows}
+        if len(records)!=len(rows):raise ValueError('Duplicate slug')
+        return records
+    guides={name:index(rows) for name,rows in exports.items()}
+    names=defaultdict(list)
+    for kind in ('npcs','maps','items'):
+        for identity,r in catalog[kind].items():
+            if not r.get('cash'):
+                names[kind,r['name']].append(identity)
+    accepted={}
+    for shop in guides['shops'].values():
+        npc=guides['npcs'].get(shop['npc'])
+        place=guides['maps'].get(shop['map'])
+        nids=names['npcs',npc['name']] if npc else []
+        mids=names['maps',place['name']] if place else []
+        if (len(nids)!=1 or len(mids)!=1 or npc['name']!=shop['name']
+                or mids[0] not in catalog['npcs'][nids[0]].get('maps',[])):
+            review['Unmapped NPC shops'].add(shop['name'])
+            continue
+        n,m=nids[0],mids[0]
+        for slug in shop['items']:
+            item=guides['items'].get(slug)
+            ids=names['items',item['name']] if item else []
+            if len(ids)!=1:
+                review['Ambiguous shop items'].add(slug)
+                continue
+            i=ids[0]
+            accepted[n,i]=[n,i,m,None,shop_key(catalog,n,i,m)]
+    if not accepted:raise ValueError('No matching public shop reports')
+    return sorted(accepted.values())
+
+
+def collect(folder,fetch=None):
+    # Blocks survive future scheduled jobs. Restoring access requires a
+    # reviewed change to the provider rules and a deliberate reset.
+    paused=folder/'paused.json'
+    blocked=set(json.loads(paused.read_bytes())) if paused.exists() else set()
+    transport=JsonTransport(blocked=blocked)
+    raw_fetch=fetch or transport.get
+    counts=defaultdict(int)
+    last_finished={}
+    def safe_fetch(url):
+        name=provider(url)
+        if name in blocked:raise SourceDisabled('Provider paused')
+        if fetch is None and name in last_finished:
+            # Only named public exports are permitted. Keep a conservative
+            # two-second gap between completed requests to the same host.
+            delay=2-(time.monotonic()-last_finished[name])
+            if delay>0:time.sleep(delay)
+        counts[name]+=1
+        try:
+            if fetch is None:return raw_fetch(url,decode=False)
+            return raw_fetch(url)
+        except Exception as error:
+            if getattr(error,'code',None) in (403,429):
+                blocked.add(name)
+                error.close()
+                folder.mkdir(parents=True,exist_ok=True)
+                paused.write_bytes(encode(sorted(blocked)))
+            raise
+        finally:
+            last_finished[name]=time.monotonic()
+    try:
+        result=_collect(folder,safe_fetch)
+        print('Permitted network traffic:', ', '.join(f'{k} {v}' for k,v in sorted(counts.items())))
+        return result
+    finally:
+        transport.close()
+
+
+def _collect(folder,fetch):
     prior,old=previous(folder)
     now=datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     seed=json.loads(BASELINE.read_bytes())
@@ -176,7 +253,7 @@ def collect(folder,fetch=get_bytes):
             result.append(r)
         return result
 
-    proofs=keep(json.loads(old['availability.json']) if prior else seed['proofs'],
+    proofs=keep([r for r in json.loads(old.get('availability.json',b'[]')) if r[3]=='market'],
                 lambda rows:released(catalog,rows),'availability')
     def circulation():
         archive=decode_archive(fetch(ARCHIVE_URL))
@@ -188,34 +265,38 @@ def collect(folder,fetch=get_bytes):
                 and not r['name'].startswith(('GM ','Test(')) and r['quote']['sample_count']>0
                 and 1791309600<=(r['quote']['observed_at'] or 0)<=details['published_at']+300]
     proofs.extend(take('market',circulation,[]))
-    with TemporaryDirectory() as tmp:
-        store=ReferenceStore(Path(tmp)/'catalog.sqlite')
-        store.replace(meta,{k:files[k] for k in CORE})
-        loader=AvailabilityLoader(store,lambda url:json.loads(fetch(url)),fetch)
-        token=RequestToken()
-        for kind,action in [('quests',lambda:loader.release_places(token,'quests','quest-tracker/all')),
-                            ('monsters',lambda:loader.refresh_monsters(token)),
-                            ('maps',lambda:loader.release_places(token,'maps','maps/all')),
-                            ('items',lambda:loader.refresh_items(token))]:
-            def read_index():
-                action()
-                with store.connect() as db:
-                    ids=db.execute("SELECT id FROM availability WHERE source='nia-release' AND kind=?",(kind,)).fetchall()
-                if not ids:raise ValueError('No verified release matches')
-                return [[kind,i,binding(kind,catalog[kind][i]),'nia-release'] for i, in ids]
-            proofs.extend(take(kind,read_index,[],seed['availability_checked']))
-        def read_shops():
-            answer=[]
-            for row in npc_shops(fetch(BASE+'npc-shops'),store):
-                n,i,m=row['id'],row['item_id'],row['map_id']
-                if m is not None and m not in catalog['maps']:raise ValueError('Unknown shop map')
-                answer.append([n,i,m,row['price'],shop_key(catalog,n,i,m)])
-            if len(answer)<.9*len(shops):raise ValueError('Incomplete shop list')
-            list(shop_records(catalog,answer))
-            return sorted(answer)
-        shops=keep(json.loads(old['shops.json']) if prior else seed['shops'],
-                   lambda rows:shop_records(catalog,rows),'shop')
-        files['shops.json']=encode(take('shops',read_shops,shops,seed['shops_checked']))
+    for kind in ('monsters','maps'):
+        for raw_id,key in seed[kind].items():
+            i=int(raw_id)
+            if i in catalog[kind] and binding(kind,catalog[kind][i])==key:
+                proofs.append([kind,i,key,'reviewed'])
+            else:
+                review['Changed reviewed identities'].add(f'{kind} {i}')
+        health[kind]=dict(ok=health['catalog']['ok'],last_good=health['catalog']['last_good'])
+    released_quests={(r['id'],r['name']) for r in pack.quests if not r['starts_on'] or r['starts_on']<=now[:10]}
+    released_quests.update((r['id'],r['name']) for r in pack.releases if r['kind']=='quests')
+    for i,n in quests&released_quests:
+        row=catalog['quests'][i]
+        for grant in (*quest_rewards(row),*quest_start_items(row)):
+            iid=grant.get('id')
+            item=catalog['items'].get(iid)
+            if grant.get('type')=='item' and item and not item.get('cash') and not item['name'].startswith(('GM ','Test(')):
+                proofs.append(['items',iid,binding('items',item),'quest'])
+    health['quests']=dict(ok=health['catalog']['ok'],last_good=health['catalog']['last_good'])
+    health['items']=dict(ok=health['market']['ok'] and health['catalog']['ok'],last_good=min(health['market']['last_good'],health['catalog']['last_good']) if health['market']['last_good'] else None)
+    wiki_files={}
+    def wiki_data(name):
+        if name not in wiki_files:wiki_files[name]=json.loads(fetch(WIKI+name+'.json'))
+        return wiki_files[name]
+    def read_shops():
+        exports={name:wiki_data(name) for name in ('shops','npcs','maps','items')}
+        current=public_shops(catalog,exports,review)
+        if len(current)<.9*len(saved):
+            raise ValueError('Unexpected stock reduction')
+        return current
+    saved=keep([r for r in json.loads(old.get('shops.json',b'[]')) if r[3] is None],
+               lambda rows:shop_records(catalog,rows),'shop')
+    files['shops.json']=encode(take('shops',read_shops,saved))
     proofs=sorted(set(map(tuple,proofs)))
     files['availability.json']=encode(proofs)
     for report in pack.rows:
@@ -235,7 +316,7 @@ def collect(folder,fetch=get_bytes):
     old_samples=keep(json.loads(old.get('observations.json',b'[]')),
                      lambda rows:samples(catalog,pack,rows),'drop')
     def wiki():
-        monsters,items=[json.loads(fetch(WIKI+n+'.json')) for n in ('monsters','items')]
+        monsters,items=[wiki_data(n) for n in ('monsters','items')]
         return collect_samples(pack,catalog,old_samples,monsters,items,review)
     files['observations.json']=encode(take('observations',wiki,old_samples))
     specs={name:dict(sha256=digest(body),bytes=len(body)) for name,body in files.items()}
@@ -250,6 +331,9 @@ def collect(folder,fetch=get_bytes):
         if not all(store.search(kind)[1] for kind in ('items','monsters','quests','maps','skills')):
             raise ValueError('Empty released section')
     report=[f'# Database review · revision {revision}',now,'']
+    report.extend(['The publisher uses OSMS exports, Classic Maple Wiki open data and Lupin’s market archive.',
+                   'Map and monster checks compare reviewed identities. NPC inventory is reported without prices.',
+                   'Quest availability uses the reviewed pack and UTC schedule.',''])
     for key,status in sorted(health.items()):
         label='OK' if status['ok'] else 'Unavailable'
         report.append(f"- {key} · {label} · last successful check {status['last_good'] or 'unknown'}")
@@ -268,6 +352,12 @@ def collect(folder,fetch=get_bytes):
     temp=folder/'.manifest.tmp'
     temp.write_bytes(encode(doc))
     temp.replace(folder/'manifest.json')
+    # Drop the obsolete provider exports from the current branch. Only
+    # the two retired data formats qualify. Keep other old digests intact.
+    for key,retired in (('shops.json',lambda r:r[3] is not None),
+                        ('availability.json',lambda r:r[3]=='nia-release')):
+        if prior and old[key]!=files[key] and any(map(retired,json.loads(old[key]))):
+            (folder/'files'/(prior['files'][key]['sha256']+'.json')).unlink(missing_ok=True)
     print(f"Database r{revision} · {sum(old.get(k)!=v for k,v in files.items())} changed files · {len(proofs)} release facts")
     return doc
 

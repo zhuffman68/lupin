@@ -1,17 +1,19 @@
 """One bounded background refresh; all reference browsing is local SQLite."""
 from concurrent.futures import CancelledError,ThreadPoolExecutor
+from datetime import datetime, timezone
 import hashlib
 import time
 from PySide6.QtCore import QObject,QTimer,Qt,Signal,Slot
 from .http_json import get_bytes,get_json,RequestToken,request_scope
-from .reference_data import ReferenceStore,API,FILES,DAY,drop_url,validate_meta
+from .reference_data import ReferenceStore,API,FILES,DAY,validate_meta
 from .reference_community import CommunityDrops
 from .reference_drop_pack import PACK_FILE,PACK_URL,MAX_PACK_BYTES,decode_drop_pack
-from .reference_availability import AvailabilityLoader,market_proofs,screen_proof,user_confirmed_proofs
+from .reference_availability import market_proofs,screen_proof,user_confirmed_proofs
 from .reference_recipes import RecipeAvailability
 from .reference_geometry import MapGeometry
 from .reference_sources import ItemSources
 from .background_job import LatestJob
+from . import database_feed
 
 
 class ReferenceService(QObject):
@@ -19,12 +21,17 @@ class ReferenceService(QObject):
     changed=Signal()
     _finished=Signal(object)
 
-    def __init__(self,path,parent=None,*,fetch_bytes=None,fetch_json=None):
+    def __init__(self,path,parent=None,*,fetch_bytes=None,fetch_json=None,shared_feed=True):
         super().__init__(parent);self.store=ReferenceStore(path)
         self.fetch_bytes=fetch_bytes or get_bytes;self.fetch_json=fetch_json or get_json
+        # Existing reports are readable offline. These compatibility readers
+        # stay disabled; no tab selection may start a third-party crawl.
         self.extra=CommunityDrops(self.store,self,fetch_bytes=fetch_bytes,fetch_json=fetch_json)
         self.geometry=MapGeometry(self.store,self,fetch_bytes=fetch_bytes,fetch_json=fetch_json)
         self.sources=ItemSources(self.store,self.extra.item_identity,self,fetch_bytes=fetch_bytes)
+        self.shared_feed=shared_feed
+        self.feed_error=''
+        self.feed_failures=0
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='lupin-reference')
         self.busy=False;self.closed=False;self.error='';self.drop_error='';self.availability_error='';self.token=None
         self.drop_pack_error=self.sources_error=''
@@ -41,6 +48,34 @@ class ReferenceService(QObject):
         if proofs:self.store.confirm(proofs,'user-confirmed')
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.timeout.connect(self.start)
         self._finished.connect(self.finish,Qt.ConnectionType.QueuedConnection)
+        self.quest_timer = QTimer(self)
+        self.quest_timer.setSingleShot(True)
+        self.quest_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.quest_timer.timeout.connect(self._quest_release)
+        self._schedule_quests()
+
+    def _schedule_quests(self):
+        self.quest_timer.stop()
+        day = self.store.next_quest_release()
+        self.quest_deadline = None
+        if day:
+            self.quest_deadline = datetime.fromisoformat(day).replace(tzinfo=timezone.utc).timestamp()
+            self._arm_quest_timer()
+
+    def _arm_quest_timer(self):
+        # Bound the interval for remote dates and recheck the wall clock.
+        remaining = self.quest_deadline - time.time()
+        self.quest_timer.start(max(1, int(min(DAY,remaining)*1000)+1))
+
+    def _quest_release(self):
+        if self.closed or self.quest_deadline is None:
+            return
+        if time.time() < self.quest_deadline:
+            self._arm_quest_timer()
+            return
+        self._schedule_quests()
+        self.updated.emit()
+
 
     def check_now(self):
         self.start(check_drop_pack=True)
@@ -49,14 +84,12 @@ class ReferenceService(QObject):
         if self.closed or self.busy:return
         self.timer.stop();self.busy=True;self.error=self.drop_error=self.availability_error='';self.token=RequestToken()
         self.manifest_before=self.store.metadata().get('manifest')
-        self.extra.enabled=True
-        self.sources.enabled=True
         token=self.token
         future=self.pool.submit(self.refresh,token,force,check_drop_pack=check_drop_pack)
         future.add_done_callback(lambda result:self._finished.emit(result) if not self.closed else None)
         self.changed.emit()
 
-    def refresh_drop_pack(self,token,force):
+    def _seed_pack(self,token,force=False):
         if not self._pack_seed_checked or force:
             self._pack_seed_checked=True
             try:
@@ -67,6 +100,8 @@ class ReferenceService(QObject):
             except (OSError,ValueError,RecursionError):
                 pass
 
+    def refresh_drop_pack(self,token,force):
+        self._seed_pack(token,force)
         if not force and self._pack_attempt is not None and time.monotonic()-self._pack_attempt<DAY:
             return self._pack_error
         self._pack_attempt=time.monotonic()
@@ -82,7 +117,40 @@ class ReferenceService(QObject):
         else:self._pack_error=''
         return self._pack_error
 
+    def _shared(self,token):
+        errors={}
+        with request_scope(token):
+            try:
+                database_feed.refresh(self.store, self.fetch_bytes, token.check)
+            except CancelledError:
+                raise
+            except Exception:
+                # Never let an invalid publication partially replace a database.
+                # First installs can bootstrap directly if the distribution is down.
+                if not self.store.value('counts'):
+                    errors=self.refresh_direct(token,False)
+                elif not self.store.value('database_feed'):
+                    self._seed_pack(token)
+                errors['feed']='Shared database unavailable'
+                return errors
+            try:
+                from .reference_release import apply_november_release
+                apply_november_release(self.store,self.store.metadata(),token)
+                proofs=user_confirmed_proofs(self.store)
+                if proofs:self.store.confirm(proofs,'user-confirmed',guard=token.check)
+                RecipeAvailability(self.store,self.fetch_bytes).refresh(token)
+            except CancelledError:
+                raise
+            except Exception:
+                errors['availability']='Some local relationships could not be refreshed'
+        return errors
+
     def refresh(self,token,force,*,check_drop_pack=False):
+        if getattr(self,'shared_feed',False):
+            return self._shared(token)
+        return ReferenceService.refresh_direct(self,token,force,check_drop_pack=check_drop_pack)
+
+    def refresh_direct(self,token,force,*,check_drop_pack=False):
         errors={}
         with request_scope(token):
             try:
@@ -105,30 +173,12 @@ class ReferenceService(QObject):
             if state.get('counts'):
                 proofs=user_confirmed_proofs(self.store)
                 if proofs:self.store.confirm(proofs,'user-confirmed',guard=token.check)
-                try:AvailabilityLoader(self.store,self.fetch_json,self.fetch_bytes).refresh(token,force)
-                except CancelledError:raise
-                except Exception:errors['availability']='Release availability update unavailable'
+                from .reference_release import apply_november_release
+                apply_november_release(self.store,state,token)
                 if not errors.get('core'):
                     try:RecipeAvailability(self.store,self.fetch_bytes).refresh(token)
                     except CancelledError:raise
                     except Exception:errors['availability']='Recipe availability update unavailable'
-                try:self.sources.refresh_shops(token,force)
-                except CancelledError:raise
-                except Exception:errors['sources']='Shop sources update unavailable'
-            if state.get('counts') and (force or not 0<=time.time()-state.get('drops_checked_at',0)<DAY):
-                try:
-                    rows=[]
-                    for offset in range(0,10000,500):
-                        token.check();doc=self.fetch_json(drop_url(offset));page=doc.get('cargoquery') if isinstance(doc,dict) else None
-                        if not isinstance(page,list) or len(page)>500:raise ValueError('Drop report format changed')
-                        if any(not isinstance(r,dict) or not isinstance(r.get('title'),dict) for r in page):raise ValueError('Invalid drop report')
-                        rows.extend(r['title'] for r in page)
-                        if len(page)<500:break
-                    else:raise ValueError('Drop report limit reached')
-                    if not rows and state.get('drop_count'):raise ValueError('Empty drop generation')
-                    self.store.save_drops(rows,guard=token.check)
-                except CancelledError:raise
-                except Exception:errors['drops']='Drop reports unavailable'
         return errors
 
     @Slot(object)
@@ -139,15 +189,21 @@ class ReferenceService(QObject):
             errors=future.result();self.error=errors.get('core','');self.drop_error=errors.get('drops','');self.availability_error=errors.get('availability','')
             self.drop_pack_error=errors.get('drop_pack','')
             self.sources_error=errors.get('sources','')
+            self.feed_error=errors.get('feed','')
         except CancelledError:return
         except Exception:self.error='Reference update unavailable'
         self.core_changed=not self.error and self.manifest_before!=self.store.metadata().get('manifest')
         if self.core_changed:self.screen_known.clear()
+        self._schedule_quests()
         self.updated.emit();self.changed.emit()
-        self.timer.start((15*60 if self.error or self.drop_error or self.availability_error else DAY)*1000)
+        self.feed_failures=min(6,self.feed_failures+1) if self.feed_error or self.error else 0
+        interval=database_feed.INTERVAL
+        if self.feed_failures:
+            interval=min(interval,900 * 2**(self.feed_failures-1))
+        self.timer.start(interval*1000)
 
     def close(self):
-        self.closed=True;self.timer.stop()
+        self.closed=True;self.timer.stop();self.quest_timer.stop()
         self.market_work.close()
         self.extra.close()
         self.sources.close()

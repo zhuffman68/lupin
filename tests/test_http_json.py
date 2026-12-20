@@ -44,7 +44,7 @@ class JsonTransportTests(unittest.TestCase):
         self.server.daemon_threads=True
         self.thread=threading.Thread(target=self.server.serve_forever,daemon=True)
         self.thread.start()
-        self.transport=JsonTransport()
+        self.transport=JsonTransport(allow=lambda url,*_: 'fixture')
         def connection(host,port,timeout,context):
             self.assertTrue(context.check_hostname)
             return http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=timeout)

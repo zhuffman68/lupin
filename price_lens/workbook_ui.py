@@ -1,14 +1,11 @@
 """An explicit workbook review. The selected file and results stay local."""
 from pathlib import Path
-import time
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton, QDialog, QDialogButtonBox, QFileDialog, QLabel, QListWidget, QVBoxLayout
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QDialog, QDialogButtonBox, QFileDialog, QLabel, QListWidget, QVBoxLayout
 
 from .background_job import LatestJob
-from .refresh_ui import RefreshButton
-from .http_json import get_bytes, request_scope
 from .reference_drop_notes import load_local_drop_notes
-from .reference_workbook import apply_workbook, fetch_workbook, review_workbook
+from .reference_workbook import apply_workbook, review_workbook
 
 
 def summary(store):
@@ -33,24 +30,13 @@ class WorkbookImport(QDialog):
         self.status.setWordWrap(True)
         self.status.setStyleSheet('font-size:13px;font-weight:600;color:#efcf92;')
         body.addWidget(self.status)
-        detail=QLabel('Check the English GMS Hub workbook for community reports from NiaDB. '
-                      'Review changes before saving them on this device. Nothing is uploaded.')
+        detail=QLabel('Choose an English workbook you have permission to use. '
+                      'Review the changes before applying them. Your file stays on this device.')
         detail.setWordWrap(True)
-        detail.setMinimumHeight(4*detail.fontMetrics().lineSpacing())
         body.addWidget(detail)
-        self.settings=settings
-        self.launch=launch
-        self.download=RefreshButton('Check GMS Hub')
-        self.download.setObjectName('primary')
-        self.download.clicked.connect(self.check_now)
-        body.addWidget(self.download)
-        self.auto=QCheckBox('Check daily for workbook changes')
-        self.auto.setChecked(settings.value('auto-drop-workbook',False,type=bool))
-        self.auto.toggled.connect(self.toggle)
-        body.addWidget(self.auto)
         controls=QHBoxLayout()
-        link=QPushButton('GMS Hub ↗')
-        link.clicked.connect(lambda:open_source('https://gms-hub.com/en/monsters/'))
+        link=QPushButton('Workbook terms ↗')
+        link.clicked.connect(lambda:open_source('https://gms-hub.com/en/terms/'))
         controls.addWidget(link)
         self.button=QPushButton('Import file…')
         self.button.clicked.connect(self.choose)
@@ -59,50 +45,15 @@ class WorkbookImport(QDialog):
         self.job=LatestJob('lupin-workbook',self)
         self.job.completed.connect(self.review_finished)
         self.review=None
-        self.automatic=False
-        self.applying=False
         self.busy=False
-        self.timer=QTimer(self)
-        self.timer.setSingleShot(True)
-        self.timer.timeout.connect(self.schedule)
-        service.updated.connect(self.schedule)
-        self.schedule()
+        self.applying=False
 
-    def toggle(self,enabled):
-        self.settings.setValue('auto-drop-workbook',enabled)
-        self.schedule()
-
-    def schedule(self):
-        self.timer.stop()
-        if (self.service.closed or not self.auto.isChecked() or self.busy or self.review
-                or not self.service.store.value('generation')):
-            return
-        if self.service.busy:
-            self.timer.start(60000)
-            return
-        try:age=time.time()-float(self.settings.value('drop-workbook-at',0))
-        except (ValueError,TypeError):age=86400
-        if 0<=age<86400:
-            self.timer.start(max(1000,round((86400-age)*1000)))
-        else:
-            self.start(None,automatic=True)
-
-    def check_now(self):
-        if self.review is not None:
-            self.show_review()
-        else:
-            self.start(None)
-
-    def set_busy(self,busy,failed=False):
-        self.download.motion.set_busy(busy,failed)
+    def set_busy(self,busy):
         self.busy=busy
         self.button.setEnabled(not busy)
-        self.download.setEnabled(not busy)
 
     def reset_review(self):
         self.review=None
-        self.launch.setText('Drop reports…')
-        self.download.setText('Check GMS Hub')
         self.applying=False
 
     def choose(self):
@@ -111,33 +62,24 @@ class WorkbookImport(QDialog):
         if path:
             self.start(Path(path))
 
-    def start(self,path,automatic=False):
-        if self.busy or self.service.closed:return
+    def start(self,path):
+        if self.busy or self.service.closed or not path:return
         if not self.service.store.value('generation'):
             self.status.setText('Finish the first database download before adding reports.')
             return
         self.reset_review()
-        self.automatic=automatic
         self.set_busy(True)
         self.status.setText('Checking the workbook…')
         database=self.service.store.path
-        if path:
-            self.job.submit(lambda token:review_workbook(path,database))
-        else:
-            self.settings.setValue('drop-workbook-at',time.time())
-            def download(token):
-                with request_scope(token):
-                    return fetch_workbook(database,get_bytes,token.check)
-            self.job.submit(download)
+        self.job.submit(lambda token:review_workbook(path,database))
 
     def review_finished(self,result):
         if self.service.closed:return
-        self.set_busy(False,failed=result.error is not None)
+        self.set_busy(False)
         store=self.service.store
         if result.error:
-            reason=str(result.error) if type(result.error) is ValueError else 'Check failed. Try importing the English .xlsx file'
-            self.status.setText(reason+' · saved reports kept')
             self.reset_review()
+            self.status.setText('Could not verify this workbook · saved reports kept')
         elif self.applying:
             self.reset_review()
             store.local_drop_notes=result.value
@@ -147,15 +89,11 @@ class WorkbookImport(QDialog):
             review=result.value
             if not (review.added or review.removed or review.changed):
                 self.status.setText(f'{review.total:,} reports · no changes in the {review.date} workbook')
-            else:
+            elif self.isVisible():
                 self.review=review
-                self.status.setText(f'{review.date} · {len(review.added):,} added · '
-                                    f'{len(review.changed):,} changed · {len(review.removed):,} removed')
-                self.download.setText('Review changes…')
-                self.launch.setText('Review drops…')
-                if not self.automatic and self.isVisible():
-                    self.show_review()
-        self.schedule()
+                self.show_review()
+            else:
+                self.status.setText('Import cancelled · saved reports kept')
 
     def show_review(self):
         review=self.review
@@ -186,8 +124,10 @@ class WorkbookImport(QDialog):
         if not accepted or self.service.closed:
             self.reset_review()
             self.status.setText(summary(self.service.store))
-            self.schedule()
             return
+        self.apply_review(review)
+
+    def apply_review(self,review):
         self.applying=True
         self.status.setText('Applying local reports…')
         self.set_busy(True)

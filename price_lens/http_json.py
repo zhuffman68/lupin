@@ -6,6 +6,7 @@ from contextvars import ContextVar
 import http.client
 import io
 import json
+from pathlib import Path
 import select
 import ssl
 import socket
@@ -17,9 +18,10 @@ import urllib.request
 
 from . import APP_NAME, __version__
 from .tls import make_context
+from .source_policy import provider, SourceDisabled
 
 MAX_RESPONSE = 8*1024*1024
-USER_AGENT = f"{APP_NAME}/{__version__} (Classic World screen-only companion)"
+USER_AGENT = f"{APP_NAME}/{__version__} (+https://github.com/zhuffman68/lupin/issues)"
 _request_token = ContextVar("price_request_token", default=None)
 
 
@@ -111,11 +113,44 @@ class _CancellableResponse(http.client.HTTPResponse):
         super().__init__(_ResponseSocket(sock,_request_token.get()),*args,**kwargs)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+
+
 class JsonTransport:
-    def __init__(self):
+    def __init__(self,*,allow=provider,blocked=None):
+        self.allow=allow
+        self.blocked=set() if blocked is None else blocked
+        self.locks={}
+        self.provider_lock=threading.Lock()
+        self.pause_file=None
         self.local = threading.local()
         self.context = None
         self.context_lock = threading.Lock()
+
+    def persist_pauses(self,path):
+        self.pause_file=Path(path)
+        if self.pause_file.exists():
+            try:
+                values=json.loads(self.pause_file.read_text())
+                if not isinstance(values,list) or not all(isinstance(k,str) for k in values):
+                    raise ValueError
+                self.blocked.update(values)
+            except (ValueError,OSError):
+                # A corrupt policy file must not resume traffic on its own.
+                self.blocked.update(('osms','github','classicmaple'))
+
+    def _pause(self,group):
+        with self.provider_lock:
+            self.blocked.add(group)
+            if self.pause_file:
+                temp=self.pause_file.with_suffix('.tmp')
+                try:
+                    temp.write_text(json.dumps(sorted(self.blocked)))
+                    temp.replace(self.pause_file)
+                except OSError:
+                    pass  # The in-memory block remains active.
 
     def close(self):
         for connection, _ in getattr(self.local,"connections",{}).values():
@@ -123,6 +158,26 @@ class JsonTransport:
         self.local.connections = OrderedDict()
 
     def get(self, url, redirects=0, *, decode=True):
+        group=self.allow(url)
+        with self.provider_lock:
+            lock=self.locks.setdefault(group,threading.Lock())
+        token=_request_token.get()
+        while not lock.acquire(timeout=.1):
+            if token:token.check()
+        try:
+            if group in self.blocked:
+                raise SourceDisabled('Provider paused after HTTP refusal')
+            try:
+                return self._get(url,redirects,decode=decode,group=group)
+            except urllib.error.HTTPError as error:
+                if error.code in (403,429):
+                    self._pause(group)
+                raise
+        finally:
+            lock.release()
+
+    def _get(self, url, redirects, *, decode, group):
+        self.allow(url,group if redirects else None)
         token = _request_token.get()
         if token:token.check()
         parsed = urllib.parse.urlsplit(url)
@@ -135,8 +190,17 @@ class JsonTransport:
         # Keep the operating system/user proxy behavior of urllib intact.
         proxies = urllib.request.getproxies()
         if (proxies.get("https") or proxies.get("all")) and not urllib.request.proxy_bypass(parsed.hostname):
-            with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=12,context=self.context) as response:
-                body = response.read(MAX_RESPONSE+1)
+            opener=urllib.request.build_opener(_NoRedirect(),urllib.request.HTTPSHandler(context=self.context))
+            try:
+                with opener.open(urllib.request.Request(url,headers=headers),timeout=12) as response:
+                    body = response.read(MAX_RESPONSE+1)
+            except urllib.error.HTTPError as error:
+                location=error.headers.get('Location')
+                if error.code in (301,302,303,307,308) and location:
+                    error.close()
+                    if redirects>=3:raise ValueError('Too many HTTPS redirects')
+                    return self._get(urllib.parse.urljoin(url,location),redirects+1,decode=decode,group=group)
+                raise
             if len(body)>MAX_RESPONSE:raise ValueError("Data response exceeds size limit")
             if token:token.check()
             return json.loads(body) if decode else body
@@ -156,6 +220,10 @@ class JsonTransport:
                 if token:token.check()
                 connection.response_class = _CancellableResponse if token else http.client.HTTPResponse
                 response = connection.getresponse()
+                if response.status in (403,429):
+                    status=response.status
+                    response.close()
+                    raise urllib.error.HTTPError(url,status,'Provider refused access',response.headers,io.BytesIO())
                 body = response.read(MAX_RESPONSE+1)
                 if token:token.check()
                 if len(body)>MAX_RESPONSE:raise ValueError("Data response exceeds size limit")
@@ -182,13 +250,25 @@ class JsonTransport:
                 if token:token.detach(connection)
             if status in (301,302,303,307,308) and location:
                 if redirects >= 3:raise ValueError("Too many HTTPS redirects")
-                return self.get(urllib.parse.urljoin(url,location),redirects+1,decode=decode)
+                return self._get(urllib.parse.urljoin(url,location),redirects+1,decode=decode,group=group)
             if status >= 400:
                 raise urllib.error.HTTPError(url,status,reason,response_headers,io.BytesIO(body))
             return json.loads(body) if decode else body
 
 
 _transport = JsonTransport()
+
+
+def configure_source_pauses(folder):
+    _transport.persist_pauses(Path(folder)/'paused-data-sources.json')
+
+
+def media_paused():
+    return 'osms' in _transport.blocked
+
+
+def pause_media():
+    _transport._pause('osms')
 
 
 def get_json(url):

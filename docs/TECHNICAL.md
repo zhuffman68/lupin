@@ -166,10 +166,9 @@ the crops. [Pickup diagnostics](TRACKING_AND_READER_PERFORMANCE.md)
 
 ## Database and sources
 
-The shared drop pack and the optional [local workbook](DATABASE_SOURCES.md#downloaded-monster-workbook)
-have independent update checks. The shared pack comes from GitHub. A workbook
-download uses GMS Hub's English Excel file. The user reviews changes before
-applying them. Reports keep their sources and measured samples keep their dates.
+The [shared database](DATABASE_UPDATES.md) checks for changes on launch
+and every six hours. [Workbook imports](DATABASE_SOURCES.md#downloaded-monster-workbook)
+require a user-selected file and manual approval. Reports keep their sources and measured samples keep their dates.
 
 ## Shortcuts and motion
 

@@ -16,6 +16,13 @@ This is a screen-only companion for **MapleStory Classic World**.
 - Installer/package builds: see `packaging/README.md`. Keep install roots read-only during normal use; write logs, settings and price caches only to per-user paths. Windows upgrade/removal may close only our app via its local control socket. Never use a generic process killer or global Wine prefix. Validate package transactions in isolated roots, preserving active host sharing.
 - Before every Lupin handoff, review `ARCHITECTURE.md` and the relevant design and verification notes against the current code. Update the sections affected by the work and record the checks that actually ran.
 
+For automated data collection, check the provider's current tool policy,
+reuse permissions, rate limits and attribution before enabling a new source.
+Use the reviewed destination list in price_lens/source_policy.py, check every
+redirect, and stop that provider on HTTP 403 or 429. Never re-probe a blocked
+provider automatically. NiaMeowDB and GMS Hub are disabled for automated
+access. Keep tests offline for these sources. See docs/DATABASE_UPDATES.md.
+
 Keep vendor Minerva at its pinned revision; read its own AGENTS.md before changing it. Do not include private `evidence/`, live screenshots, caches or database files in a package.
 
 Frame directories must outlive every native, screenshot and pickup writer,

@@ -375,6 +375,7 @@ class DatabaseUiTests(unittest.TestCase):
 class FakeReply(QObject):
     readyRead=Signal();finished=Signal()
     def __init__(self):super().__init__();self.data=b'';self.failure=QNetworkReply.NetworkError.NoError;self.aborted=False
+    def attribute(self,key):return getattr(self,"status",200)
     def setReadBufferSize(self,size):self.limit=size
     def readAll(self):result=self.data;self.data=b'';return QByteArray(result)
     def error(self):return self.failure
@@ -416,6 +417,20 @@ class ReferenceMediaTests(unittest.TestCase):
         try:
             disk.observe([ICON,MOVIE]);self.wait(lambda:not disk.image(ICON).isNull() and disk.path(MOVIE) is not None)
         finally:disk.close();disk.pool.shutdown(wait=True);disk.deleteLater()
+
+    def test_provider_refusal_stops_active_and_queued_images(self):
+        from price_lens.http_json import JsonTransport
+        transport=JsonTransport()
+        with patch('price_lens.http_json._transport',transport):
+            self.cache.observe([ICON.replace('1001',str(n)) for n in range(1001,1009)])
+            self.wait(lambda:len(self.replies)==4)
+            self.replies[0][1].status=429
+            self.replies[0][1].complete(b'')
+            self.assertEqual(transport.blocked,{'osms'})
+            self.assertFalse(self.cache.active)
+            self.cache.observe([MOVIE])
+            QTest.qWait(100)
+            self.assertEqual(len(self.replies),4)
 
     def test_misses_and_oversized_responses_do_not_repeat_until_the_negative_cache_expires(self):
         self.cache.observe([ICON]);self.wait(lambda:len(self.replies)==1);self.replies[0][1].complete(b'invalid');self.cache.observe([ICON]);self.assertEqual(len(self.replies),1)
