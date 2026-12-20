@@ -5,7 +5,8 @@ See [the review report](REVIEW.md) for unresolved changes and last successful ch
 
 Data from [OSMS Data Explorer](https://osmsdataexplorer.com), CC BY 4.0.
 Game names, descriptions, stats and artwork belong to Nexon.
-Availability and NPC shop facts from [NiaMeowDB](https://meowdb.com/msclassic/).
+Shop reports from the [Classic Maple Wiki open exports](https://classicmaple.wiki/contributing/#open-data).
+Historical source credits include [NiaDB](https://meowdb.com/). No live NiaDB requests.
 Observed market circulation from [MesoWatch](https://meso.watch/).
 Drop observations adapted from [Classic Maple Wiki](https://classicmaple.wiki/contributing/#open-data)
 and MapleClassic Wiki contributors. Curated data and adapted drop observations
