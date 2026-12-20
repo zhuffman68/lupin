@@ -1,5 +1,5 @@
 """Versioned Classic World references and observed drops; no capture/game access."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 import hashlib
@@ -143,6 +143,8 @@ class ReferenceStore:
                 CREATE INDEX IF NOT EXISTS drop_item ON drops(item_id);
                 CREATE TABLE IF NOT EXISTS community_reports(monster_id INTEGER,item_id INTEGER,body TEXT,PRIMARY KEY(monster_id,item_id));
                 CREATE TABLE IF NOT EXISTS community_checks(kind TEXT,id INTEGER,saved REAL,detail TEXT,PRIMARY KEY(kind,id));
+                CREATE TABLE IF NOT EXISTS feed_drops(monster_id INTEGER,item_id INTEGER,body TEXT,PRIMARY KEY(monster_id,item_id));
+                CREATE INDEX IF NOT EXISTS feed_drop_item ON feed_drops(item_id);
                 CREATE TABLE IF NOT EXISTS reviewed_drops(monster_id INTEGER,item_id INTEGER,body TEXT,PRIMARY KEY(monster_id,item_id));
                 CREATE INDEX IF NOT EXISTS reviewed_drop_item ON reviewed_drops(item_id);
                 CREATE TABLE IF NOT EXISTS reviewed_box_sources(item_id INTEGER,box_id INTEGER,body TEXT,PRIMARY KEY(item_id,box_id));
@@ -150,13 +152,39 @@ class ReferenceStore:
                 CREATE TABLE IF NOT EXISTS reviewed_unavailable_items(item_id INTEGER PRIMARY KEY,item_name TEXT NOT NULL,body TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS availability(kind TEXT,id INTEGER,name TEXT,source TEXT,first_seen REAL,last_seen REAL,detail TEXT,PRIMARY KEY(kind,id,source));
                 CREATE INDEX IF NOT EXISTS available_entity ON availability(kind,id,name);
-                CREATE VIEW IF NOT EXISTS release_evidence AS
-                    SELECT a.* FROM availability a
-                    WHERE NOT (a.kind='items' AND a.source='nia-release' AND EXISTS(
-                        SELECT 1 FROM reviewed_unavailable_items u WHERE u.item_id=a.id AND u.item_name=a.name));
+                CREATE TABLE IF NOT EXISTS reviewed_quests(
+                    id INTEGER PRIMARY KEY, name TEXT NOT NULL, alias TEXT NOT NULL, starts_on TEXT, detail TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS item_sources(kind TEXT,item_id INTEGER,source_id INTEGER,body TEXT,PRIMARY KEY(kind,item_id,source_id));
                 CREATE TABLE IF NOT EXISTS source_checks(item_id INTEGER PRIMARY KEY,saved REAL,error INTEGER);
             ''')
+
+            view=db.execute("SELECT sql FROM sqlite_master WHERE name='release_evidence'").fetchone()
+            if not view or 'reviewed_quests' not in view[0]:
+                db.execute('BEGIN IMMEDIATE')
+                db.execute('DROP VIEW IF EXISTS release_evidence')
+                db.execute('''CREATE VIEW release_evidence AS
+                    SELECT a.* FROM availability a
+                    WHERE NOT (a.kind='items' AND a.source='nia-release' AND EXISTS(
+                        SELECT 1 FROM reviewed_unavailable_items u WHERE u.item_id=a.id AND u.item_name=a.name))
+                    AND NOT (a.kind='quests' AND EXISTS(
+                        SELECT 1 FROM reviewed_quests q WHERE q.id=a.id AND q.name=a.name
+                        AND q.starts_on>date('now')))''')
+                self._index_quests(db)
+
+    @staticmethod
+    def _index_quests(db):
+        db.execute("DELETE FROM lookup WHERE kind='quests'")
+        db.execute('''INSERT INTO lookup(kind,id,name)
+            SELECT e.kind,e.id,e.name||' '||COALESCE(json_extract(e.body,'$.region'),'')||' '||
+                COALESCE(json_extract(e.body,'$.chain'),'')||' '||COALESCE(q.alias,'')
+            FROM entities e LEFT JOIN reviewed_quests q ON q.id=e.id AND q.name=e.name
+            WHERE e.kind='quests' ''')
+
+    def next_quest_release(self):
+        with self.connect() as db:
+            return db.execute('''SELECT MIN(q.starts_on) FROM reviewed_quests q
+                JOIN entities e ON e.kind='quests' AND e.id=q.id AND e.name=q.name
+                WHERE q.starts_on>date('now')''').fetchone()[0]
 
     def save_sources(self,kind,rows,*,item_id=None,guard=lambda:None,supplement=False):
         with self.connect() as db:
@@ -257,7 +285,7 @@ class ReferenceStore:
         with self.connect() as db:
             self.put_meta(db,'checked_at',at);self.put_meta(db,'manifest',meta)
 
-    def replace(self,meta,payloads,at=None,guard=lambda:None):
+    def replace(self,meta,payloads,at=None,guard=lambda:None,*,connection=None):
         validate_meta(meta);at=time.time() if at is None else at
         documents={name:_rows(meta,name,payloads[name]) for name in FILES}
         records={}
@@ -283,7 +311,7 @@ class ReferenceStore:
                 npc=records.get(('npcs',row.get('npc_id')))
                 if npc:records[key]=(Entry(entry.kind,entry.id,entry.name,entry.category,entry.level,entry.job,npc[0].icon),row)
         guard()
-        with self.connect() as db:
+        with (self.connect() if connection is None else nullcontext(connection)) as db:
             previous=db.execute("SELECT value FROM metadata WHERE key='manifest'").fetchone()
             if previous:
                 older=json.loads(previous[0]).get('data_updated_at')
@@ -291,7 +319,8 @@ class ReferenceStore:
                     raise ValueError('Reference generation is older than the saved copy')
             db.execute('DELETE FROM entities');db.execute('DELETE FROM lookup')
             db.executemany('INSERT INTO entities VALUES(?,?,?,?,?,?,?,?)',[(e.kind,e.id,e.name,e.category,e.level,e.job,e.icon,json.dumps(row,separators=(',',':'))) for e,row in records.values()])
-            db.executemany('INSERT INTO lookup VALUES(?,?,?)',[(e.kind,e.id,e.name+(' '+str(row.get('region',''))+' '+str(row.get('street_name','')) if e.kind in ('maps','quests') else '')) for e,row in records.values()])
+            db.executemany('INSERT INTO lookup VALUES(?,?,?)',[(e.kind,e.id,e.name+(' '+str(row.get('region',''))+' '+str(row.get('street_name','')) if e.kind=='maps' else '')) for e,row in records.values() if e.kind!='quests'])
+            self._index_quests(db)
             for name,raw in payloads.items():db.execute('INSERT OR REPLACE INTO files VALUES(?,?,?)',(name,meta['files'][name]['sha256'],raw))
             self.put_meta(db,'manifest',meta);self.put_meta(db,'checked_at',at)
             self.put_meta(db,'generation',meta.get('data_updated_at',''))
@@ -584,6 +613,11 @@ class ReferenceStore:
           AND json_extract(r.value,'$.released_on') <= (
             SELECT substr(json_extract(value,'$.data_updated_at'),1,10) FROM metadata WHERE key='manifest')'''
 
+    _QUEST_MATCHES='''FROM reviewed_quests q JOIN entities e ON e.kind='quests'
+        AND e.id=q.id AND e.name=q.name
+        WHERE COALESCE(json_extract(e.body,'$.region'),'')!='Dev'
+          AND (q.starts_on IS NULL OR json_extract(e.body,'$.region')='Event')'''
+
     @classmethod
     def _confirm_pack_availability(cls,db,at):
         # An official or firsthand Classic observation establishes historical release.
@@ -606,15 +640,17 @@ class ReferenceStore:
             evidence=json.loads(body)
             proofs.setdefault((kind,identity,name),json.dumps(dict(label=evidence['source_name'],
                 url=evidence['source_url'],released_on=evidence['released_on'])))
+        for identity,name,detail in db.execute('SELECT q.id,q.name,q.detail '+cls._QUEST_MATCHES):
+            proofs.setdefault(('quests',identity,name),detail)
         db.executemany('''INSERT INTO availability(kind,id,name,source,first_seen,last_seen,detail)
             VALUES(?,?,?,'drop-pack',?,?,?)''',[(kind,identity,name,at,at,detail)
             for (kind,identity,name),detail in proofs.items() if not excluded(name)])
 
-    def save_drop_pack(self,pack,*,verified_at=None,guard=lambda:None):
+    def save_drop_pack(self,pack,*,verified_at=None,guard=lambda:None,connection=None):
         """Replace the reviewed relationships and their revision in one transaction."""
         guard()
-        with self.connect() as db:
-            db.execute('BEGIN IMMEDIATE')
+        with (self.connect() if connection is None else nullcontext(connection)) as db:
+            if connection is None:db.execute('BEGIN IMMEDIATE')
             record=db.execute("SELECT value FROM metadata WHERE key='drop_pack'").fetchone()
             previous=json.loads(record[0]) if record else None
             if previous and (pack.revision<previous['revision'] or pack.published_on<previous['published_on']):
@@ -625,7 +661,9 @@ class ReferenceStore:
             # Older clients can install the same pack while ignoring its release-only groups.
             release_digest=db.execute("SELECT json_extract(value,'$.digest') FROM metadata "
                                       "WHERE key='drop_pack_releases'").fetchone()
-            needs_releases=release_digest!=(pack.digest,)
+            # An older client can load this same pack without its optional quest index.
+            quest_digest=db.execute("SELECT json_extract(value,'$') FROM metadata WHERE key='quest_index_digest'").fetchone()
+            needs_releases=release_digest!=(pack.digest,) or quest_digest!=(pack.digest,)
             # A previous client may already have stored this pack without
             # decoding its optional observation counts.
             needs_samples=bool(previous and not previous.get('samples_v1') and
@@ -649,9 +687,16 @@ class ReferenceStore:
                     unavailable_count=len(pack.unavailable),samples_v1=True))
             if changed or needs_releases:
                 self.put_meta(db,'drop_pack_releases',dict(digest=pack.digest,rows=pack.releases))
+                db.execute('DELETE FROM reviewed_quests')
+                db.executemany('INSERT INTO reviewed_quests VALUES(?,?,?,?,?)', [
+                    (q['id'],q['name'],q['alias'],q['starts_on'],json.dumps(dict(
+                        label=q['source_name'],url=q['source_url'],checked_on=q['checked_on'],starts_on=q['starts_on'])))
+                    for q in pack.quests])
+                self.put_meta(db,'quest_index_digest',pack.digest)
+                self._index_quests(db)
                 has_catalog=db.execute("SELECT 1 FROM entities WHERE kind='monsters' LIMIT 1").fetchone()
                 if has_catalog and not db.execute(' UNION ALL '.join('SELECT 1 '+q for q in
-                        (self._PACK_MATCHES,self._BOX_MATCHES,self._NOTICE_MATCHES,self._RELEASE_MATCHES))+' LIMIT 1').fetchone():
+                        (self._PACK_MATCHES,self._BOX_MATCHES,self._NOTICE_MATCHES,self._RELEASE_MATCHES,self._QUEST_MATCHES))+' LIMIT 1').fetchone():
                     raise ValueError('No drop pack relationships or releases match the local Classic World catalog')
                 self._confirm_pack_availability(db,time.time())
             if verified_at is not None:self.put_meta(db,'drop_pack_checked_at',verified_at)
@@ -668,6 +713,8 @@ class ReferenceStore:
                 f'SELECT body FROM community_reports WHERE {field}=? ORDER BY item_id,monster_id',(identity,))]
             reviewed=[json.loads(record) for record, in db.execute(
                 f'SELECT body FROM reviewed_drops WHERE {field}=? ORDER BY item_id,monster_id',(identity,))]
+            reviewed.extend(json.loads(record) for record, in db.execute(
+                f'SELECT body FROM feed_drops WHERE {field}=? ORDER BY item_id,monster_id',(identity,)))
             candidates=(*rows,*community,*reviewed,*local)
             keys={('monsters',r['monster_id']) for r in candidates}
             keys.update(('items',r['item_id']) for r in candidates if r.get('item_id') is not None)
@@ -748,7 +795,7 @@ class ReferenceStore:
             return db.execute('''SELECT COUNT(*) FROM (
                 SELECT monster_id,item_id,CASE WHEN item_id IS NULL THEN category ELSE '' END FROM drops
                 UNION SELECT monster_id,item_id,'' FROM community_reports
-                UNION SELECT monster_id,item_id,'' FROM reviewed_drops)''').fetchone()[0]
+                UNION SELECT monster_id,item_id,'' FROM reviewed_drops UNION SELECT monster_id,item_id,'' FROM feed_drops)''').fetchone()[0]
 
 
 def _community_lookup(report):

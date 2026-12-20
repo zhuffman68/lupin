@@ -1,11 +1,12 @@
 """Positive release/circulation evidence, never inferred from client presence."""
+from concurrent.futures import CancelledError
 from datetime import datetime,timezone
 import json
 import math
 import time
 from urllib.parse import urlencode
 from .domain import key as name_key,WORLD
-from .reference_community import BASE,MonsterIndex
+from .reference_indexes import BASE,MonsterIndex
 from .reference_data import DAY,excluded
 from .reference_indexes import ReleaseIndex,release_name
 from .reference_release import apply_november_release
@@ -59,7 +60,39 @@ class AvailabilityLoader:
     def refresh(self,token,force=False):
         state=self.store.metadata()
         apply_november_release(self.store,state,token)
+        # Each index owns its own success stamp. A monster/item outage
+        # must not prevent quest discovery, or vice versa.
+        quest_error = None
+        try:
+            self.refresh_quests(token, state, force)
+        except CancelledError:
+            raise
+        except Exception as error:
+            quest_error = error
+        self.refresh_catalog(token, state, force)
+        if quest_error is not None:
+            raise quest_error
+
+    def refresh_quests(self, token, state, force=False):
+        stamp = state.get('quest_index_checked_at', 0)
+        digest = state.get('manifest', {}).get('files', {}).get('quests.json', {}).get('sha256')
+        if not force and state.get('quest_index_catalog') == digest and 0 <= time.time()-stamp < DAY:
+            return
+        self.release_places(token, 'quests', 'quest-tracker/all')
+        with self.store.connect() as db:
+            self.store.put_meta(db, 'quest_index_checked_at', time.time())
+            self.store.put_meta(db, 'quest_index_catalog', digest)
+            token.check()
+
+    def refresh_catalog(self, token, state, force):
         if not force and state.get('availability_schema')==AVAILABILITY_SCHEMA and 0<=time.time()-state.get('availability_checked_at',0)<DAY:return
+        self.refresh_monsters(token)
+        self.refresh_items(token)
+        self.release_places(token, 'maps', 'maps/all')
+        with self.store.connect() as db:
+            self.store.put_meta(db,'availability_checked_at',time.time());self.store.put_meta(db,'availability_schema',AVAILABILITY_SCHEMA);token.check()
+
+    def refresh_monsters(self,token):
         raw=self.fetch_bytes(BASE+'monsters');token.check()
         if len(raw)>3*1024*1024:raise ValueError('Monster index too large')
         index=MonsterIndex();index.feed(raw.decode('utf-8'))
@@ -74,6 +107,8 @@ class AvailabilityLoader:
                 proofs.append(dict(kind='monsters',id=identity,name=entry.name,detail={'label':'Released Classic World monster','url':BASE+'monsters/'+text}))
         if not proofs:raise ValueError('Released monsters did not match the catalog')
         self.store.confirm(proofs,'nia-release',guard=token.check)
+
+    def refresh_items(self,token):
         # `avail=launch` is Nia's sourced release filter, not its raw catalog.
         # Cosmetics also use its curated never-sold exclusion; explicit old-beta
         # and future-date flags are rejected below. Expired releases are retained.
@@ -93,25 +128,24 @@ class AvailabilityLoader:
             else:raise ValueError('Availability page limit reached')
             if rows and not proofs:raise ValueError('Released items did not match the catalog')
             self.store.confirm(proofs,'nia-release',guard=token.check)
-        self.release_places(token)
-        with self.store.connect() as db:
-            self.store.put_meta(db,'availability_checked_at',time.time());self.store.put_meta(db,'availability_schema',AVAILABILITY_SCHEMA);token.check()
 
-    def release_places(self,token):
-        for kind,path in (('maps','maps/all'),('quests','quest-tracker/all')):
-            raw=self.fetch_bytes(BASE+path);token.check()
-            if len(raw)>4*1024*1024:raise ValueError('Release index too large')
-            parser=ReleaseIndex(kind);parser.feed(raw.decode('utf-8'))
-            if not parser.rows:raise ValueError('Release index unavailable')
-            proofs=[]
-            for identity,label in parser.rows.items():
-                record=self.store.entry(kind,identity)
-                if not record:continue
-                entry,row=record
-                if row.get('region')=='Dev' or excluded(entry.name) or not release_name(kind,row,label):continue
-                proofs.append(dict(kind=kind,id=identity,name=entry.name,detail={'label':'Released Classic World '+('map' if kind=='maps' else 'quest'),
-                    'url':BASE+('maps/' if kind=='maps' else 'quest-tracker/')+str(identity)}))
-            if proofs:self.store.confirm(proofs,'nia-release',guard=token.check)
+    def release_places(self, token, kind, path):
+        token.check()
+        raw=self.fetch_bytes(BASE+path);token.check()
+        if len(raw)>4*1024*1024:raise ValueError('Release index too large')
+        parser=ReleaseIndex(kind);parser.feed(raw.decode('utf-8'))
+        if not parser.rows:raise ValueError('Release index unavailable')
+        proofs=[]
+        records=self.store.entries(kind, parser.rows)
+        for identity,label in parser.rows.items():
+            record=records.get(identity)
+            if not record:continue
+            entry,row=record
+            if row.get('region')=='Dev' or excluded(entry.name) or not release_name(kind,row,label):continue
+            proofs.append(dict(kind=kind,id=identity,name=entry.name,detail={'label':'Released Classic World '+('map' if kind=='maps' else 'quest'),
+                'url':BASE+('maps/' if kind=='maps' else 'quest-tracker/')+str(identity)}))
+        if not proofs:raise ValueError('Release index does not match the catalog')
+        self.store.confirm(proofs,'nia-release',guard=token.check)
 
     def item(self,row,kind):
         if not isinstance(row,dict) or row.get('type')!=kind:return None

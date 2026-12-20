@@ -1,12 +1,13 @@
 name: Review Classic World drops
 on:
-  schedule:
-    - cron: '17 13 * * 5'
   workflow_dispatch:
   pull_request:
     paths:
       - price_lens/resources/classic-drop-pack-v1.json
       - scripts/review_drop_sources.py
+      - scripts/collect_database.py
+      - scripts/database-baseline.json
+      - price_lens/database_feed.py
       - scripts/drop-catalog-baseline.json
 
 permissions:

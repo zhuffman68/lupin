@@ -31,6 +31,7 @@ class DropPack:
     notices: tuple[dict, ...]
     unavailable: tuple[dict, ...]
     releases: tuple[dict, ...] = ()
+    quests: tuple[dict, ...] = ()
 
 
 def _date(value):
@@ -207,6 +208,40 @@ def _decode_releases(groups, published_on, limit):
     return tuple(records.values())
 
 
+def _decode_quests(groups, published_on, limit):
+    """Reviewed index entries and officially dated events, keyed by exact title."""
+    if not isinstance(groups, list) or len(groups) > limit:
+        raise ValueError('Invalid quest index')
+    entries = {}
+    for group in groups:
+        if not isinstance(group, dict) or set(group) - {
+            'source_name', 'source_url', 'checked_on', 'evidence', 'alias', 'starts_on', 'entries'
+        }:
+            raise ValueError('Invalid quest index group')
+        basis = _provenance(group, published_on)
+        alias = group.get('alias', '')
+        if alias != '' and not _label(alias, 160):
+            raise ValueError('Invalid questline alias')
+        start = _date(group['starts_on']).isoformat() if 'starts_on' in group else None
+        if start and basis['evidence'] != 'official':
+            raise ValueError('A scheduled event requires an official start date')
+        rows = group.get('entries')
+        if not isinstance(rows, list) or not 0 < len(rows) <= limit - len(entries):
+            raise ValueError('Invalid quest index length')
+        for row in rows:
+            # A few published titles have a trailing space. Retain it for
+            # exact comparisons, without relaxing any item or monster rules.
+            if not isinstance(row, dict) or set(row) != {'id', 'name'}:
+                raise ValueError('Invalid quest record')
+            identity, name = row['id'], row['name']
+            if (type(identity) is not int or not 0 < identity <= 2_147_483_647 or identity in entries
+                    or not isinstance(name, str) or len(name) > 160 or not _label(name.rstrip(' '), 160)
+                    or (start and not name.startswith('[Event] '))):
+                raise ValueError('Invalid or duplicate quest identity')
+            entries[identity] = dict(basis, id=identity, name=name, alias=alias, starts_on=start)
+    return tuple(entries.values())
+
+
 def decode_drop_pack(raw):
     if not isinstance(raw, bytes) or not 0 < len(raw) <= MAX_PACK_BYTES:
         raise ValueError('Invalid drop pack size')
@@ -225,6 +260,10 @@ def decode_drop_pack(raw):
                                       MAX_PACK_REPORTS - len(drops) - len(boxes) - len(notices))
     releases = _decode_releases(document.get('releases', []), published_on,
                                 MAX_PACK_REPORTS - len(drops) - len(boxes) - len(notices) - len(unavailable))
-    if not drops and not boxes and not notices and not releases:
+    quests = _decode_quests(document.get('quest_index', []), published_on,
+                            MAX_PACK_REPORTS - sum(map(len, (drops, boxes, notices, unavailable, releases))))
+    if {r['id'] for r in releases if r['kind']=='quests'}.intersection(q['id'] for q in quests):
+        raise ValueError('Conflicting quest confirmation groups')
+    if not drops and not boxes and not notices and not releases and not quests:
         raise ValueError('Empty drop pack')
-    return DropPack(revision, published_on.isoformat(), hashlib.sha256(raw).hexdigest(), drops, boxes, notices, unavailable, releases)
+    return DropPack(revision, published_on.isoformat(), hashlib.sha256(raw).hexdigest(), drops, boxes, notices, unavailable, releases, quests)

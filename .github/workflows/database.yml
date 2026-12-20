@@ -1,0 +1,70 @@
+name: Publish Classic World database
+on:
+  schedule:
+    - cron: '23 1,7,13,19 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'price_lens/resources/classic-drop-pack-v1.json'
+      - 'scripts/database-baseline.json'
+      - 'scripts/collect_database.py'
+      - 'price_lens/database_feed.py'
+      - '.github/workflows/database.yml'
+
+concurrency:
+  group: lupin-database-publisher
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify database and publisher contracts
+        run: python3 -B -m unittest discover -s scripts/tests -p 'test_database_feed.py' -v
+      - name: Load published data from its own branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$RUNNER_TEMP/lupin-data"
+          git init -b database-data "$db"
+          git -C "$db" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          refs=$(git -C "$db" ls-remote origin refs/heads/database-data)
+          if [[ -n "$refs" ]]; then
+            git -C "$db" fetch --depth=1 origin refs/heads/database-data
+            git -C "$db" checkout --detach FETCH_HEAD
+            test -s "$db/manifest.json"
+          fi
+      - name: Collect changes and verify a fresh offline installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$RUNNER_TEMP/lupin-data"
+          python3 -B scripts/collect_database.py --output "$db"
+          cat "$db/REVIEW.md" >> "$GITHUB_STEP_SUMMARY"
+          if grep -q '^## ' "$db/REVIEW.md"; then
+            echo "::warning::Some sources or records need review. See the database report in the run summary."
+          fi
+      - name: Publish the validated database atomically
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/lupin-data"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- manifest.json files README.md REVIEW.md
+          if ! git diff --cached --quiet; then
+            git commit -m "Check Classic World data and publish verified changes"
+            git -c credential.helper='!gh auth git-credential' push origin HEAD:refs/heads/database-data
+          fi
+        # The data branch never runs release jobs or updates the installer tag.

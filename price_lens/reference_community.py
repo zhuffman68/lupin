@@ -1,6 +1,5 @@
 """Cached, user-selected Classic drop reports. Votes are never drop rates."""
 from concurrent.futures import CancelledError,ThreadPoolExecutor
-from html.parser import HTMLParser
 import math
 import re
 import time
@@ -10,39 +9,7 @@ from .domain import key as name_key
 from .http_json import RequestToken,get_bytes,get_json,request_scope
 from .reference_data import DAY
 
-BASE='https://meowdb.com/msclassic/'
-
-
-class MonsterIndex(HTMLParser):
-    """Read the public table's ID/name/level/HP, without scripts or a browser."""
-    def __init__(self):
-        super().__init__();self.rows={};self.ambiguous=set();self.cells=None;self.cell=None;self.link=None;self.words=[];self.headers=[];self.head=False;self.in_link=False
-
-    def handle_starttag(self,tag,attrs):
-        if tag=='tr':self.cells=[];self.link=None
-        elif tag in ('td','th') and self.cells is not None:self.cell=[];self.head=tag=='th'
-        elif tag=='a' and self.cell is not None:
-            href=dict(attrs).get('href','');match=re.fullmatch(r'/msclassic/(?:en/)?monsters/(\d+)',href)
-            if match:self.link=(int(match[1]),'');self.words=[];self.in_link=True
-
-    def handle_data(self,data):
-        if self.cell is not None:self.cell.append(data)
-        if self.in_link:self.words.append(data)
-
-    def handle_endtag(self,tag):
-        if tag=='a' and self.in_link:self.link=(self.link[0],''.join(self.words).strip());self.words=[];self.in_link=False
-        elif tag in ('td','th') and self.cell is not None:
-            self.cells.append(''.join(self.cell).strip());self.cell=None
-        elif tag=='tr' and self.cells is not None:
-            if self.head and self.cells:self.headers=self.cells
-            elif self.link and len(self.cells)>=4 and self.headers and self.headers[2].startswith('LV') and self.headers[3]=='HP':
-                try:
-                    identity,name=self.link;level=int(self.cells[2].replace(',',''));hp=int(self.cells[3].replace(',',''))
-                    key=str(identity);proof={'name':name,'level':level,'hp':hp}
-                    if key in self.rows and self.rows[key]!=proof:self.rows.pop(key);self.ambiguous.add(key)
-                    if key not in self.ambiguous:self.rows[key]=proof
-                except ValueError:pass
-            self.cells=None;self.cell=None;self.link=None;self.head=False
+from .reference_indexes import BASE, MonsterIndex
 
 
 class CommunityDrops(QObject):

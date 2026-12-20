@@ -13,12 +13,14 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from price_lens.http_json import get_bytes
 from price_lens.reference_data import API, _rows, validate_meta
+from price_lens.reference_indexes import QUEST_HELPERS
 from price_lens.reference_drop_pack import PACK_FILE, decode_drop_pack
 
 
 OPEN_DATA = 'https://classicmaple.wiki/data/'
 BASELINE = Path(__file__).with_name('drop-catalog-baseline.json')
 KINDS = ('items', 'monsters')
+CATALOG_FILES = (*KINDS, 'quests')
 
 
 def public(url):
@@ -32,11 +34,11 @@ def catalog(database=None):
         with closing(sqlite3.connect(database.resolve().as_uri()+'?mode=ro',uri=True)) as db:
             db.execute('BEGIN')
             meta = validate_meta(json.loads(db.execute("SELECT value FROM metadata WHERE key='manifest'").fetchone()[0]))
-            files = dict(db.execute("SELECT name,payload FROM files WHERE name IN ('items.json','monsters.json')"))
+            files = dict(db.execute("SELECT name,payload FROM files WHERE name IN ('items.json','monsters.json','quests.json')"))
     else:
         meta = validate_meta(json.loads(public(API+'meta.json')))
-        files = {kind+'.json': public(API+kind+'.json') for kind in KINDS}
-    return meta['data_updated_at'], {kind:_rows(meta,kind+'.json',files[kind+'.json']) for kind in KINDS}
+        files = {kind+'.json': public(API+kind+'.json') for kind in CATALOG_FILES}
+    return meta['data_updated_at'], {kind:_rows(meta,kind+'.json',files[kind+'.json']) for kind in CATALOG_FILES}
 
 
 def baseline(stamp, data):
@@ -74,6 +76,13 @@ def compare_catalog(pack, data, stamp):
         message('Changed '+kind+' identities or stats',
                 (f'{k} {labels[k]}' for k in prior.keys() & latest.keys() if prior[k]!=latest[k]))
     names={k:{r['id']:r['name'] for r in data[k]} for k in KINDS}
+    reviewed = {(row['id'],row['name']) for row in pack.quests}
+    reviewed.update((row['id'],row['name']) for row in pack.releases if row['kind']=='quests')
+    catalog_quests = {(row['id'],row['name']) for row in data['quests'] if row['name'].strip()}
+    message('New or renamed quests needing review',
+            (f'{k} {n}' for k,n in catalog_quests - reviewed - QUEST_HELPERS))
+    message('Removed or renamed quest evidence',
+            (f'{k} {n}' for k,n in reviewed - catalog_quests))
     message('Pack links needing identity review', (
         f"{r['monster_name']} → {r['item_name']}" for r in pack.rows
         if names['monsters'].get(r['monster_id'])!=r['monster_name']
