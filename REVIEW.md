@@ -1,20 +1,20 @@
 # Database review · revision 2
-2026-12-20T22:33:03+00:00
+2026-12-21T07:22:23+00:00
 
 The publisher uses OSMS exports, Classic Maple Wiki open data and Lupin’s market archive.
 Map and monster checks compare reviewed identities. NPC inventory is reported without prices.
 Quest availability uses the reviewed pack and UTC schedule.
 
-- catalog · OK · last successful check 2026-12-20T22:33:03+00:00
-- items · OK · last successful check 2026-12-20T22:33:03+00:00
-- maps · OK · last successful check 2026-12-20T22:33:03+00:00
-- market · OK · last successful check 2026-12-20T22:33:03+00:00
-- monsters · OK · last successful check 2026-12-20T22:33:03+00:00
-- observations · OK · last successful check 2026-12-20T22:33:03+00:00
-- pack · OK · last successful check 2026-12-20T22:33:03+00:00
-- portals · OK · last successful check 2026-12-20T22:33:03+00:00
-- quests · OK · last successful check 2026-12-20T22:33:03+00:00
-- shops · OK · last successful check 2026-12-20T22:33:03+00:00
+- catalog · OK · last successful check 2026-12-21T07:22:23+00:00
+- items · OK · last successful check 2026-12-21T07:22:23+00:00
+- maps · OK · last successful check 2026-12-21T07:22:23+00:00
+- market · OK · last successful check 2026-12-21T07:22:23+00:00
+- monsters · OK · last successful check 2026-12-21T07:22:23+00:00
+- observations · OK · last successful check 2026-12-21T07:22:23+00:00
+- pack · OK · last successful check 2026-12-21T07:22:23+00:00
+- portals · OK · last successful check 2026-12-21T07:22:23+00:00
+- quests · OK · last successful check 2026-12-21T07:22:23+00:00
+- shops · OK · last successful check 2026-12-21T07:22:23+00:00
 
 ## Ambiguous shop items (31)
 
