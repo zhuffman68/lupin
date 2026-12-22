@@ -195,6 +195,25 @@ def collect(folder,fetch=None):
         transport.close()
 
 
+def review_drop_coverage(store, review):
+    """Report what a fresh client can actually open, excluding invulnerable mobs."""
+    entries,_=store.search('monsters', limit=10000)
+    monsters=store.entries('monsters',(entry.id for entry in entries),released=True)
+    total=measured=linked=0
+    for entry,body in monsters.values():
+        if body.get('invincible') is True:
+            continue
+        total+=1
+        items=[row for row in store.drops_for('monsters',entry.id) if row.get('item_id') is not None]
+        measured+=any(row.get('rate') is not None for row in items)
+        linked+=bool(items)
+        if len(items)<3:
+            review['Sparse item drops'].add(
+                f"{entry.name} · ID {entry.id} · Lv. {entry.level} · {len(items)} item links")
+    return (f"Of {total} released, damageable monsters, {linked} have at least one item link "
+            f"and {measured} have a measured item rate. Sparse tables may be intentional.")
+
+
 def _collect(folder,fetch):
     prior,old=previous(folder)
     now=datetime.now(timezone.utc).replace(microsecond=0).isoformat()
@@ -330,7 +349,8 @@ def _collect(folder,fetch):
         install(store,doc,files)
         if not all(store.search(kind)[1] for kind in ('items','monsters','quests','maps','skills')):
             raise ValueError('Empty released section')
-    report=[f'# Database review · revision {revision}',now,'']
+        coverage=review_drop_coverage(store,review)
+    report=[f'# Database review · revision {revision}',now,'',coverage,'']
     report.extend(['The publisher uses OSMS exports, Classic Maple Wiki open data and Lupin’s market archive.',
                    'Map and monster checks compare reviewed identities. NPC inventory is reported without prices.',
                    'Quest availability uses the reviewed pack and UTC schedule.',''])

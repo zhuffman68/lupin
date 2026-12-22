@@ -79,7 +79,8 @@ def facts(layout,values):
 def shop_price_label(row):
     if row.get('price') is None:
         return 'Reported shop · price unknown'
-    return f"Shop · {row['price']:,} mesos"
+    basis = 'Launch price' if 'launch' in (row.get('basis') or '').lower() else 'Saved price'
+    return f"{basis} · {row['price']:,} mesos"
 
 
 class EntryDetails(QFrame):
@@ -300,10 +301,22 @@ class EntryDetails(QFrame):
             for identity in npc[1].get('maps',[]):
                 record=relationship(self.store,'maps',identity,'Quest giver location')
                 if record and record['target']:maps.append(record)
-        if maps:heading(layout,'Location');self.add_list(layout).populate(maps)
         self.followup_section=QWidget();following_layout=QVBoxLayout(self.followup_section);following_layout.setContentsMargins(0,0,0,0);following_layout.setSpacing(7)
-        self.followup_heading=heading(following_layout,'Next quest');self.followup_list=self.add_list(following_layout)
-        layout.addWidget(self.followup_section);self.followup_section.hide()
+        self.previous_heading=text('Previous quest',11,'#e2c69b',True)
+        following_layout.addWidget(self.previous_heading)
+        self.previous_list=self.add_list(following_layout)
+        self.chain_current=text('●  '+self.entry.name,12,'#edcf9f',True)
+        following_layout.addWidget(self.chain_current)
+        self.followup_heading=text('Next quest',11,'#e2c69b',True)
+        following_layout.addWidget(self.followup_heading)
+        self.followup_list=self.add_list(following_layout)
+        layout.addWidget(self.followup_section)
+        self.followup_section.hide()
+        if maps:
+            heading(layout,'Location')
+            locations=self.add_list(layout)
+            locations.populate(maps)
+            locations.setFixedHeight(min(len(maps),3)*60)
         requirements,_,body=page();self.tabs.addTab(requirements,'Requirements');records=[];other=[]
         for index,requirement in enumerate(row.get('requirements',[])):
             kind={'mob':'monsters','item':'items','quest':'quests','skill':'skills'}.get(requirement.get('type'))
@@ -362,9 +375,19 @@ class EntryDetails(QFrame):
             caption='Next in chain' if self.row.get('chain') and self.row.get('chain')==following.get('chain') else 'Follow-up quest'
             if entry.level is not None:caption+=f' · Lv. {entry.level}+'
             followups.append(dict(key=entry.key,target=entry.key,name=entry.name,subtitle=caption,icon=entry.icon))
-        if self.followup_list.records==followups:return
-        self.followup_heading.setText('Next quest' if len(followups)==1 else 'Follow-up quests')
-        self.followup_list.populate(followups);self.followup_section.setVisible(bool(followups));self.media_changed.emit()
+        previous=[dict(key=e.key,target=e.key,name=e.name,icon=e.icon,subtitle='Previous step')
+                  for e in self.store.quest_predecessors(self.entry.id)]
+        if self.followup_list.records==followups and self.previous_list.records==previous:return
+        self.previous_heading.setText('↑  Previous quest' if len(previous)==1 else '↑  Previous quests')
+        self.followup_heading.setText('↓  Next quest' if len(followups)==1 else '↓  Follow-up quests')
+        for records,listing,title in ((previous,self.previous_list,self.previous_heading),
+                                     (followups,self.followup_list,self.followup_heading)):
+            listing.populate(records)
+            listing.setFixedHeight(min(len(records),3)*60)
+            listing.setVisible(bool(records))
+            title.setVisible(bool(records))
+        self.followup_section.setVisible(bool(previous or followups))
+        self.media_changed.emit()
 
     def skill(self,layout):
         row=self.row;description=re.sub(r'^\[Master Level:\s*\d+\]\s*','',row.get('description') or '')

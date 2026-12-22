@@ -45,7 +45,8 @@ sources if the feed is unavailable. Images and animations remain on demand.
   unmatched records go to the review report.
 - Open shop reports require a unique shopkeeper, an exact location on that
   NPC's map list, and an unambiguous non-cash item. The public export has no
-  shop prices. Existing local prices stay available. New rows say price unknown.
+  shop prices. Existing local prices stay available and are labelled as launch
+  or saved prices. New rows say price unknown.
 - New quests need release evidence. Scheduled events retain their UTC gates.
   A maintainer can add reviewed questlines, patch-note evidence or a scheduled
   event in the shared pack. A reviewed pack change needs a revision bump.
@@ -56,6 +57,16 @@ sources if the feed is unavailable. Images and animations remain on demand.
   stay unknown. Server-side completeness cannot be inferred.
 - Only user-selected local workbooks are supported. Private notes, screen
   images, training and local workbook records stay on the device.
+
+## Reviewing coverage
+
+Settings shows the local check and publication time separately. Source dates
+are successful checks in UTC. They do not date individual observations.
+The clean staging database supplies a count of released, damageable
+monsters with item links and measured item rates. The review report names
+monsters with fewer than three linked items, including their ID and level
+to help distinguish variants. Those rows need review. A low count alone
+cannot establish that something drops or justify a new rate.
 
 ## Source controls
 

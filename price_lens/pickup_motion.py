@@ -55,6 +55,27 @@ def _shifted_pending(previous, active, rows):
     return mapping, -delta
 
 
+def attach_projected(previous, rows, mapping, offset, at):
+    """Bind an occluded receipt to the movement proved by its neighbours.
+
+    A brief unknown may have the same exact glyphs as a pending literal.
+    Keeping both tracks makes the next unmasked reading look ambiguous.
+    This step only carries the existing track; unknowns never confirm it.
+    """
+    if offset > -ROW_PITCH or len(mapping)<2:
+        return
+    for index in range(min(mapping)+1, max(mapping)):
+        row=rows[index]
+        if index in mapping or not row.unknown or not row.visual or row.ink_contrast is None:
+            continue
+        candidates=[j for j,p in enumerate(previous)
+                    if p.proven and p.line.literal is not None and p.line.visual==row.visual
+                    and p.line.rect and p.line.y+offset==row.y and p.line.rect[::2]==row.rect[::2]
+                    and at-p.last<=RECENT_SECONDS and j not in mapping.values()]
+        if len(candidates)==1:
+            mapping[index]=candidates[0]
+
+
 def native_motion(previous, rows):
     """Use fading and a shared displacement to resolve repeating log text."""
     if not previous or not rows or rows[-1].ink_contrast is None:
@@ -87,6 +108,10 @@ def native_motion(previous, rows):
     repeated = len(active) == len(previous) and (
         all(line.matches(old) for _, line in active.values())
         or all(row.matches(bottom) for row in rows))
+    if same_receipt and gain < 0:
+        shifted = repeated_bottom_shift(previous, active, rows)
+        if shifted:
+            return shifted
     if (same_receipt and gain < 0) or (gain <= -6 and (obscured or repeated)):
         # Fading changes the pixel hash. A dimming, unreadable bottom
         # can veto a scroll, but can never confirm an amount or a move.
@@ -98,6 +123,15 @@ def native_motion(previous, rows):
             if best is not None:
                 still[index] = best
         return (still, 0) if still or obscured else None
+    if (bottom.unknown and bottom.ink_contrast < 150 and
+            all(row.ink_contrast < FRESH_INK for row in rows)
+            and any(not row.unknown and row.y in active and active[row.y][1].matches(row)
+                    for row in rows)):
+        # A partial fade can reveal a higher copy of the same EXP pair.
+        # Disallow a speculative scroll when it would make a dim receipt
+        # drift up and return to its original fixed slot on the next view.
+        return {i:active[row.y][0] for i,row in enumerate(rows)
+                if row.y in active and active[row.y][1].matches(row)}, 0
     if bottom.unknown and gain < 10 and all(
             row.unknown or row.ink_contrast < FRESH_INK for row in rows):
         # One surviving older row can match a duplicate farther down.
@@ -116,7 +150,34 @@ def native_motion(previous, rows):
                 or row.y != bottom.y - (len(rows) - first) * ROW_PITCH):
             break
         first -= 1
-    if not first or first == len(rows):
+    if first == len(rows):
+        return None
+    # If a line drops out, an older repeated EXP award can favor a
+    # shorter displacement. A whole new pair replacing two different
+    # occupied slots cannot be the old bottom scrolling up and getting
+    # much brighter. Never use a change in quantity as that evidence.
+    if len(rows)-first == 2 and old.literal is not None:
+        upper, lower = rows[-2:]
+        prior = active.get(upper.y)
+        if (prior and upper.literal is not None and lower.literal is not None
+                and upper.kind != prior[1].kind and lower.kind != old.kind
+                and min(upper.ink_contrast, lower.ink_contrast) >= old.ink_contrast + 20
+                and previous[active[bottom.y][0]].counted
+                and (upper.literal == old.literal or upper.ink_contrast >= prior[1].ink_contrast+20)
+                and all(r.unknown or r.ink_contrast < min(upper.ink_contrast,lower.ink_contrast)-20
+                        for r in rows[:first])):
+            shift=-2*ROW_PITCH
+            aligned={}
+            for i,r in enumerate(rows[:first]):
+                source=active.get(r.y-shift)
+                if not source or r.unknown:
+                    continue
+                if not source[1].matches(r):
+                    break
+                aligned[i]=source[0]
+            else:
+                return aligned,shift
+    if not first:
         return None
     delta = (len(rows) - first) * ROW_PITCH
     # A newer, verified bottom can outlive the anchors from a prior scroll.
@@ -290,3 +351,176 @@ def confirm_displacement(proposal, rows, at, previous):
         if len(choices)!=1:return None
         result[i]=choices[0]
     return result
+
+
+def repeated_bottom_shift(previous, active, rows):
+    """Resolve a repeated bottom by following a whole fading receipt sequence."""
+    bottom = rows[-1]
+    if len(rows) < 5 or bottom.literal is None or bottom.ink_contrast < FRESH_INK:
+        return None
+    latest = previous[active[bottom.y][0]].last
+    # Require the last three receipts to travel together. A single repeated
+    # item, a changed digit or an EXP pattern cannot establish this shift.
+    suffix = [active.get(bottom.y - n * ROW_PITCH) for n in (2, 1, 0)]
+    if (not all(suffix) or any(previous[j].last != latest or line.literal is None
+                              for j, line in suffix)
+            or len({line.kind for _, line in suffix}) < 2):
+        return None
+    candidates = []
+    for end in range(2, len(rows) - 2):
+        delta = bottom.y - rows[end].y
+        if delta != (len(rows) - end - 1) * ROW_PITCH:
+            continue
+        if any(row.unknown or row.key != line.key or row.y + delta != line.y
+               or row.ink_contrast + 8 > line.ink_contrast
+               for row, (_, line) in zip(rows[end-2:end+1], suffix)):
+            continue
+        tail = rows[end+1:]
+        if (any(row.literal is None or row.ink_contrast < FRESH_INK
+                or row.y != rows[end].y + n * ROW_PITCH
+                for n, row in enumerate(tail, 1))
+                or not any(row.y in active and row.kind != active[row.y][1].kind
+                           for row in tail)):
+            continue
+        mapping = {}
+        for i, row in enumerate(rows[:end+1]):
+            source = active.get(row.y + delta)
+            if row.unknown or not source:
+                continue
+            j, line = source
+            if line.key != row.key or row.ink_contrast > line.ink_contrast + 6:
+                break
+            mapping[i] = j
+        else:
+            candidates.append((mapping, -delta))
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def renewed_exp_awards(previous, rows, mapping, at):
+    """Spot a new receipt above repeated EXP awards after a missing frame.
+
+    Two old, independently readable awards must have been replaced by a much
+    brighter pair in the same slots. A lone bright row is never sufficient.
+    """
+    if len(rows) < 3 or not previous or rows[-1].ink_contrast is None:
+        return None
+    edge = sum(rows[-1].rect[::2])
+    first = len(rows)
+    for row in reversed(rows):
+        if (row.unknown or row.ink_contrast is None or row.ink_contrast < 200
+                or row.y != rows[-1].y - (len(rows) - first) * ROW_PITCH
+                or sum(row.rect[::2]) != edge):
+            break
+        first -= 1
+    burst = rows[first:]
+    if (len(burst) < 3 or burst[0].literal is None or first in mapping
+            or any(row.kind not in ('exp', 'party_exp') for row in burst[-2:])):
+        return None
+    # A repeated/renamed or formerly covered receipt may be returning in place.
+    # Require two positively observed, renewed EXP slots below all receipts.
+    renewed = set()
+    for index, row in enumerate(burst, first):
+        if row.literal is not None:
+            if any(old.line.literal is not None and old.line.y >= row.y
+                   and (old.line.matches(row) or (old.line.item and row.item
+                        and old.line.item.identity == row.item.identity)) for old in previous):
+                return None
+            renewed.clear()
+            continue
+        if index not in mapping:
+            continue
+        anchor = previous[mapping[index]]
+        old = anchor.line
+        if (old.ink_contrast is not None and old.kind in ('exp', 'party_exp')
+                and old.key == row.key and old.y == row.y and sum(old.rect[::2]) == edge
+                and row.ink_contrast >= old.ink_contrast + 70
+                and 0 <= at - anchor.last <= RECENT_SECONDS):
+            renewed.add(old.kind)
+    return first if len(renewed) == 2 else None
+
+
+def independent_sample(item, row, at):
+    """A short interval needs visible change even across intermediate crops."""
+    old = item.first_literal or item.line
+    if (item.counted or not item.proven or row.literal is None or item.literal_at is None
+            or old.literal != row.literal or old.visual != row.visual
+            or old.ink_contrast is None or row.ink_contrast is None
+            or not 40 <= round((at - item.literal_at)*1000) < 80
+            or item.line.visual!=old.visual or old.rect[::2] != row.rect[::2]):
+        return False
+    # A held frame or retry has no independent fade or displacement evidence.
+    return (old.y == row.y and old.ink_contrast >= row.ink_contrast + 4
+            or old.y > row.y and (old.y-row.y) % ROW_PITCH == 0
+            and old.ink_contrast >= row.ink_contrast)
+
+
+class OpeningStack:
+    """Prove a newly printed first stack after misleading scenery in the log.
+
+    This is a one-shot transition. Once a readable row or even a possible
+    native ending has been seen, only the ordinary ledger can credit arrivals.
+    """
+    def __init__(self):
+        self.region = None
+        self.first = self.last = None
+        self.closed = False
+
+    def observe(self, payload, rows, at, partial):
+        if self.closed:
+            return False
+        region = payload.get('_sample_region')
+        if not isinstance(region, tuple) or len(region) != 5:
+            self.closed = True
+            return False
+        if region != self.region or self.last is not None and at - self.last > .20:
+            self.region, self.first, self.last = region, None, None
+        if (payload.get('nativeCapAbsent') is True
+                and all(row.unknown and row.ink_contrast is None for row in rows)):
+            if self.first is None:
+                self.first = at
+            self.last = at
+            return False
+        self.closed = True
+        if (self.last is None or self.last - self.first < .04 or partial or not rows
+                or any(r.unknown or r.ink_contrast is None or r.ink_contrast < 235 for r in rows)):
+            return False
+        _, _, _, width, height = region
+        edge = sum(rows[-1].rect[::2])
+        return (3 <= width - edge <= 48 and rows[-1].y + 11 < height
+                and all(sum(row.rect[::2]) == edge and row.y == rows[0].y + n * ROW_PITCH
+                        for n,row in enumerate(rows)))
+
+def recover_readings(previous, rows, mapping, offset, at):
+    """Accept an earlier literal only on its own unresolved, proven arrival."""
+    recovered = set()
+    for i,row in enumerate(rows):
+        if not row.reread or row.literal is None:
+            continue
+        stamp,visual,y = row.reread
+        if (not 40 <= round(at*1000)-stamp <= 250 or row.y-y != offset
+                or offset>0 or offset%ROW_PITCH
+                or sum(other.literal==row.literal for other in rows)!=1):
+            continue
+        if offset and not any(not rows[k].unknown and not previous[j].line.unknown
+                              and rows[k].y-previous[j].line.y==offset
+                              for k,j in mapping.items()):
+            continue
+        choices = [j for j,p in enumerate(previous)
+                   if p.proven and not p.counted and p.literal_value is None
+                   and p.line.unknown and p.line.visual==visual and p.line.y==y
+                   and p.line.rect[::2]==row.rect[::2] and round(p.last*1000)==stamp
+                   and p.line.ink_contrast is not None and row.ink_contrast<=p.line.ink_contrast+6]
+        if len(choices)!=1:
+            continue
+        j=choices[0]
+        if (not offset and round(at*1000)-stamp < 80
+                and previous[j].line.ink_contrast < row.ink_contrast+4):
+            continue
+        if mapping.get(i,j)!=j or any((k-i)*(v-j)<=0 for k,v in mapping.items() if k!=i):
+            continue
+        if any(p.line.literal==row.literal and p.line.y is not None and p.line.y>=row.y
+               for p in previous):
+            continue
+        mapping[i]=j
+        recovered.add(i)
+    return recovered

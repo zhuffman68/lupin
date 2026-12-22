@@ -242,7 +242,9 @@ class FakeFetcher(QObject):
     ready=Signal(object)
     failed=Signal(str)
     def __init__(self):super().__init__();self.identity='';self.requests=[];self.closed=False
-    def start(self):self.requests.append(self.identity)
+    def start(self):self.requests.append(getattr(self,'seller',None) or self.identity)
+    def progress(self,count):self.row_count=count
+    def stop(self):self.stopped=True
     def close(self):self.closed=True
 
 
@@ -253,7 +255,9 @@ class ListingTestCase(unittest.TestCase):
     def setUp(self):
         self.directory=tempfile.TemporaryDirectory();self.cache=Cache(Path(self.directory.name)/'cache.sqlite')
         self.fetcher=FakeFetcher();self.now=time.time();self.busy=False
-        self.service=ListingService(self.cache,fetcher=self.fetcher,clock=lambda:self.now,market_busy=lambda:self.busy)
+        self.shop_fetcher=FakeFetcher()
+        self.service=ListingService(self.cache,fetcher=self.fetcher,shop_fetcher=self.shop_fetcher,
+                                    clock=lambda:self.now,market_busy=lambda:self.busy)
         self.owner=QObject()
 
     def tearDown(self):
@@ -940,7 +944,7 @@ class NativeListingTests(unittest.TestCase):
         self.assertEqual(result.returncode,0,result.stderr.decode(errors='replace'))
         value=json.loads(result.stdout)
         snapshot = parse_listings(value,ITEM)
-        self.assertEqual({row.place for row in snapshot.rows},{'FM 7 · CH 3','FM 4 · CH 5?'})
+        self.assertEqual({row.place for row in snapshot.rows},{'FM 7 · CH 3','FM 4 · CH 5?','FM 6 · CH 2'})
         self.assertTrue(snapshot.page_order)
         # The source's 11,999.5 per item is displayed as 12,000 in the
         # amount cell. The quantity and copy badge mean different things.
@@ -948,7 +952,7 @@ class NativeListingTests(unittest.TestCase):
         self.assertEqual(snapshot.rows[0].copies, 3)
         self.assertTrue(snapshot.rows[0].near)
         self.assertEqual(snapshot.rows[0].status, 'reported')
-        self.assertEqual([row.seller for row in snapshot.rows], ['Live seller','Test seller'])
+        self.assertEqual([row.seller for row in snapshot.rows], ['Live seller','Test seller','Third seller'])
         history = parse_sale_history(value['history'], snapshot.published_at, snapshot.checked_at)
         self.assertEqual(history.days[0].prices, (3000, 5001))
         self.assertEqual(history.days[0].median, 4000.5)

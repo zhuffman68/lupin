@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import threading
 import time
 import unittest
 from urllib.error import HTTPError
@@ -21,7 +22,7 @@ from price_lens.market_archive import ARCHIVE_BACKUP_URL, ARCHIVE_URL, DAY
 from price_lens.price_status import reference_status
 from price_lens.service import PriceService
 from price_lens.snapshot import MAX_REFERENCE_AGE, SnapshotStore
-from price_lens.snapshot_updater import MANUAL_COOLDOWN, SnapshotUpdater, next_archive_check
+from price_lens.snapshot_updater import LIVE_INTERVAL, MANUAL_COOLDOWN, SnapshotUpdater, next_archive_check
 from test_market_movers import archive_feed
 from test_snapshot import document, iso
 
@@ -51,40 +52,117 @@ class MarketDeadlineTests(unittest.TestCase):
             time.sleep(.001)
         self.assertTrue(predicate())
 
-    def test_launch_fetches_the_shared_archive_and_schedules_one_daily_check(self):
-        older, latest = document(self.now - DAY), document(self.now)
+    def test_launch_refreshes_current_prices_and_preserves_daily_history(self):
+        older, latest = document(self.now - DAY), document(self.now - 3600)
+        current = document(self.now)
+        current['items'][0]['price'] = 150
+        self.fetch.side_effect = lambda: self.updater.fetcher.ready.emit(current)
         with patch('price_lens.snapshot_updater.get_bytes', return_value=archive_feed(older, latest)) as get:
             self.updater.set_enabled(True)
             self.until(lambda: self.store.archive_published is not None and not self.updater.busy)
         get.assert_called_once_with(ARCHIVE_URL)
-        self.fetch.assert_not_called()
+        self.fetch.assert_called_once_with()
         self.assertEqual(self.updater.timer.interval(), (next_archive_check(self.now) - self.now) * 1000)
-        self.assertEqual(self.store.quote(self.item).price, 100)
-        self.assertTrue(self.updater.can_refresh())
+        self.assertEqual(self.updater.live_timer.interval(), 30 * 60 * 1000)
+        self.assertEqual(self.store.quote(self.item).price, 150)
+        self.assertEqual(self.store.archive_published, self.now - 3660)
+        self.assertEqual(self.store.quote(self.item).observed_at, self.now - 120)
+        self.assertFalse(self.updater.can_refresh())
 
-    def test_missing_current_asset_uses_the_prior_archive_without_native_price_requests(self):
+    def test_failed_live_check_keeps_warning_and_can_seed_from_backup_archive(self):
         missing = HTTPError(ARCHIVE_URL, 404, 'not found', None, BytesIO())
+        self.fetch.side_effect = lambda: self.updater.fetcher.failed.emit('Market unavailable')
         with patch('price_lens.snapshot_updater.get_bytes', side_effect=[missing, archive_feed(document(self.now))]) as get:
             self.updater.set_enabled(True)
             self.until(lambda: self.store.archive_published is not None and not self.updater.busy)
         self.assertEqual([call.args[0] for call in get.call_args_list], [ARCHIVE_URL, ARCHIVE_BACKUP_URL])
-        self.fetch.assert_not_called()
+        self.assertIn('Market unavailable', self.updater.summary())
+        self.assertEqual(self.store.quote(self.item).price, 100)
+        self.fetch.assert_called_once_with()
 
-    def test_failed_download_keeps_the_published_date_and_uses_the_daily_deadline(self):
+    def test_both_sources_failing_keep_snapshot_and_independent_deadlines(self):
         self.store.save(document(self.now), self.now)
         initial = self.store.quote(self.item)
-        with patch('price_lens.snapshot_updater.get_bytes', side_effect=TimeoutError):
+        self.fetch.side_effect = lambda: self.updater.fetcher.failed.emit('Live check failed')
+        with patch('price_lens.snapshot_updater.get_bytes', side_effect=TimeoutError) as get:
             self.updater.set_enabled(True)
-            self.until(lambda: bool(self.updater.error))
+            self.until(lambda: get.called and self.fetch.called and not self.updater.busy)
         self.assertEqual(self.store.quote(self.item), initial)
-        self.assertIn('published', self.updater.summary())
+        self.assertIn('Live check failed', self.updater.summary())
         self.assertEqual(self.updater.timer.interval(), (next_archive_check(self.now) - self.now) * 1000)
-        self.fetch.assert_not_called()
+        self.assertEqual(self.updater.live_timer.interval(), LIVE_INTERVAL * 1000)
+        self.fetch.assert_called_once_with()
+        self.updater.live_timer.timeout.emit()
+        self.assertEqual(self.fetch.call_count, 2)
+
+    def test_archive_overlap_queues_one_live_check_and_disable_cancels_it(self):
+        self.updater.set_enabled(True)
+        self.updater.live_timer.stop()
+        self.updater.timer.stop()
+        release = threading.Event()
+        def archive(_):
+            release.wait(2)
+            return archive_feed(document(self.now))
+        with patch('price_lens.snapshot_updater.get_bytes', side_effect=archive):
+            self.updater.check_archive()
+            self.updater.check_live()
+            self.updater.check_live()
+            self.assertFalse(self.updater.refresh())
+            self.fetch.assert_not_called()
+            release.set()
+            self.until(lambda: self.fetch.called)
+            self.fetch.assert_called_once_with()
+            self.updater.check_archive()
+            self.updater.set_enabled(False)
+            self.updater.fetcher.ready.emit(document(self.now))
+            self.assertFalse(self.updater.busy)
+            self.assertFalse(self.updater.live_timer.isActive())
+            self.assertFalse(self.updater.timer.isActive())
+            self.assertIsNone(self.updater._pending)
+
+    def test_timer_refresh_updates_existing_prices_and_rejects_rollback(self):
+        self.updater.set_enabled(True)
+        self.updater.timer.stop()
+        self.until(lambda: self.fetch.called)
+        first = document(self.now)
+        self.updater.fetcher.ready.emit(first)
+        self.until(lambda: not self.updater.busy)
+        self.now += LIVE_INTERVAL
+        self.updater.live_timer.timeout.emit()
+        self.updater.check_live()
+        self.assertEqual(self.fetch.call_count, 2)
+        replacement = document(self.now)
+        replacement['items'][0]['price'] = 200
+        self.updater.fetcher.ready.emit(replacement)
+        self.until(lambda: not self.updater.busy)
+        current = self.store.quote(self.item)
+        self.assertEqual(current.price, 200)
+        self.updater.live_timer.timeout.emit()
+        self.updater.fetcher.ready.emit(first)
+        self.until(lambda: not self.updater.busy)
+        self.assertEqual(self.store.quote(self.item), current)
+        self.assertIn('Saved prices', self.updater.error)
+        self.assertTrue(self.updater.live_timer.isActive())
+
+    def test_manual_check_resets_the_actual_automatic_timer(self):
+        self.updater.set_enabled(True)
+        self.updater.timer.stop()
+        self.updater.live_timer.start(1)
+        self.assertTrue(self.updater.refresh())
+        self.updater.fetcher.ready.emit(document(self.now))
+        self.until(lambda: not self.updater.busy)
+        self.assertGreater(self.updater.live_timer.remainingTime(), (LIVE_INTERVAL-5)*1000)
+        self.updater.live_timer.start(1)
+        self.until(lambda: self.fetch.call_count == 2)
+        self.assertEqual(self.updater.operation, 'automatic')
+        self.assertFalse(self.updater.refresh())
+        self.assertEqual(self.updater.live_timer.interval(), LIVE_INTERVAL*1000)
 
     def test_deliberate_refresh_is_coalesced_and_has_a_cooldown(self):
         self.updater.set_enabled(True)
         self.updater.timer.stop()
         self.assertTrue(self.updater.refresh())
+        self.assertEqual(self.updater.live_timer.interval(), LIVE_INTERVAL * 1000)
         self.assertFalse(self.updater.refresh())
         self.assertEqual(self.updater.cooldown_timer.interval(), MANUAL_COOLDOWN * 1000)
         self.updater.accept(document(self.now))
@@ -93,6 +171,20 @@ class MarketDeadlineTests(unittest.TestCase):
         self.assertTrue(self.store.quote(self.item).fresh(self.now))
         self.assertIsNone(self.store.archive_published)
         self.fetch.assert_called_once_with()
+
+    def test_status_reports_accepted_check_and_publication_times_separately(self):
+        old = document(self.now - 21*60)
+        self.store.save(old,self.now - 120)
+        self.assertEqual(self.updater.summary(),'Checked 2m ago · Published 22m ago')
+        self.store.save(old,self.now)
+        self.assertEqual(self.updater.summary(),'Checked 0s ago · Published 22m ago')
+        self.now += 60
+        self.updater.enabled = True
+        self.updater.operation = 'automatic'
+        self.updater.failed('Saved prices kept')
+        self.assertEqual(self.updater.summary(),'Checked 1m ago · Published 23m ago\nSaved prices kept')
+        self.now += MAX_REFERENCE_AGE
+        self.assertIn('source publication is old',self.updater.summary())
 
     def test_status_distinguishes_old_publication_from_an_overdue_check(self):
         quote = Quote(4010000, 100, self.now, self.now-120, 9, 'MesoWatch', '', '24h',

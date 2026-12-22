@@ -35,7 +35,7 @@ class SnapshotFetcher(QObject):
         self.deadline = QTimer(self)
         self.deadline.setSingleShot(True)
         self.deadline.setInterval(25000)
-        self.deadline.timeout.connect(lambda: self.fail("Full-market refresh timed out; saved prices are kept.", "timeout"))
+        self.deadline.timeout.connect(self._timeout)
         self.kill_timer = QTimer(self)
         self.kill_timer.setSingleShot(True)
         self.kill_timer.setInterval(800)
@@ -74,10 +74,16 @@ class SnapshotFetcher(QObject):
         self.deadline.start()
         self.process.start()
 
+    def _timeout(self):
+        self.fail("Full-market refresh timed out; saved prices are kept.", "timeout")
+
     def read_output(self):
         chunk = bytes(self.process.readAllStandardOutput())
         if not self.active:
             return
+        self._consume(chunk)
+
+    def _consume(self, chunk):
         if len(self.output) + len(chunk) > MAX_DOCUMENT:
             self.fail("The market document was too large; saved prices are kept.")
             return
@@ -92,6 +98,9 @@ class SnapshotFetcher(QObject):
             if self.active:
                 self.fail("The market updater could not start. Reinstall Lupin; saved prices are kept.", "start")
 
+    def failure_context(self):
+        return {}
+
     def record_failure(self, kind, code=None):
         # Retain only fixed helper stages/error codes, never page contents,
         # returned market data, paths, browser profiles or user text.
@@ -99,7 +108,7 @@ class SnapshotFetcher(QObject):
                             self.stderr.decode("utf-8", errors="replace"))[-12:]
         self.failure_kind = kind
         self.last_failure = {"at": time.time(), "kind": kind, "exit_code": code,
-                             "stages": stages}
+                             "stages": stages, **self.failure_context()}
         try:
             self.profile.parent.mkdir(parents=True, exist_ok=True)
             path = self.profile.parent / self.error_filename

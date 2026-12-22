@@ -57,9 +57,11 @@ artificial consent timeout.
 
 The Classic World regular/cash catalog comes from OSMS Data Explorer. One
 scheduled collector publishes the MesoWatch reference and 30 dated snapshots
-through GitHub. Lupin checks the shared file on launch and daily. An explicit
-**Refresh market** request can check for a newer full-market reference with a
-two-minute cooldown. Search, watches and OCR frames read the local reference.
+through GitHub. Lupin checks that file on launch and daily for history and
+Top Movers. Current prices come from a separate MesoWatch full-market
+check at launch and every 30 minutes. **Refresh market** can check sooner
+after a two-minute cooldown and restarts the 30-minute timer. Search,
+watches and OCR frames read the local reference.
 
 A short-lived native helper loads the public market page through WebKitGTK on
 Linux or the shared production WebView2 runtime on Windows, then exits. No browser
@@ -67,7 +69,7 @@ application, personal browser profile or DevTools connection is needed. Screen
 images, OCR text and searched names stay local. The separate
 [weekly usage count](USAGE_COUNT.md) reports only a week and a rotating code.
 
-A validated archive and its reference install atomically. A newer manual reference
+A validated archive and its reference install atomically. A newer direct reference
 takes priority over an older archive. Failed updates preserve last-good prices and
 their original ages. Source publication, fetch/check time and latest observed
 sale are distinct. Reference validity allows 25 hours from publication. Deal
@@ -105,6 +107,11 @@ price validity. Private caches and fetched images are not packaged.
 
 ## Tracking
 
+**History → Compare maps** groups measured runs by character, level and map.
+It uses the median of each run’s rate and shows the number of runs and
+total measured time. Hover a session to see its eligibility. Legacy wallet
+changes never enter the pickup rate.
+
 EXP/meso tracking starts stopped on every launch. Start explicitly enables it;
 Pause holds the session and its displayed pace; Stop and save ends it. Starting a
 new session resets its totals and initial rate measurement. Moving maps preserves
@@ -131,8 +138,11 @@ coverage gaps seed existing messages so an old line is not counted again. Equal
 amounts in distinct arrivals can count separately. Fast or hidden arrivals may be
 missed. Each total requires two agreeing observations of a new pickup.
 Active Training targets ten full frames per second. On supported displays,
-intermediate log and HUD tiles can bring pickup sampling to about 20 readings
-per second. Actual rates depend on the desktop and reader workload. The history tooltip
+intermediate log and HUD tiles target about 15 readings per second when
+quiet, 30 during combat and up to 60 for brief pickup bursts. Slow delivery
+reduces the rate. Actual rates depend on the desktop and reader workload.
+The reader can revisit a small, in-memory strip of unresolved text for up
+to 250 ms. Two independent reads still have to agree. The history tooltip
 and CSV separate coverage interruptions from unconfirmed pickup readings.
 A legacy warning can be a single uncertain frame. Neither count indicates
 how many drops were missed.

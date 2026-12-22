@@ -248,6 +248,43 @@ class LocalFrameTransportTests(unittest.TestCase):
         self.until(lambda:not self.server.pickup_regions)
         self.assertEqual(self.fake_capture.starts,1)
 
+    def test_packed_workspace_tiles_equal_qt_conversion_and_release_the_frame(self):
+        from PySide6.QtMultimedia import QVideoFrame
+        from price_lens.pickup_transport import PickupRegions,packed_tiles
+        target=QRect(13,2,12,9)
+        plan=PickupRegions(1,(12,9),(QRect(0,0,3,4),QRect(5,1,6,7),QRect(2,4,5,2),QRect(1,7,4,2)))
+        for fmt in (QImage.Format.Format_RGB32,QImage.Format.Format_ARGB32,
+                    QImage.Format.Format_RGBA8888,QImage.Format.Format_RGBX8888):
+            image=QImage(48,16,fmt)
+            for x in range(image.width()):
+                for y in range(image.height()):
+                    image.setPixelColor(x,y,QColor(x*5,y*13,127))
+            frame=QVideoFrame(image)
+            actual=packed_tiles(frame,plan,lambda view:target)
+            self.assertFalse(frame.isMapped())
+            self.assertEqual(actual,plan.pack(frame.toImage(),-target.topLeft()))
+            frame.setMirrored(True)
+            self.assertIsNone(packed_tiles(frame,plan,lambda view:target))
+            self.assertFalse(frame.isMapped())
+
+    def test_adaptive_activity_is_bound_to_one_plan_and_never_reselects(self):
+        self.client.set_pickup_sampling(True)
+        self.client.configure_pickups(('same',),(10,6),[QRect(0,0,2,2)]*4)
+        self.until(lambda:bool(self.server.pickup_regions))
+        sock=next(iter(self.server.clients))
+        self.client.pickup_activity(dict(valid=True,lines=[dict(key='mesos:1',kind='meso')]),1000,0,0)
+        self.until(lambda:self.server.pickup_rates.get(sock)==60)
+        self.assertEqual(self.server.client_rates[sock],10)
+        self.assertEqual(self.fake_capture.starts,1)
+        self.client.pickup_activity(dict(valid=True,lines=[]),1100,3,140)
+        self.until(lambda:self.server.pickup_rates.get(sock)==15)
+        self.client.configure_pickups(('new',),(10,6),[QRect(0,0,2,2)]*4)
+        self.until(lambda:sock not in self.server.pickup_rates)
+        self.client.socket.write(b'{"pickup_revision":1,"pickup_fps":60}\n')
+        self.client.set_paused(True)
+        self.until(lambda:sock in self.server.paused_clients)
+        self.assertFalse(self.server.pickup_rates)
+
     def test_intermediate_sample_waits_for_its_throttled_full_frame(self):
         events=[]
         self.client.frame.connect(lambda _,at:events.append(('full',at)))
@@ -268,6 +305,35 @@ class LocalFrameTransportTests(unittest.TestCase):
         self.client.deliver_pending()
         self.assertEqual(events,[('full',23.),('pickup',23.05)])
         self.assertIsNone(self.client.pending_pickup)
+
+    def test_overtaken_full_frame_keeps_only_guarded_receipt_samples(self):
+        events=[]
+        self.client.pickup.connect(lambda context,tiles,at:events.append(
+            (context,tiles[0].pixelColor(0,0).name(),at)))
+        self.client.set_pickup_sampling(True)
+        self.client.configure_pickups(('same',),(10,6),[QRect(0,0,2,2)]*4)
+        self.until(lambda:bool(self.server.pickup_regions))
+        self.client.workspace_cropped=True if sys.platform=='linux' else None
+        self.client.next_delivery=time.monotonic()+5
+        old=self.image()
+        old.fill(QColor('#336699'))
+        now=time.monotonic()
+        self.server.deliver_image(old,now-.10)
+        self.until(lambda:self.client.pending_frame is not None)
+        socket=next(iter(self.server.clients))
+        self.server.send_tiles(socket,old,old.rect().topLeft(),now-.05)
+        self.until(lambda:self.client.pending_pickup is not None)
+        self.server.deliver_image(self.image(),now)
+        self.until(lambda:self.client.pending_frame[2]==now)
+        self.assertEqual(events,[(('same',),'#336699',now-.10),(('same',),'#336699',now-.05)])
+        self.assertFalse(self.received)
+        self.client.configure_pickups(('changed',),(10,6),[QRect(0,0,2,2)]*4)
+        self.client.offer_displaced_pickup((10,6),now+.1,self.client.workspace_cropped)
+        self.assertEqual(len(events),2)
+        self.client.next_delivery=0
+        self.client.deliver_pending()
+        self.assertEqual([t for _,t in self.received],[now])
+        self.assertEqual(len(events),2)
 
     def test_oversized_and_foreign_screen_tile_requests_are_invalid(self):
         from price_lens.pickup_transport import PickupRegions

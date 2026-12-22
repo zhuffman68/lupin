@@ -1,17 +1,16 @@
 """One demand-driven market detail reader, sharing sightings and sale history."""
 from collections import OrderedDict
-from dataclasses import dataclass
-import json
+from dataclasses import dataclass, replace
 import time
 import weakref
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from .background_job import LatestJob
-from .market_listings import (LISTING_TTL, compact_document, parse_listings, provider_id,
+from .market_listings import (LISTING_TTL, MAX_TABLE_ROWS, compact_document, parse_listings, provider_id,
                               validated_publication)
 from .sale_history import SaleHistory, decode_history, encode_history, parse_sale_history
-from .snapshot_fetcher import SnapshotFetcher
+from .listing_fetcher import ListingFetcher
 from .shop_detail import SellerReport, parse_seller, seller_key
 
 REFRESH_COOLDOWN = 30
@@ -35,49 +34,6 @@ def failure_code(value):
     return value if isinstance(value, str) and value in FAILURE_MESSAGES else 'unavailable'
 
 
-class ListingFetcher(SnapshotFetcher):
-    preview = Signal(object)
-
-    def read_output(self):
-        # The optional first line is display-only. The final document still
-        # goes through SnapshotFetcher, including its exit and size checks.
-        super().read_output()
-        if self.active and not self.seller and self.output.startswith(b'{"preview":'):
-            end = self.output.find(b'\n')
-            if end == -1:
-                return
-            if end > 131072 or self._received_preview:
-                self.fail('Invalid shop preview.')
-                return
-            self._received_preview = True
-            line = self.output[:end]
-            del self.output[:end+1]
-            try:
-                self.preview.emit(json.loads(line)['preview'])
-            except (ValueError, KeyError, RecursionError):
-                self.fail('Invalid shop preview.')
-
-    def __init__(self, profile, parent=None):
-        super().__init__(profile, parent)
-        self._received_preview = False
-        self.seller = None
-        self.identity = ''
-        self.progressive = True
-        self.error_filename = 'listing-last-error.json'
-
-    def command(self):
-        from .market_listings import valid_provider_id
-        self._received_preview = False
-        if self.seller is not None:
-            if not seller_key(self.seller):
-                raise ValueError('Invalid shop name')
-            return super().command() + ['--shop-seller', self.seller]
-        if not valid_provider_id(self.identity):
-            raise ValueError('Invalid listing identity')
-        preview = ['--preview-rows'] if self.progressive else []
-        return super().command() + preview + ['--listing-item', self.identity]
-
-
 @dataclass
 class ListingState:
     snapshot: object = None
@@ -85,6 +41,7 @@ class ListingState:
     error: str = ''
     document: object = None
     history: SaleHistory | None = None
+    partial: object = None  # Memory only. Never substitutes for a complete snapshot.
 
     @property
     def error_message(self):
@@ -95,12 +52,26 @@ class ListingService(QObject):
     changed = Signal(int)
     shop_changed = Signal(str)
 
-    def __init__(self, cache, parent=None, *, fetcher=None, clock=time.time, market_busy=None):
+    def __init__(self, cache, parent=None, *, fetcher=None, shop_fetcher=None, clock=time.time, market_busy=None):
         super().__init__(parent)
         self.cache, self.clock = cache, clock
         self.market_busy = market_busy or (lambda: False)
+        self.waiting_for_market = False
         self.fetcher = fetcher or ListingFetcher(cache.path.parent / 'listing-webview', self)
+        # A selected position can arrive before a long table finishes
+        # expanding. Separate pipes and profiles keep replies independent.
+        self.shop_fetcher = shop_fetcher or ListingFetcher(cache.path.parent / 'shop-webview', self)
+        self.position_reader = self.shop_fetcher
+        self.shop_fetcher.error_filename = 'shop-last-error.json'
+        self.shop_fetcher.ready.connect(self._shop_done)
+        self.shop_fetcher.failed.connect(self._shop_failed)
         self.shop_cache = OrderedDict()
+        self.rooms = {}
+        self.shop_target = None
+        self.cancel_timer = QTimer(self)
+        self.cancel_timer.setSingleShot(True)
+        self.cancel_timer.setInterval(200)
+        self.cancel_timer.timeout.connect(self._cancel_obsolete)
         self.shop_pending = self.shop_fetching = self.first_rows = None
         if hasattr(self.fetcher, 'preview'):
             self.fetcher.preview.connect(self._preview)
@@ -128,23 +99,68 @@ class ListingService(QObject):
                     or (self.pending_refresh and provider_id(self.pending_refresh[1]) == key))
 
     def preview_for(self, item):
-        return self.first_rows if item == self.fetching else None
+        if item == self.fetching and self.first_rows:
+            return self.first_rows
+        state = self.state(item)
+        return state.partial if state else None
 
     def _preview(self, document):
         item = self.fetching
-        if (self.closed or item is None or self.operation or self.first_rows is not None
-                or not isinstance(document, dict)
-                or not isinstance(document.get('listings'), list)
-                or not 1 <= len(document['listings']) <= 64 or not self.state(item)
-                or self.state(item).snapshot):
+        if self.closed or not item or self.operation or not isinstance(document, dict):
+            return
+        state = self.state(item)
+        if not state or not isinstance(document.get('listings'), list):
+            return
+        count = len(document['listings'])
+        expected = document.get('expectedCount')
+        if expected is None:
+            if not 1 <= count <= 64:
+                return
+        elif type(expected) is not int or not 1 <= count < expected <= MAX_TABLE_ROWS:
             return
         try:
             snapshot = parse_listings(document, item, self.clock())
         except (ValueError, TypeError, OverflowError):
             return
-        if snapshot.page_order:
-            self.first_rows = snapshot
-            self.changed.emit(item.game_id)
+        if not snapshot.page_order or any(
+                known and known.published_at > snapshot.published_at
+                for known in (state.snapshot, state.history, state.partial)):
+            return
+        # Each preview is a complete prefix from one page. Never splice
+        # sellers, prices or channels from separate publications together.
+        previous = self.first_rows
+        if previous and (snapshot.published_at != previous.published_at or count <= len(previous.rows)):
+            return
+        self.fetcher.progress(count)
+        if state.snapshot:
+            return
+        self.first_rows = replace(snapshot, more=True, expected_count=expected)
+        self.changed.emit(item.game_id)
+
+    def _schedule_cancel(self):
+        warm = any(getattr(f,'warm_item',None) for f in (self.fetcher,self.shop_fetcher))
+        if not self.closed and (self.fetching or self.shop_fetching or warm) and not self.cancel_timer.isActive():
+            self.cancel_timer.start()
+
+    def _cancel_obsolete(self):
+        # Allow a short tab transition or a second panel to reclaim the
+        # same request. Never record a cancellation as a failed lookup.
+        if self.closed:
+            return
+        selection = self._desired()
+        if self.fetching and not self.operation and (not selection or selection[1] != self.fetching):
+            previous = self.fetching
+            self.fetcher.stop()
+            self.fetching = self.first_rows = None
+            self.changed.emit(previous.game_id)
+        if self.shop_fetching and self.shop_target != (selection, seller_key(self.shop_fetching)):
+            self.position_reader.stop()
+            self.shop_fetching = self.position_reader.seller = None
+        identity=provider_id(selection[1]) if selection else None
+        for reader in (self.fetcher,self.shop_fetcher):
+            if getattr(reader,'warm_item',None) and reader.warm_item!=identity:
+                reader.release()
+        self._pump()
 
     def shop_for(self, name):
         report = self.shop_cache.get(seller_key(name))
@@ -162,21 +178,34 @@ class ListingService(QObject):
         if not snapshot or not any(row.seller == name for row in snapshot.rows):
             return
         self.shop_pending = None
+        self.shop_target = (selection, seller_key(name))
+        if self.shop_fetching and seller_key(self.shop_fetching) != seller_key(name):
+            self._schedule_cancel()
         if self.shop_for(name) or seller_key(self.shop_fetching) == seller_key(name):
             return
         self.shop_pending = selection, name
         self._pump()
 
     def cancel_shop(self, owner):
+        if self.shop_target and self.shop_target[0][0] == id(owner):
+            self.shop_target = None
+            self._schedule_cancel()
         if self.shop_pending and self.shop_pending[0][0] == id(owner):
             self.shop_pending = None
 
+    def _shop_failed(self, _message):
+        self._shop_done(None)
+
     def _shop_done(self, document):
+        if self.closed or not self.shop_fetching:
+            return
         name = self.shop_fetching
-        self.shop_fetching = self.fetcher.seller = None
+        self.shop_fetching = self.position_reader.seller = None
         now = self.clock()
         try:
-            report = parse_seller(document, name, now)
+            report = parse_seller(document, name, now, rooms=self.rooms)
+            if report.pin:
+                self.rooms[report.room] = report.pin[0]
         except (TypeError, ValueError, OverflowError):
             report = SellerReport(name, now, unavailable=True)
         key = seller_key(name)
@@ -219,6 +248,7 @@ class ListingService(QObject):
 
     def set_interest(self, owner, item):
         self.cancel_shop(owner)
+        self._schedule_cancel()
         key = id(owner)
         self.interests.pop(key, None)
         if item is not None and not self.closed:
@@ -240,14 +270,21 @@ class ListingService(QObject):
         self.states.move_to_end(key)
         # Large tables are retained whole. Evict old items before allowing
         # their combined memory footprint to grow with the number of shops.
-        total = sum(len(s.snapshot.rows) for s in self.states.values() if s.snapshot)
+        total = sum(len(rows.rows) for s in self.states.values() if (rows := s.snapshot or s.partial))
         while len(self.states) > 128 or total > 16384:
             _, removed = self.states.popitem(last=False)
-            if removed.snapshot:
-                total -= len(removed.snapshot.rows)
+            if rows := removed.snapshot or removed.partial:
+                total -= len(rows.rows)
+
+    def market_changed(self):
+        # Resume as soon as the full-list helper releases its web view.
+        # The separate daily archive download never needs one.
+        if self.waiting_for_market and not self.market_busy():
+            self._pump()
 
     def _pump(self):
         self.timer.stop()
+        self.waiting_for_market = False
         if self.closed:
             return
         selection = self._desired()
@@ -257,7 +294,32 @@ class ListingService(QObject):
             self.changed.emit(previous.game_id)
         if self.shop_pending and self.shop_pending[0] != selection:
             self.shop_pending = None
-        if selection is None or self.operation or self.fetching or self.shop_fetching:
+        if selection is None:
+            return
+        # While a cold list is still expanding, a validated preview is
+        # sufficient to request its pin. Refreshes wait for the new list.
+        if (self.shop_pending and not self.shop_fetching and not self.pending_refresh
+                and (self.first_rows or not (self.operation or self.fetching))):
+            if self.market_busy():
+                self.waiting_for_market = True
+                return
+            identity = provider_id(selection[1])
+            # Prefer the already validated table. If the list came from
+            # disk, reuse the page opened by a preceding position lookup.
+            reader = self.shop_fetcher
+            if isinstance(self.fetcher,ListingFetcher) and self.fetcher.reusable(identity):
+                reader = self.fetcher
+                if isinstance(self.shop_fetcher,ListingFetcher):
+                    self.shop_fetcher.release()
+            self.position_reader = reader
+            reader.keep_item = True
+            reader.error_filename = 'shop-last-error.json'
+            reader.identity = identity
+            reader.cached_rooms = tuple(self.rooms)
+            self.shop_fetching = reader.seller = self.shop_pending[1]
+            self.shop_pending = None
+            reader.start()
+        if self.operation or self.fetching:
             return
         _, item = selection
         state = self.state(item)
@@ -270,26 +332,23 @@ class ListingService(QObject):
             self.storage.submit(load)
             self.changed.emit(item.game_id)
             return
-        if self.shop_pending and self.pending_refresh is None:
-            if self.market_busy():
-                self.timer.start(1000)
-                return
-            self.shop_fetching = self.fetcher.seller = self.shop_pending[1]
-            self.shop_pending = None
-            self.fetcher.start()
-            return
         due = state.attempt_at + LISTING_TTL
         if self.pending_refresh is None and 0 <= self.clock() - state.attempt_at < LISTING_TTL:
             self.timer.start(max(1000, min(900000, int((due - self.clock()) * 1000) + 1)))
             return
         # Avoid two simultaneous web views when the full-market update starts.
         if self.market_busy():
-            self.timer.start(1000)
+            self.waiting_for_market = True
+            return
+        if self.shop_fetching and self.position_reader is self.fetcher:
             return
         self.pending_refresh = None
+        if isinstance(self.shop_fetcher,ListingFetcher):
+            self.shop_fetcher.release()
+        self.fetcher.keep_item = hasattr(self.interests[selection[0]][0](), 'listing_view')
+        self.fetcher.error_filename = 'listing-last-error.json'
         self.fetching = item
         self.fetcher.identity = provider_id(item)
-        self.fetcher.progressive = state.snapshot is None
         self.fetcher.start()
         self.changed.emit(item.game_id)
 
@@ -325,7 +384,7 @@ class ListingService(QObject):
         return state
 
     def _received(self, document):
-        if self.shop_fetching and not self.closed:
+        if self.shop_fetching and self.position_reader is self.fetcher:
             self._shop_done(document)
             return
         if self.closed or self.fetching is None:
@@ -333,11 +392,13 @@ class ListingService(QObject):
         item = self.fetching
         now = self.clock()
         old = self.state(item) or ListingState()
+        partial = self.first_rows or old.partial
         self.operation = ('save', item)
         def save(token):
             published = validated_publication(document, item, now)
             if ((old.snapshot and published < old.snapshot.published_at)
-                    or (old.history and published < old.history.published_at)):
+                    or (old.history and published < old.history.published_at)
+                    or (partial and published < partial.published_at)):
                 raise ValueError('Market detail is older than the saved copy')
             history = parse_sale_history(document.get('history'), published, now)
             if document.get('listingError') == 'table':
@@ -353,8 +414,8 @@ class ListingService(QObject):
         self.storage.submit(save)
 
     def _failed(self, _message):
-        if self.shop_fetching and not self.closed:
-            self._shop_done(None)
+        if self.shop_fetching and self.position_reader is self.fetcher:
+            self._shop_failed(_message)
             return
         self._retain_failure(failure_code(getattr(self.fetcher, 'failure_kind', None)))
 
@@ -380,12 +441,20 @@ class ListingService(QObject):
         if result.error is not None:
             old = self.state(item) or ListingState()
             state = ListingState(old.snapshot, self.clock(), 'storage', old.document, old.history)
+        if kind == 'save' and state.error and hasattr(self.fetcher, 'record_failure'):
+            self.fetcher.record_failure(state.error)
+        if not state.snapshot and state.error in ('timeout', 'network', 'incomplete', 'unavailable'):
+            old = self.state(item)
+            previous = old.partial if old else None
+            if self.first_rows or previous:
+                state.partial = self.first_rows or previous
         self._remember(item, state)
         if kind != 'load':
             self.fetching = self.first_rows = None
             if self.shop_pending:
                 name = self.shop_pending[1]
-                if not state.snapshot or not any(row.seller == name for row in state.snapshot.rows):
+                offers = state.snapshot or state.partial
+                if not offers or not any(row.seller == name for row in offers.rows):
                     self.shop_pending = None
         self.changed.emit(item.game_id)
         self._pump()
@@ -395,11 +464,15 @@ class ListingService(QObject):
             return
         self.closed = True
         self.timer.stop()
+        self.cancel_timer.stop()
+        self.shop_target = None
+        self.rooms.clear()
         self.interests.clear()
         self.shop_cache.clear()
         self.shop_pending = self.shop_fetching = self.first_rows = None
         self.pending_refresh = None
         self.fetcher.close()
+        self.shop_fetcher.close()
         self.storage.close()
 
     def wait_closed(self):

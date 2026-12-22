@@ -31,9 +31,11 @@ Select it again or press Escape to close. A missing or unverifiable position
 shows **Position unavailable**. A channel or room mismatch shows **Conflicting
 location reports**. Neither can change the original sighting.
 
-An eligible selection requests only that public shop in a short-lived
-private web view. The helper reads the displayed shop identity, room, channel,
-age and pin. It does not collect the merchandise list. A change in stock or
+An eligible selection opens the chosen shop from the public item's
+Where to buy table in a temporary private web view. The row and structured
+listing must agree on the seller and the structured item key must match.
+Only that row can be opened. The helper verifies the seller on the resulting
+shop card and reads the room, channel, relative age and pin. It does not collect the merchandise list. A change in stock or
 quantity therefore cannot veto an otherwise verified marker. A public seller
 name must consist of one to twenty ASCII letters or digits. Placeholder names,
 missing room or channel, uncertain channels and removal warnings skip
@@ -60,6 +62,10 @@ room JPEG is eligible, without credentials or redirects, within 512 KiB
 and two seconds. Coordinates must be finite fractions inside the map.
 The decoder caps source pixels at eight million and scales large images
 to fit 768 × 448. Missing or rejected images leave the listing visible without a pin.
+The service holds one decoded image per room in memory for the session.
+A 20-bit availability mask lets a new shop report reuse the exact background
+after checking the source URL, room and new point. It never shares a pin
+between sellers. Closing Lupin clears the room cache.
 
 ## Request and cache lifecycle
 
@@ -70,25 +76,41 @@ default History view, are read locally from the shared archive.
 Animated tab transitions check explicit subtab/owner selection without
 walking Qt's private page containers;
 temporarily showing outgoing pages cannot create another request. Hiding or
-minimizing the view removes pending demand and its age timer. An already started
-request may complete into the cache.
+minimizing a view stops its age timer. After 200 ms Lupin cancels obsolete
+item and seller requests unless another visible view still needs them.
+Cancellation leaves saved data intact without recording a failed attempt.
+Already validated results can finish saving.
 
 Each subtab builds its presentation only when selected and visible. On returning,
 it reads the latest cached snapshot. Previously loaded charts and rows stay in
 place during refresh.
 
-One native helper runs at a time for this service, including seller lookups.
-New selections replace pending demand. A seller request waits for the
-current item check and is discarded if its listing disappears. If a full-market refresh is
-already busy, sightings wait without blocking the GUI or screen reader. A later
-full-market refresh remains independent of an already running sighting request.
+One short-lived helper retrieves the selected item. When the user
+selects a shop, Lupin reuses that loaded page for the same item if it is
+available. A cached list may require one cold page load. A second seller
+on that page can reuse it, with a fresh identity and pin check. A retained
+view is released after 45 seconds idle or when the selected item loses
+demand. There is no background queue of seller lookups. An explicit click can
+start a second, independent helper for the selected position as soon as a
+validated preview contains that seller. Each has its own pipe, private
+profile and diagnostic file. Only one position lookup runs at a time,
+and a new click replaces any queued click. A pin can stay open across
+completion only if the exact same listing survives. A reply for a
+collapsed row can populate the seller cache without reopening the map.
 
-On a cold lookup the helper can send a first batch of up to 64 rows
-and 128 KiB before expanding the complete table. Lupin validates these
-against the requested item and marks the count as loading. An existing
-complete snapshot remains visible during refresh. A failed final response
-discards the preview. The preview never starts its own request, refresh
-cooldown or disk entry.
+An in-progress full-market web view defers new lookups. The updater
+signals when it releases the view, so pending demand resumes immediately.
+The daily archive download does not delay either lookup. A later full-market
+refresh remains independent of an already running sighting request.
+
+On a cold lookup, each growing batch contains the current prefix of the
+same publication and the expected count. The panel shows the verified
+rows immediately and updates the listing count. A timeout or interrupted
+transfer can leave usable rows marked **incomplete**. They remain in the
+bounded session cache and disappear on exit. An existing complete list
+takes priority, with its original age visible while refreshing. A rejected
+identity, conflicting price or invalid row cannot create a partial result.
+A batch never starts a separate network request.
 
 The cache lifetime is **15 minutes from the completed attempt**, independently of
 the shared market schedule. Successful empty results and failed
@@ -125,6 +147,14 @@ The loaded item must independently match the world, ID, kind, version and
 publication requirements. Catalog ID, display name and item/set basis must
 match the requested item. The helper checks structured row identity when
 present. It uses only the buying tab and its local Show more buttons.
+On Linux a user stylesheet suppresses layout of the offscreen document.
+The reader still uses the page's DOM fields, text and inline marker coordinates.
+On both platforms the native poll advances table expansion and
+checks for a marker. Larger tables allow more local Show more clicks per
+poll. A ten-second page stall budget resets when the row count grows. Approximate ages use a common time
+origin across the preview and full table. The original timestamp takes
+priority whenever available.
+
 The helper preserves the site's seller order and reads the displayed map,
 FM room, channel, uncertainty, stock, copies and status alongside the
 offer price, quantity and sighting time. Site promotions are excluded.
@@ -157,10 +187,20 @@ verified sale series if the table fails. The legacy two-source merge is
 only for older records and helper replies. It never adds rows to a new
 website table.
 
-Protection against oversized responses uses an 8,192-row rejection limit
-and the existing 8 MiB output limit. An oversized page fails the check
-instead of returning a partial list. The native and parent deadlines remain
-20 and 25 seconds. The helper exports at most 30 UTC days of sale aggregates
+Each lookup rejects tables above 8,192 rows. The app accepts at most
+40 progress messages, 8 MiB per document and 32 MiB across the entire
+response. Item lookups have ten seconds to show progress. A fresh
+item or table milestone or an increase in validated row count renews
+that interval, up to 30 seconds in total. Repeated counts cannot extend
+the deadline. Shop lookups retain the 20-second deadline.
+
+`listing-last-error.json` and `shop-last-error.json` store the last failure
+and timing summaries for up to five preceding failures of that type in
+the same run. Timings include elapsed milliseconds, the last stage reached,
+time since progress and the verified row count. They contain no seller or
+item names, page content or images. These files stay local.
+
+The helper exports at most 30 UTC days of sale aggregates
 and four anonymous prices per sparse day. No raw sales enter IPC or the
 cache. Fixed failure diagnostics omit seller names and page content.
 

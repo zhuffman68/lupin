@@ -6,7 +6,7 @@
 2. Run the **Windows-x64-Setup.exe** installer, then open Lupin from Start. Administrator access is not required.
 3. Choose the game's display and click **Start reading**. A real display is preselected. Keep the game's bottom status bar visible.
 
-Requires Windows 10/11 x64, about **3 GB free space** during installation, and internet for market updates and uncached item images. Python, Qt and screen OCR are included. Setup prepares the shared WebView2 runtime when needed, which may require an internet connection on first install. Lupin checks for shared market prices on launch and daily. Use **Refresh market** in Prices for a newer all-item reference.
+Requires Windows 10/11 x64, about **3 GB free space** during installation, and internet for market updates and uncached item images. Python, Qt and screen OCR are included. Setup prepares the shared WebView2 runtime when needed, which may require an internet connection on first install. Lupin checks MesoWatch at launch and every 30 minutes. Use **Refresh market** in Prices to check sooner.
 
 **Win + F9** toggles prices. **Win + F10** starts tracking, then pauses or resumes it. Use **Hotkeys…** to change assignments.
 
@@ -16,9 +16,9 @@ Requires Windows 10/11 x64, about **3 GB free space** during installation, and i
 - **Training** tracks EXP, mesos and item pickups. Keep the status bar and lower-right pickup messages visible. EXP pace needs 30 seconds of clear readings. Meso pace needs ten seconds. Brief pickups can be missed. Turn on **Show item overlay** to see the latest pickup.
 - **Database** includes item sources, monster drops, maps, quests and skills. For extra community reports, review the optional workbook under **Settings → Updates → Drop reports**.
 
-## Updating to 1.0.11
+## Updating to 1.0.12
 
-Use **Settings → Updates → Check now** to download and install the update. Reconnect your display after restart. Korean translation and its two models are removed. The weekly usage count is on by default and sends only a week and a rotating code after a verified live read. Turn it off under **Settings → General → Privacy**. [Usage details](docs/USAGE_COUNT.md)
+Use **Settings → Updates → Check now** to download and install the update. After restarting, choose **Start reading** to reconnect your display. [See the changes in 1.0.12](docs/PATCH_1.0.12.md). The weekly usage count is on by default and sends only a week and a rotating code after a verified live read. Turn it off under **Settings → General → Privacy**. [Usage details](docs/USAGE_COUNT.md)
 
 The panel resizes and remembers its size; maximizing is disabled. Minimize sends it to the tray by default. Click its icon to restore, or right-click for controls. Close or Quit ends reading and sharing.
 

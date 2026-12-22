@@ -65,6 +65,7 @@ class ListingSnapshot:
     more: bool = False
     live: LiveSightings | None = None
     page_order: bool = False
+    expected_count: int | None = None
 
 
 def _integer(value, low=1, high=2147483647):

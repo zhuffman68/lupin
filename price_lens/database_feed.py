@@ -259,11 +259,13 @@ def describe(state,busy=False,error=''):
             'shops':'NPC shops','observations':'Drop observations'}
     missing=[label for k,label in labels.items() if not statuses[k]['ok']]
     pack=state['drop_pack']
-    rows=[heading,f"Game data {state['generation'][:10]} · Drop pack r{pack['revision']}",
-          f"Quests · {day('pack')}   Drops · {day('observations')}   NPC shops · {day('shops')}"]
+    published=datetime.fromtimestamp(timestamp(feed['published'])).strftime('%b %d, %H:%M')
+    rows=[heading,f"Published {published} · Drop pack r{pack['revision']}",
+          f"Last checks · Quests {day('quests')} · Drops {day('observations')} · Shops {day('shops')}"]
     if error:rows.append('Update failed · using saved data')
     elif time.time()-timestamp(feed['checked'])>3*INTERVAL:rows.append('Publisher check overdue · using saved data')
     if not statuses['catalog']['ok']:rows.append('Catalog unavailable · saved game data kept')
     if missing:rows.append(f"{len(missing)} source checks unavailable · hover for details")
-    details=[f"{label} · {day(k)}"+(' · saved' if not statuses[k]['ok'] else '') for k,label in labels.items()]
+    details=[f"Game data {state['generation'][:10]}", "Last successful source checks (UTC)"]
+    details.extend(f"{label} · {day(k)}"+(' · saved' if not statuses[k]['ok'] else '') for k,label in labels.items())
     return '\n'.join(rows),'\n'.join(details)

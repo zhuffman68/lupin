@@ -111,7 +111,7 @@ class ItemCardReuseTests(unittest.TestCase):
         w=self.window
         def shop(identities):
             w.tooltip_result=None;w.shop_open=bool(identities);w.last_screen=time.time()
-            w.rows=[dict(name=w.catalog.by_id[i].name,price=dict(quantity=1,mesos=i*10),
+            w.rows=[dict(name=w.catalog.by_id[i].name,price=dict(quantity=1,mesos=i*10+index),
                         area=dict(x=100,y=200+index*40,width=180,height=40)) for index,i in enumerate(identities)]
             if not identities:w.card_sightings.discard(False)
             w.render(update_overlay=False);self.app.processEvents()
@@ -124,6 +124,7 @@ class ItemCardReuseTests(unittest.TestCase):
         current=[card for card in w.card_views.values() if isinstance(card,PriceCard)]
         self.assertEqual({id(card) for card in current},original);self.assertEqual(w.spare_shop_cards,[])
         self.assertEqual([card.content_item.game_id for card in current],[103,101,102,103])
+        self.assertEqual([card.content_row["price"]["mesos"] for card in current],[1030,1011,1022,1033])
 
     def test_overview_cells_remain_bounded_and_do_not_create_top_level_windows(self):
         owner=QWidget();owner.setProperty('suppressMotion',True)

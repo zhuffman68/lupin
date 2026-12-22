@@ -84,6 +84,13 @@ class PriceWidgetStatusTests(unittest.TestCase):
         self.assertEqual(self.card.fields['recent'].text(),'')
         self.assertTrue(all(self.card.fields[key] is value for key,value in fields.items()))
 
+    def test_listing_presentation_separates_retained_asks_from_unreadable_rows(self):
+        from price_lens.price_status import listing_text
+        self.assertIn('clean',listing_text('200','Last sale 5m ago',clean=True))
+        self.assertIn('last seen ask',listing_text('200','Last sale 5m ago',held=True,old=True))
+        self.assertIn('listing unclear',listing_text('200','Last sale 5m ago',name_only=True))
+        self.assertIn('few reports',listing_text('200','Last sale 5m ago',verdict='Thin data'))
+
     def test_optional_service_reason_preserves_simple_test_doubles(self):
         self.assertEqual(market_lookup_reason(None,self.item),'missing')
         self.assertEqual(market_lookup_reason(object(),self.item),'missing')

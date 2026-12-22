@@ -40,6 +40,15 @@ class PickupMarginTests(unittest.TestCase):
         self.assertEqual(mask.filter(packet(clipped)),packet(partial=True))
         self.assertEqual(mask.filter(packet(receipt)),packet(receipt))
 
+    def test_scaled_receipt_obstruction_uses_physical_coordinates(self):
+        mask=PickupMask(left=260)
+        row=line(65,80)
+        row['rect']['x']=180
+        row['screenRect']=dict(x=360,y=160,width=200,height=22)
+        self.assertEqual(mask.filter(packet(row)),packet(row))
+        row['screenRect']['x']=265
+        self.assertEqual(mask.filter(packet(row)),packet(partial=True))
+
     def test_hold_for_newest_stack_or_ambiguous_coverage(self):
         self.assertIsNone(PickupMask.for_area(self.area,[QRect(1190,400,140,100)]))
         self.assertIsNone(PickupMask.for_area(self.area,[self.area]))

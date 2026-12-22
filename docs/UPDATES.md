@@ -36,8 +36,8 @@ from the same installation. The separate [weekly count](USAGE_COUNT.md) is indep
 It requires a public repository and correctly signed release; implementation
 does not publish releases or change repository visibility.
 
-Version 1.0.11 uses full native packages. The reader and capture protocol
-changed, so the update requires a fresh screen-sharing session. The separate
+Version 1.0.12 uses full native packages. Start reading again after the update
+to run the new capture helper with adaptive pickup sampling. The separate
 [weekly usage count](USAGE_COUNT.md) starts only after a verified live read.
 Update checks and installer tests do not count as live use.
 
@@ -159,7 +159,7 @@ Release-note bodies also include the centered donation footer used by the
 README and [change notes](CHANGELOG.md): heading, PayPal Donate button and
 drinking monkey beneath it. Keep the same absolute artwork URLs and spacing
 elements. The compact in-app summary omits the footer and HTML. The current
-[1.0.11 patch record](PATCH_1.0.11.md) contains the ready-to-copy footer; it does not
+[1.0.12 patch record](PATCH_1.0.12.md) contains the ready-to-copy footer; it does not
 authorize building or publication.
 
 ## Acceptance boundaries

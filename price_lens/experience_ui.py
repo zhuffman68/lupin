@@ -13,6 +13,7 @@ from .mesos import ItemReceipt, PickupTracker
 from .overlay_layout import PICKUP_KEY
 from .tracking_identity import TrackingIdentity, proof_pixels
 from .reader_metrics import ReaderMetrics
+from .training_comparison import compare_maps, excluded
 
 
 PICKUP_COVER_NOTICE_DELAY = 1.0
@@ -222,8 +223,17 @@ class ExperiencePanel(QWidget):
         # A pickup-only job has independent same-frame name proof. Numerical
         # EXP confirmation must neither discard it nor mutate its arrival ledger.
         if result.get('pickupsRead') and 'experience' not in result:
+            prior = self.pickup_issue, self.recognition_held
             self.feed_pickups(result)
-            self.refresh();self.changed.emit();return
+            # Ledger admission always runs. Repeated crop deliveries do not
+            # need to rebuild the shop/overlay presentation at capture rate.
+            now=time.monotonic()
+            if (prior!=(self.pickup_issue,self.recognition_held)
+                    or now-getattr(self,'_pickup_paint_at',float('-inf'))>=.10):
+                self._pickup_paint_at=now
+                self.refresh()
+                self.changed.emit()
+            return
         raw = result.get("experience") or {}
         payload = self.identity.prepare(raw) if 'experience' in result else {}
         at = at_ms/1000
@@ -506,6 +516,7 @@ class ExperiencePanel(QWidget):
                   run.map_name if run else '',self.map_input.text(),tracker.map_name)
         if controls!=getattr(self,'_controls_key',None):
             self._controls_key=controls
+            self.refresh_best()
             if reading:
                 name = reading.character or 'Character'
                 self.character.setText(name)
@@ -517,6 +528,7 @@ class ExperiencePanel(QWidget):
             self.pause_button.setText('Resume tracking' if self.user_paused else 'Pause tracking')
             self.start_button.setVisible(not self.requested)
             self.start_button.setEnabled(self.connected)
+            self.start_button.setToolTip('' if self.connected else 'Start reading and keep the Classic World status bar visible.')
             self.pause_button.setVisible(self.requested)
             self.stop_button.setVisible(self.requested)
             self.stop_button.setEnabled(self.requested)
@@ -765,12 +777,26 @@ class ExperiencePanel(QWidget):
         self.filter.blockSignals(False)
         selected=self.filter.currentData()
         rows = [row for row in rows if not selected or row["character"] == selected]
-        self.history_records = rows
+        raw = self.display_mode == "raw"
+        maps = compare_maps(rows, raw)
+        self.comparisons = maps
+        self.refresh_best()
+        self.history_button.setText(f"History · {len(rows)}" if rows else "History")
+        self.export_button.setEnabled(bool(rows))
+        self.export_button.setToolTip("Export all saved sessions")
+        comparing = self.compare_button.isChecked()
+        self.history_items_button.setVisible(not comparing)
+        self.compare_button.setText("Sessions" if comparing else "Compare maps")
+        self.history_records = [] if comparing else rows
+        self.table.clearContents()
+        if comparing:
+            self.show_comparisons(maps,raw)
+            return
+        self.history_hint.setText("Hover a session for notes and map comparison eligibility.")
         self.table.setRowCount(len(rows))
         from .experience_widgets import history_headers
         history_headers(self)
-        self.history_button.setText(f"History · {len(rows)}" if rows else "History")
-        bests = {}
+
         for index, row in enumerate(rows):
             rate = row["progress"]/row["seconds"]*60 if row["seconds"] else 0
             raw_seconds = row.get('raw_exp_seconds')
@@ -785,6 +811,7 @@ class ExperiencePanel(QWidget):
                       f"{row['mesos']:+,}" if row.get('mesos') is not None else '—']
             tip = (f"{row['character']} · {row['job']}\n{row['notes']}\n{row['reason']} · {row['gaps']} EXP gap(s)\n"
                    + pickup_history_note(row))
+            tip += '\nMap comparison · ' + (excluded(row, raw) or 'Included')
             if row.get('raw_exp_gaps'):
                 tip += f"\n{row['raw_exp_gaps']} EXP interval(s) measured in percentage only"
             if row.get('item_quantity') is not None:
@@ -794,13 +821,42 @@ class ExperiencePanel(QWidget):
                 item.setToolTip(tip)
                 self.table.setItem(index, column, item)
             self.table.setRowHeight(index, 44)
-            current = self.tracker.current
-            if row["seconds"] >= 120 and not row["gaps"] and current and row["character"] == current.character and row["start_level"] == row["end_level"] == current.level:
-                bests[row["map_name"]] = max(bests.get(row["map_name"], float("-inf")), raw_rate if self.display_mode=="raw" else rate)
-        self.best.setText("Your best maps: " + " · ".join((f"{name}: {rate:,.0f} EXP/min" if self.display_mode=="raw" else f"{name}: {rate:+.2f}%/min") for name,rate in sorted(bests.items(), key=lambda pair:pair[1], reverse=True)[:2]) if bests else "")
-        self.best.setVisible(bool(bests))
-        self.best.setToolTip(self.best.text() + "\n\nTests of 2+ minutes on the same character and level, without unreadable stretches. Use your notes to account for gear and party changes." if bests else "")
-        self.export_button.setEnabled(bool(rows))
+        self.update_history_item_button()
+
+    def refresh_best(self):
+        current = self.tracker.current
+        matches = [m for m in getattr(self,'comparisons',()) if current
+                   and (m.character,m.level)==(current.character,current.level)]
+        self.best.setVisible(bool(matches))
+        if not matches:
+            self.best.clear()
+            self.best.setToolTip('')
+            return
+        def summary(m):
+            value = f'{m.exp_minute:,.0f} EXP' if self.display_mode=='raw' else f'{m.exp_minute:+.2f}%'
+            return f'{m.name} · {value}/min · {m.count} ' + ('runs' if m.count!=1 else 'run')
+        self.best.setText('Best median · ' + summary(matches[0]))
+        self.best.setToolTip('History → Compare maps\n' + '\n'.join(summary(m) for m in matches[:10]))
+
+    def show_comparisons(self, maps, raw):
+        self.history_hint.setText(('Median rates per minute. ' if maps else 'No comparable sessions yet. ')
+            + 'Includes named maps with 2+ measured minutes at one level and uninterrupted EXP readings. '
+            + 'Pickup rates exclude wallet history.')
+        self.table.setRowCount(len(maps))
+        self.table.setHorizontalHeaderLabels(['Map / character','Level','Runs','Time',
+                                             'EXP/min' if raw else '%/min','Per min'])
+        self.table.horizontalHeaderItem(5).setToolTip('Median meso pickups per minute')
+        for index, entry in enumerate(maps):
+            rate=f'{entry.exp_minute:,.0f}' if raw else f'{entry.exp_minute:+.2f}%'
+            pickup=f'{entry.mesos_minute:,.0f}' if entry.mesos_minute is not None else '—'
+            values=(entry.name+'\n'+entry.character,str(entry.level),str(entry.count),
+                    duration_text(entry.seconds),rate,pickup)
+            for column, value in enumerate(values):
+                item=QTableWidgetItem(value)
+                item.setToolTip(f'{entry.name} · {entry.character} · Lv. {entry.level}\n'
+                                f'Runs with measured pickups · {entry.pickup_count} of {entry.count}')
+                self.table.setItem(index,column,item)
+            self.table.setRowHeight(index,44)
         self.update_history_item_button()
 
     def export(self):

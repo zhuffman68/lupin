@@ -94,7 +94,9 @@ class SettingsDialog(QDialog):
         header = QHBoxLayout()
         header.addWidget(text('Settings', 'font-size:23px;font-weight:700;'))
         header.addStretch()
-        header.addWidget(text('Lupin '+__version__, MUTED))
+        target = getattr(getattr(window, 'updates', None), 'target', None)
+        preview = target is not None and not target.installable
+        header.addWidget(text('Lupin '+__version__+(' · Source preview' if preview else ''), MUTED))
         outer.addLayout(header)
         self.tabs = AnimatedTabs(self)
         outer.addWidget(self.tabs, 1)
@@ -197,7 +199,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(w.hover_check)
         layout.addWidget(text('Hover cards work outside a shop’s item list, including while a shop is open. Shop items keep their listing labels.', MUTED, wrap=True))
 
-        self.card('Prices', 'Market prices', 'Lupin checks for shared prices on launch and daily. Use Refresh market in Prices when you want a newer reference.')
+        self.card('Prices', 'Market prices', 'Lupin checks MesoWatch at launch and every 30 minutes. Use Refresh market in Prices to check sooner.')
 
     def tracking(self):
         w = self.host

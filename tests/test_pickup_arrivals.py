@@ -515,3 +515,53 @@ class PickupArrivalTests(unittest.TestCase):
         self.assertEqual(self.tracker.gain, expected)
         self.assertEqual(self.tracker.last_pickup, 1800)
         self.assertLessEqual(self.tracker.recent_gain, self.tracker.gain)
+
+
+class DroppedSampleTests(unittest.TestCase):
+    @staticmethod
+    def native(row, ink):
+        return dict(row, inkContrast=ink, rect=dict(row['rect'], height=11))
+
+    def test_new_receipt_above_identical_renewed_awards(self):
+        for bright,expected in ((238,34),(126,0)):
+            with self.subTest(bright=bright):
+                t = PickupTracker()
+                t.ingest(packet(self.native(experience(142),120), self.native(experience(156,party=True),115)),1)
+                rows = packet(self.native(unknown('dim',100),76), self.native(line(34,128),208),
+                              self.native(experience(142),bright),self.native(experience(156,party=True),bright),partial=True)
+                t.ingest(rows,1.3)
+                self.assertEqual(t.gain,0)
+                t.ingest(rows,1.45)
+                t.ingest(rows,1.65)
+                self.assertEqual(t.gain,expected)
+
+    def test_old_receipt_above_renewed_awards_stays_seeded(self):
+        t=PickupTracker()
+        for at,brightness in ((1,100),(1.2,240),(1.4,220)):
+            t.ingest(packet(self.native(line(34,128),brightness), self.native(experience(142),brightness),
+                            self.native(experience(156,party=True),brightness)),at)
+        self.assertEqual(t.gain,0)
+
+    def test_bottom_repeat_with_three_shifted_receipts_preserves_pending_item(self):
+        n=self.native
+        def skin(y,ink):return n(loot('Ligator Skin',1,y),ink)
+        t=PickupTracker()
+        t.ingest(packet(n(line(65,142),154),skin(156,185)),1)
+        t.ingest(packet(n(line(65,128),141),skin(142,169),skin(156,247)),1.16)
+        burst=packet(n(line(65,86),117),skin(100,141),skin(114,224),
+                     n(line(63,128),225),n(line(63,142),233),skin(156,234))
+        t.ingest(burst,1.46)
+        self.assertEqual((t.gain,t.item_count),(0,1))
+        t.ingest(burst,1.62)
+        t.ingest(burst,1.78)
+        self.assertEqual((t.gain,t.item_count),(126,2))
+
+    def test_short_lived_receipt_requires_independent_native_pixels(self):
+        for first in (line(35),loot('Arrows for Bows',25)):
+            for delay,ink,accepted in ((.05,228,True),(.05,240,False),(.02,211,False),(.05,250,False)):
+                with self.subTest(first=first,delay=delay,ink=ink):
+                    t=PickupTracker()
+                    t.ingest(packet(),1)
+                    t.ingest(packet(self.native(first,240)),1.2)
+                    t.ingest(packet(self.native(first,ink)),1.2+delay)
+                    self.assertEqual(t.gain+t.item_count,(first.get('mesos') or 25) if accepted else 0)

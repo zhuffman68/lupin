@@ -5,7 +5,7 @@ use image::{GrayImage, Luma, RgbaImage};
 use serde_json::json;
 
 const HEIGHT: u32 = 11;
-const MASKS: usize = 5;
+const MASKS: usize = 8;
 const PITCH: u32 = 14;
 const MIN_WIDTH: u32 = 80;
 
@@ -16,6 +16,8 @@ struct Stroke {
     tolerance: u8,
     floor: u8,
     yellow: bool,
+    strict: bool,
+    bound: u8,
 }
 
 impl Stroke {
@@ -38,6 +40,7 @@ fn stroke(image: &RgbaImage, right: u32, top: u32) -> Option<Stroke> {
     let mut channels = [[0u8; HEIGHT as usize]; 3];
     let mut deltas = [0u8; 20];
     let mut blues = [0u8; 10];
+    let mut bound = u8::MAX;
     let mut contrasts = [0; HEIGHT as usize];
     for dy in 0..HEIGHT {
         let x = if (2..9).contains(&dy) {
@@ -51,6 +54,10 @@ fn stroke(image: &RgbaImage, right: u32, top: u32) -> Option<Stroke> {
             let shade = sample(x + 1, top + dy + 1);
             let index = if dy == 0 { 0 } else { dy as usize - 1 };
             for k in 0..2 {
+                // White ink over any tile is at least alpha bright. Its
+                // black shadow can be at most 255-alpha. Use all ten pairs
+                // to bound the blend even on steep gradients.
+                bound = bound.min(pixel[k]).min(255 - shade[k]);
                 deltas[2 * index + k] = pixel[k].saturating_sub(shade[k]);
             }
             blues[index] = pixel[2].saturating_sub(shade[2]);
@@ -80,7 +87,9 @@ fn stroke(image: &RgbaImage, right: u32, top: u32) -> Option<Stroke> {
     } else {
         20
     };
-    let stroke = Stroke {
+    let mut stroke = Stroke {
+        strict: false,
+        bound,
         rgb,
         opacity,
         contrast: *contrasts.select_nth_unstable(5).1,
@@ -88,16 +97,21 @@ fn stroke(image: &RgbaImage, right: u32, top: u32) -> Option<Stroke> {
         floor: light.saturating_sub(if yellow { 32 } else { 42 }),
         tolerance: 16 + fade + ((255 - light) as u16 * 38 / 100) as u8,
     };
+    // Pale terrain can be the same colour as the blank interior of ')'.
+    // The ten ink/shadow pairs above must still be visible. A relaxed cap
+    // can only enter the exact native decoder, never whole-line OCR.
     for dy in 0..HEIGHT {
         let outer = (2..9).contains(&dy);
-        // The upper turn sits on top of another glyph's shadow. Its
-        // brightness can differ from all other points on this stroke.
         let turn =
             dy == 2 && (0..2).all(|k| sample(right - 1, top + dy)[k] >= opacity.saturating_sub(6));
         if (stroke.contains(&sample(right - 1, top + dy)) || turn) != outer
             || stroke.contains(&sample(right - 2, top + dy)) == outer
         {
-            return None;
+            if opacity < 145 {
+                return None;
+            }
+            stroke.strict = true;
+            break;
         }
     }
     Some(stroke)
@@ -123,19 +137,34 @@ fn candidates(image: &RgbaImage, top: u32, right: u32, stroke: &Stroke) -> [Vec<
             if stroke.contains(&pixel) {
                 bits[0] |= bit
             }
+            // On nearly uniform, bright tiles use the exact colour of the cap.
             let [r, g, b, _] = pixel;
+            if stroke.opacity >= 145 && (0..3).all(|k| pixel[k].abs_diff(stroke.rgb[k]) <= 2) {
+                bits[5] |= bit;
+            }
             let channels = if stroke.yellow { 2 } else { 3 };
             let light = if stroke.yellow {
                 r.min(g)
             } else {
                 r.min(g).min(b)
             };
+            let shade = image.get_pixel(x + 1, top + y + 1).0;
+            if stroke.bound >= 155 {
+                let required = stroke.bound - 10;
+                if light >= required && (!stroke.yellow || b <= 255 - required + 48) {
+                    bits[6] |= bit;
+                    // An interior diagonal can overlap another stroke. All
+                    // terminal pixels must have their own black shadow.
+                    if next[7] & bit != 0 || shade[..3].iter().all(|&v| v <= 255 - required) {
+                        bits[7] |= bit;
+                    }
+                }
+            }
             if light < stroke.opacity.saturating_sub(6)
                 || (stroke.yellow && r.min(g).saturating_sub(b) < stroke.opacity / 4)
             {
                 continue;
             }
-            let shade = image.get_pixel(x + 1, top + y + 1).0;
             let delta = (0..channels)
                 .map(|c| pixel[c].saturating_sub(shade[c]))
                 .min()
@@ -187,6 +216,50 @@ fn viable(columns: &[u16]) -> bool {
         && columns.iter().map(|c| c.count_ones()).sum::<u32>() >= columns.len() as u32
 }
 
+// Capture both the light glyph pixels and the end of each diagonal
+// shadow. A white background can hide the former but cannot supply the latter.
+fn silhouette(image: &RgbaImage, top: u32, right: u32, stroke: &Stroke) -> Option<Vec<u16>> {
+    if stroke.bound < 150 {
+        return None;
+    }
+    let low = stroke.bound.saturating_sub(12);
+    let mut light = Vec::new();
+    let mut shadow = Vec::new();
+    let mut gap = 0;
+    for x in (right.saturating_sub(615)..right).rev() {
+        let mut ink = 0;
+        let mut dark = 0;
+        for y in 0..HEIGHT {
+            let rgb = image.get_pixel(x, top + y).0;
+            if rgb[0] >= low
+                && rgb[1] >= low
+                && if stroke.yellow {
+                    rgb[2] <= 255 - low + 48
+                } else {
+                    rgb[2] >= low
+                }
+            {
+                ink |= 1 << y;
+                if image.get_pixel(x + 1, top + y + 1).0[..3]
+                    .iter()
+                    .all(|&v| v <= 255 - low)
+                {
+                    dark |= 1 << y;
+                }
+            }
+        }
+        light.push(ink);
+        shadow.push(dark);
+        gap = if dark == 0 { gap + 1 } else { 0 };
+        if gap >= 15 {
+            break;
+        }
+    }
+    light.reverse();
+    shadow.reverse();
+    super::lettering::read_silhouette(&light, &shadow)
+}
+
 fn isolate(
     image: &RgbaImage,
     top: u32,
@@ -202,13 +275,15 @@ fn isolate(
     let mut item = None;
     let mut damaged = false;
     let mut conflict = false;
+    let mut exact_number = false;
     for columns in variants.iter().filter(|c| viable(c)) {
         selected.get_or_insert(columns);
         match lettering::read_number(columns) {
             Number::Read(value) => {
                 if recognized.as_ref().is_some_and(|old| old != &value) || units.is_some() {
                     conflict = true;
-                } else if recognized.is_none() {
+                } else if recognized.is_none() || !exact_number {
+                    exact_number = lettering::numeric(columns).is_some();
                     recognized = Some(value);
                     selected = Some(columns);
                 }
@@ -238,6 +313,30 @@ fn isolate(
                 }
             }
         }
+    }
+    let outline;
+    if !conflict
+        && !exact_number
+        && item.is_none()
+        && let Some(shape) = silhouette(image, top, right, &stroke)
+    {
+        outline = shape;
+        if let Some(value) = lettering::numeric(&outline) {
+            if stroke.yellow && value.kind != "party_exp" {
+                return None;
+            }
+            conflict = units.is_some() || recognized.as_ref().is_some_and(|old| old != &value);
+            recognized = Some(value);
+        } else {
+            if stroke.yellow {
+                return None;
+            }
+            let (category, count, name) = lettering::item_units(&outline)?;
+            conflict = recognized.is_some()
+                || units.is_some_and(|old| Some(old) != count.map(|n| (category, n)));
+            item = Some(super::item_letters::decode(name, category, count?)?);
+        }
+        selected = Some(&outline);
     }
     let columns = selected?;
     let width = columns.len() as u32;
@@ -278,17 +377,20 @@ fn isolate(
         row.found = Some(super::PickupLogReader::recognized(
             &row, left, visual, value,
         ));
+    } else if stroke.strict {
+        return None;
     } else if !damaged || units.is_some() {
         row.starts.push(left);
     }
     Some(row)
 }
 
-pub(super) fn rows(image: &RgbaImage, masks: &mut [GrayImage; 4]) -> Vec<LogRow> {
+pub(super) fn rows(image: &RgbaImage, masks: &mut [GrayImage; 4]) -> (Vec<LogRow>, bool) {
     // Read the rightmost coherent stack first. Restrict subsequent candidates
     // to the native pitch and column so unrelated UI below it can't spend OCR.
     let (w, h) = image.dimensions();
-    for right in (w - 32..=w - 3).rev() {
+    let mut cap_seen = false;
+    for right in (w - 48..=w - 3).rev() {
         let mut result = Vec::new();
         for top in (0..h - HEIGHT).rev() {
             if result
@@ -297,10 +399,12 @@ pub(super) fn rows(image: &RgbaImage, masks: &mut [GrayImage; 4]) -> Vec<LogRow>
             {
                 continue;
             }
-            if let Some(ink) = stroke(image, right, top)
-                && let Some(row) = isolate(image, top, right, ink, masks)
-            {
-                result.push(row);
+            if let Some(mut ink) = stroke(image, right, top) {
+                cap_seen = true;
+                ink.strict |= right < w - 32;
+                if let Some(row) = isolate(image, top, right, ink, masks) {
+                    result.push(row);
+                }
             }
             if result.len() == 24 {
                 break;
@@ -308,8 +412,8 @@ pub(super) fn rows(image: &RgbaImage, masks: &mut [GrayImage; 4]) -> Vec<LogRow>
         }
         if !result.is_empty() {
             result.reverse();
-            return result;
+            return (result, true);
         }
     }
-    vec![]
+    (vec![], cap_seen)
 }

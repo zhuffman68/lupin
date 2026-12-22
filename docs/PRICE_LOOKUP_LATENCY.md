@@ -2,13 +2,20 @@
 
 ## Current pricing
 
-Prices are local reads from a single MesoWatch full-market snapshot. Lupin checks the shared archive on launch and daily. Refresh market checks for a newer all-item reference with a cooldown. Missing items remain unpriced.
+Prices are local reads from a single MesoWatch full-market snapshot. Lupin requests the full list at launch and every 30 minutes. Refresh market allows an earlier check after two minutes. The daily archive supplies history, Top Movers and a fallback reference. Missing items remain unpriced.
 
 Saved data appears immediately. A successful full refresh replaces the generation atomically; failed updates retain the original check/publication/report ages. Expired data has no deal colors. The larger card's latest observed-sale time is separate from the median reference and snapshot publication.
 
 Direct market reads use a short-lived native helper with WebKitGTK on Linux or the production WebView2 runtime on Windows. An earlier live Linux measurement validated 1,917 rows (1,333 positive prices) in 2.322 seconds. Saved lookups run independently of that background work.
 
 The helper pipe is limited to one UTF-8 JSON object of at most 8 MiB. Its own deadline is 20 seconds; the parent permits 25 seconds, then terminates it and escalates after 800 ms. Cancelled or late output cannot replace the saved generation. A self-test loads local HTML without network access.
+
+[Where seen](MARKET_LISTINGS.md) uses a separate, demand-driven request.
+The first rows, the complete list and the selected room position have
+different timings. Short-lived helpers keep browsing state separate between
+lookups. Reusing a running browser could save startup time, but would require
+new page isolation, cancellation and idle memory controls. The session keeps
+validated room images and market results instead.
 
 Screen capture, OCR and rendering are separate costs. The Windows client drains local frame packets and keeps only the newest completed frame. Live samples after this fix had frame ages around 0.17–0.26 seconds; an example read took about 293 ms. A missing-price OCR retry is limited to the detected shop, requires two strict readings to agree, and caches unchanged patches. These are observations under VM/host load, not latency guarantees.
 

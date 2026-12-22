@@ -12,6 +12,7 @@ from .domain import key as name_key
 from .search_field import SearchField
 from .reference_navigation import Breadcrumb
 from .widget_lifetime import retire_widget
+from .reference_relations import quest_order
 
 FAMILIES={0:'Beginner',1:'Warrior',2:'Magician',3:'Bowman',4:'Thief'}
 JOBS={0:'Beginner',100:'Warrior',110:'Fighter',120:'Page',130:'Spearman',200:'Magician',210:'Fire / Poison',220:'Ice / Lightning',230:'Cleric',
@@ -139,7 +140,9 @@ class DatabasePanel(QWidget):
     def sorting(self):
         if self.kind=='skills':self.sort_row.hide();return 'book'
         options=[('name','Name · A–Z')]
-        if self.kind in ('monsters','quests'):options=[('level','Level · low to high'),('level-desc','Level · high to low'),('name','Name · A–Z')]
+        if self.kind in ('monsters','quests'):
+            options=[('level','Level · low to high'),('level-desc','Level · high to low'),('name','Name · A–Z')]
+            if self.kind=='quests':options.insert(0,('chain','Prerequisites first'))
         elif self.kind=='maps':options=[('name','Name · A–Z')]
         elif self.scope:
             category=self.scope[0][1]
@@ -192,7 +195,16 @@ class DatabasePanel(QWidget):
 
     def search(self,animate=True):
         if self.closed:return
-        groups=self.groups();order=self.sorting();entries,count=self.store.search(self.kind,self.query.text(),scope=self.scope_filters(),limit=self.limit,sort=order)
+        groups=self.groups()
+        order=self.sorting()
+        chain=order=='chain' and not groups
+        entries,count=self.store.search(self.kind,self.query.text(),scope=self.scope_filters(),
+                                        limit=10000 if chain else self.limit,sort='level' if order=='chain' else order)
+        details={}
+        if not groups and self.kind in ('maps','quests'):
+            details=self.store.entries(self.kind,[entry.id for entry in entries])
+        if chain:
+            entries=quest_order(entries,details)[:self.limit]
         structure=tuple(row['key'] for row in groups) if groups else tuple(entry.key for entry in entries)
         previous=getattr(self,'search_structure',None);change=self.selected is not None or previous!=structure or bool(groups)!=(self.pages.currentWidget()==self.tiles)
         if animate and change:self.content.begin()
@@ -203,7 +215,6 @@ class DatabasePanel(QWidget):
             self.tiles.populate(groups);self.pages.setCurrentWidget(self.tiles);self.summary.setText(f'{len(groups)} categories');self.sort_row.hide()
         else:
             records=[]
-            details=self.store.entries(self.kind,[entry.id for entry in entries]) if self.kind in ('maps','quests') else {}
             for entry in entries:
                 subtitle=entry.job+' · '+entry.category if entry.kind=='skills' else entry.category
                 if entry.kind=='items' and entry.category=='Equipment':subtitle=entry.job

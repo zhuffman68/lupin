@@ -1,5 +1,526 @@
 # Lupin verification
 
+## Release 1.0.12 — December 22, 2026
+
+Rebuilt the Linux and Windows readers and market helpers. The optimized
+Linux reader suite passed all 105 tests. The X11 shortcut registration and
+conflict test passed on an isolated display. The three 1.0.11 upgrade
+fixtures matched their signed manifest hashes.
+
+The [release verification report](https://github.com/zhuffman68/lupin/releases/download/v1.0.12/VERIFICATION-1.0.12.md)
+records the final source, installer and upgrade checks. [Build information](https://github.com/zhuffman68/lupin/releases/download/v1.0.12/BUILDINFO-1.0.12.json)
+links the tested packages and helpers to the exact Git commit. Wine tests
+do not establish live Windows capture or WebView2 behavior. Pickup tests
+use controlled inputs and cannot guarantee that every live message is read.
+
+## Unified prices preview launch — December 22, 2026
+
+The preview matched the checkout. KWin confirmed the same 524 × 976
+window at (3290, 32) on DP-2 before and after handoff. Qt confirmed
+the shared watchlist, heading and scroll owner. The existing capture
+socket was retained and reading stayed paused at launch.
+
+## Shared price rows — December 22, 2026
+
+315 focused tests passed in a private Linux desktop. They covered watch
+and unwatch from history, cancelling a click across targets, row selection,
+paused captions, section counts, compact offers, ordering, card motion,
+scroll anchoring, thumbnail caching and the two-second retirement delay.
+The 524 × 948 and 460 × 840 fixture renders used local item art and
+example values. Both layouts measured 60 pixels per compact card.
+The paused render kept the last ask beside its caption. Long names
+elided before the price and ten-digit values remained visible.
+This was an isolated UI check. The running preview was left untouched.
+
+## Shop positions preview launch — December 22, 2026
+
+The staged source and both Linux helpers matched the checkout. KWin
+confirmed the preview open at 524 × 976 on DP-2 in its previous position.
+
+## Shop positions preview launch — December 21, 2026
+
+The prior preview and sharing helper had exited. The fresh preview matched
+the checkout and both tested Linux helpers. Qt confirmed a visible Prices
+page, the reusable lookup path and idle reading. KWin confirmed the
+normal 524 × 976 window on DP-2. This was a launch check only.
+
+## Shop route and page reuse — December 20, 2026
+
+The six latest local position failures reached the shop stage then timed
+out at 20 seconds. The old public seller URL opened an unrelated default
+item instead of the seller dialog. On the exact item's buying table the
+shop row opened a dialog with a new card structure and relative age.
+
+Two isolated WebKitGTK checks on Bubbling's Huge Bubble displayed verified
+markers in FM 10 CH 9 (3.73 seconds) and FM 2 CH 12 (6.95 seconds),
+including a 340 ms visual settling wait. A separate fresh Firewood load
+showed 30 listings at 2.30 seconds and 305 at 3.51 seconds. Two selections
+reused that same page. FM 2 CH 8 and FM 7 CH 16 returned verified visible
+pins after 2.057 and 0.779 seconds respectively, measured before the
+settling wait. Both helpers were stopped after hiding the panel. These
+individual observations have different timing boundaries and are not
+a speed guarantee.
+
+The Ubuntu-compatible Linux helper and Windows WebView2 helper compiled.
+111 focused tests passed in a private Linux session, including a retained
+helper round trip, wrong item and seller, incomplete and conflicting
+locations, TTL and room-image reuse. Windows was cross-compiled only.
+
+The preview was reloaded with the new Linux helper. The normal window
+position and dimensions matched the prior preview. The original sharing
+socket stayed connected and reading remained paused. Qt reported the
+restored Where seen page. The user-facing build has not been published.
+
+## Prices scrolling and preview — December 20, 2026
+
+The isolated Linux UI run passed 306 tests. With six live listings and
+95 history rows, one Prices scrollbar had a positive range. A wheel
+event over history moved the outer viewport. The selected history row
+stayed at 37 px after an insertion and removal of five live cards above
+it. The 100-entry tests cover duplicate suppression, restored asking
+prices, scroll anchoring, animation and bounded row caching. Isolated
+selected-card checks included 460 × 720, 460 × 840 and 524 × 948.
+Very short panes can still scroll around content with a minimum height.
+
+The old stopped unit retained the screen-sharing helper. The new UI
+runs under lupin-prices-preview.service and reused the same socket
+without another chooser. KWin confirmed matching position, size and
+display before and after. Qt confirmed a visible, paused Prices page
+with history bound to its outer viewport. The staged source matched
+the working package. Populated scroll tests used fixtures.
+
+## Adaptive pickup preview launch — December 20, 2026
+
+The previous preview and sharing helper were closed. The staged source
+matched the working package and the staged executable matched the tested
+Linux reader. Qt confirmed the visible Prices page, the adaptive stream
+control and the 15/30/60 targets. KWin confirmed a normal window on DP-2.
+Screen reading and Training started idle. This verifies launch only.
+
+## Adaptive pickup tests — December 20, 2026
+
+A local replay used a synthetic 60 Hz source with the same receipt
+batches and scenery for the adaptive scheduler and a fixed 20 Hz
+comparison. The simulation uses each OCR job's duration as feedback,
+with no live IPC contention. Each of four seeds used six cached map
+images, six flat colours and four noisy textures, with identical expected
+counts for each amount and item quantity. The simulation ran before the
+final high-refresh slot limit. That limit leaves 60 Hz scheduling intact.
+
+| Rapid loot | Adaptive | Fixed 20 Hz |
+| --- | ---: | ---: |
+| Expected messages | 1,600 | 1,600 |
+| Matched | 1,600 | 1,569 |
+| Extra credits | 0 | 0 |
+| Samples processed | 3,747 | 1,480 |
+
+Increasing sampling during bursts costs more work. The result does not
+establish sustained live FPS or prove every map. The separate 48 background
+sequences and 192 blank frames matched expectations. The three saved clips
+retained the November and December reference totals listed below. They test
+the real Linux worker with fixture identity proofs at historical frame times.
+Replaying the older observations after random frame loss still matched every
+target in 263 of 360 trials. Missing frames remain missing. The 4,340
+stationary controls and 1,000 clean generated sequences had no errors.
+The 1,000 degraded sequences missed 17 receipts and added none.
+
+A separate two-frame exercise found three successful earlier-strip
+recoveries on generated textured scenery, covering Ligator Skin, Blue
+Potion and Jr. Necki Skin. The rapid comparison itself had no prior-read
+hits. The new Rust tests check mismatched keys, damaged ink, time bounds,
+capture epochs, scaled glyphs and additional letter shapes. The scaled
+recognizer's first broad precheck exceeded a time budget during testing.
+The revised precheck verifies the actual enlarged cap before allocating.
+
+For 60 trials on a synthetic 5760 × 1080 CPU frame, median extraction
+including packing went from 5.993 to 0.647 ms in RGB32 and 5.641 to
+0.464 ms in RGBA8888. These timings exclude OS capture and OCR.
+Tests compared the bytes to Qt's full conversion for all four supported
+packed formats and checked mirrored-frame fallback. Native Windows
+capture, display-specific driver costs and actual gameplay remain unverified.
+
+All 105 native tests passed. Application discovery ran 1,679 tests with
+three skips and zero failures. After the final transport changes, the
+focused application check ran 209 tests with zero failures. Higher-rate limits, known window masks,
+repeated gains, re-reading, frame ordering and timer cancellation are covered.
+
+## Pickup background and delivery tests — December 20, 2026
+
+The native Linux reader and the Python ledger were tested on saved log
+crops in an isolated Xvfb session with an offline reference copy. The
+recorded-speed harness supplies identity proofs. This checks the worker,
+queue, session admission and panel. It does not capture a live game.
+
+| Recorded material | Mesos | Item units | Observation |
+| --- | ---: | ---: | --- |
+| November, 180 saved frames | 419 | 33 | All seven item totals matched, including five Squishy Liquids |
+| December A, 486 frames | 962 | 45 | Final 11 mesos appear once |
+| December B, 230 frames | 574 | 31 | Final Jr. Necki Skin appears once |
+
+The November harness holds the last crop briefly during shutdown. All
+credits were already present before the hold. The other two clips match
+their two-read targets. The two single-frame endings remain uncounted.
+Across the December clips, unknown OCR rows went from 271 to 78 and
+partial frames from 192 to 72. Row counts can also change with segmentation.
+
+**Background checks.** Rendered measured glyphs over six cached map images,
+six flat colours including white, and four changing high-contrast textures.
+Each of 48 sequences used 51 frames spaced 75 ms apart with normal,
+faded or inset receipts. Exact receipt counts by amount and by name and
+quantity matched in 20 sequences before and 48 after. A second set of 16
+shuffled sequences at 50 ms identified four startup failures. Replaying
+the native observations with the worker's same-region tag and the revised
+admission logic passed all 16. Another 16 sequences with a different seed
+also passed. The 192 scenery-only controls added nothing. These are
+composited tests at native text size, not 80 separate maps. Synthetic
+digit sweeps beginning before any confirmed baseline still excluded an
+initial 63 when only one ambiguous background sample preceded it.
+
+**Stress checks.** Using the same 360 frame-loss trials described below,
+the number matching every target went from 240 to 263. Missing currency
+messages decreased from 108 to 78. Missing item messages decreased from
+83 to 81. No extra credit appeared. A separate challenge hiding dim lines
+for two to four frames at a time missed seven of 4,224 receipts with zero
+extra credits. The 4,340 stationary and 1,000 clean generated sequences
+matched their targets. Perturbing 1,000 more sequences missed 17 of 6,632
+receipts. No extra credits occurred in the 714 restart and 714 hold controls.
+
+**Remaining misses.** In those 360 trials, count distinct retained frames
+with the matching amount or visible name and quantity from the annotated
+arrival through the next 12 frames. Of 159 missed receipts, two had no
+matching read, 118 had one and 39 had two or more. The latter figure is
+an upper bound on opportunities for better matching because nearby equal
+drops can share a label. The input recordings had median frame spacings
+of 152 and 151 ms and maximum gaps of 327 and 342 ms before artificial
+loss. These recordings cannot measure the current live sampling cadence.
+
+The local socket test verifies that an overtaken display frame can supply
+small crops in timestamp order while only the newest full frame reaches
+the display. Tests cover subscription changes, ambiguous starts, pauses,
+fading repeats, damaged digits on white and a temporarily hidden item.
+All 102 native reader tests passed. The isolated application run finished
+1,672 tests with three skips and zero failures. No Windows desktop or
+exhaustive live map test was performed.
+
+## Training and Prices preview launch — December 20, 2026
+
+The prior preview had exited. A new source snapshot matched the working
+package. Qt verified the visible Prices page, compact display picker and
+Compare maps control. KWin confirmed the previous position and size.
+The market check completed. The preview launched with reading idle.
+
+## Pickup and interface refinements — December 20, 2026
+
+The annotated December 12 logs have 53 confirmable meso receipts and 35
+confirmable item receipts across two clips. Each clip ends on one additional
+single-frame receipt, excluded from the two-read target. Neither the before
+nor the after counts credit those two messages.
+
+At recorded cadence, the saved RGBA crops ran through the native Linux
+pickup worker, six-crop queue, result admission and Training panel in
+isolation. Identity proofs and session readiness were fixture supplied.
+Clip A delivered 486/486 samples and counted 962 mesos and 45 item units.
+Clip B delivered 230/230 and counted 574 mesos and 31 units. These equal
+the annotated two-read targets. The single-frame endings were 11 mesos
+and one Jr. Necki Skin. No live character or game input was used.
+
+Offline stress test against the original ledger at `8234d85`, using the same
+native observations in both runs. For each clip separately seed Python
+Random with 63207, then run 180 trials. In each trial drop a random sample
+of floor(frame_count / 10) intermediate frames, preserving both endpoints
+and original timestamps. Match every credited receipt to a unique annotated
+arrival of the same amount or item and quantity in the preceding 12 frames.
+
+| Across 360 trials | Before | After |
+| --- | ---: | ---: |
+| Trials matching all expected receipts | 204 | 240 |
+| Missed meso messages out of 9,540 | 177 | 108 |
+| Missed item messages out of 6,300 | 117 | 83 |
+| Credits without a matching receipt | 0 | 0 |
+| Mesos credited out of 276,480 | 271,112 | 273,428 |
+| Item units credited out of 13,680 | 12,407 | 12,441 |
+
+This is a sensitivity test on two recordings. A stack of 25 arrows accounts
+for 25 units but only one receipt. The 34 missed bow-arrow stacks and 20
+missed crossbow-arrow stacks alone account for 1,210 missed units. Both
+appear in only two consecutive readings before scrolling out or the clip
+ending. Randomly removing one of those readings prevents confirmation.
+Synthetic 50 ms native pairs separately test independently fading receipts
+and reject repeated, brighter or near-simultaneous samples. No increase to
+capture rate, queue length or retention window was required.
+
+Isolated Linux UI checks used a disposable home, Xvfb, offscreen Qt and a
+private session bus. At 520 × 944 and 460 × 840 a single-line shop row
+measured 60 px and the connected controls 50 px. Checked display selection,
+pause, pending resume and return to setup, long scroll names and ten-digit
+amounts, history comparison and the previous/current/next quest layout.
+A copied local catalog showed five Circulation Desk results in prerequisite
+order, 623 launch prices, 10 other saved NPC prices and 36 unknown prices.
+These counts are local evidence, not a promise for new installations.
+
+The first whole-suite run found two standard potion caption regressions.
+Inventory now retains “Standard variant reference” for both potions.
+The second isolated application run completed 1,666 tests with three
+skips and zero failures. The final compact-caption refresh check reran
+56 pricing, offer, motion and identity tests successfully.
+The 53 script checks passed, including source denial handling and the
+new sparse-table review. The tests do not establish live game accuracy,
+Windows capture behavior or the outcome of a future publisher run.
+
+## Protected desktop preview — December 20, 2026
+
+The old preview and its sharing helper had exited before launch.
+The staged source matched the working tree. Qt confirmed a visible
+Prices window and KWin confirmed its previous position and dimensions.
+The preview accepted database revision 2 and drop pack 8. A market
+check completed and displayed separate check and publication times.
+Screen reading started idle and then delivered live 1920 × 1080 frames.
+
+
+## Database source safeguards — December 20, 2026
+
+The [revision 2 publisher run](https://github.com/zhuffman68/lupin/actions/runs/50593681996)
+passed the 12 offline publisher checks. The collection step logged five
+Classic Maple Wiki exports, three OSMS requests and one Lupin GitHub
+archive request. The current data branch has neither of the superseded
+revision 1 availability and stock files. The branch retains its Git history.
+The collector now pauses the whole provider after 403 or 429 and records
+that pause for subsequent scheduled runs. Refusal tests used mock
+responses without contacting restricted sites.
+
+287 Linux checks passed against an isolated checkout of the submitted
+desktop code. A staged client running with the installed Python runtime
+then loaded all 14 public data files in a clean database. It showed 2,214
+items, 428 quests, 369 maps, 89 monsters and 93 skills. A disposable upgrade
+kept local evidence and showed 2,421 items. Revision 2 includes 371 reported
+NPC stock matches without prices. The unchanged check requested only
+the manifest. Both databases stayed available during a simulated outage.
+
+This change covers the public database workflow and updated source. It
+does not patch older installations or an already running process.
+The desktop release remained 1.0.11 during verification.
+
+
+## NiaMeowDB access diagnosis — 2026-12-20
+
+The public publisher report listed HTTP 403 on all five NiaMeowDB
+indexes. A request with Lupin's User-Agent returned a plain-text denial
+citing requests less than ten seconds apart and revoking any prior
+permission. The response did not identify the original triggering run.
+The GitHub and local collectors had both seen 403s. The six-hour job
+interval does not pace the separate requests inside one run. The provider's
+[tool rules](https://meowdb.com/reuse#tool-rules) require approval,
+sequential spacing and stopping on a denial. This diagnostic made no
+changes to the deployed workflow.
+
+
+## Six-hour database publication and delivery — 2026-12-20
+
+[Initial publication](https://github.com/zhuffman68/lupin/actions/runs/50578674865)
+created database revision 1 on its own branch. The
+[second run](https://github.com/zhuffman68/lupin/actions/runs/50578803079)
+completed with zero changed files and retained the same revision.
+The public stable desktop release remained 1.0.11. The first two runs
+were triggered by the source push and a manual dispatch. Scheduled
+execution is enabled and has not yet been observed.
+
+A fresh Linux client validated the public manifest and 14 files with a
+combined payload of 3,949,874 bytes. The installed runtime with the
+updated client loaded this in 2.89 seconds in one test. A separate
+upgrade simulation used a disposable database copy and the same recorded
+responses. It requested the manifest and six files. Both cases produced
+2,396 items, 428 quests, 89 monsters, 368 maps and 93 non-crafting
+skills. A repeat requested the manifest only. A simulated outage
+preserved search results across reopening and scheduled a retry.
+The active desktop database was untouched.
+
+362 focused checks passed on Linux, including cancellation rollback,
+corrupt content and conflicting reports. The publisher passed six
+standard-library tests on each GitHub run. Another 72 checks passed in
+a staged Linux runtime. An isolated Settings window at 520 × 660 showed
+the full database summary and report link. Windows execution and automatic
+delivery to existing 1.0.11 installers were not tested. These installers
+still use the earlier update format.
+
+At publication five NiaMeowDB indexes returned HTTP 403. The report
+retained the dates of the last successful public index checks. The shared
+data includes exact ID fingerprints from historical public release indexes
+and numeric shop stock records, without user settings, histories, personal
+notes or workbook data. New and conflicting evidence remains reviewable
+on the [data branch](https://github.com/zhuffman68/lupin/blob/database-data/REVIEW.md).
+
+
+## Database update audit — December 20, 2026
+
+All eight cached OSMS files matched the public December 17 manifest by
+length and SHA-256. The Nia quest, monster and NPC shop indexes returned
+HTTP 403 through Lupin's HTTP client. The legacy wiki request timed out.
+Classic Maple Wiki’s six public JSON files for quests, maps, NPCs, shops,
+items and monsters responded. Its 276 quest records lacked the sampled
+December additions. The GMS Hub monster workbook was reachable. A
+successful download alone does not verify an individual report.
+
+GitHub showed public data revision 7 and an active, read-only weekly
+review workflow with no runs listed. The local checkout contained revision
+8 and the quest comparison. This audit did not trigger a publication,
+change the running app, or write to the user's reference database.
+
+
+## Quest pack 8 and market timestamps — 2026-12-20 UTC
+
+330 focused Linux checks passed on an isolated display, covering database
+replacement, quest index failures, schedule gates, chain search, market
+refreshes and UI behavior. On both a clean database with the December 17
+OSMS files and a disposable copy of an existing database, pack 8 yielded
+428 searchable quests without a live release-index request. Simulated UTC
+dates yielded 429 on December 31 and 430 on January 6. The catalog review
+found zero unexpected quest additions, removals or name mismatches.
+
+The offline Database panel showed five matches each for The Circulation
+Desk, Jenny's Big Show and Defeat King Clang. The former title of 10629
+opened its current record. Follow-ups from 10628 and 10629 were present,
+Back restored the prior entry and Winter Box was hidden before opening.
+
+The Prices panel fit the separate Checked and Published ages beside
+Refresh market at widths of 460 and 520. A repeated successful publication
+reset only the check age. A failed request retained both timestamps.
+The source changes and pack were tested locally without modifying the
+live preview or publishing a GitHub update.
+
+
+## Quest availability audit — 2026-12-19
+
+The local 433-record quest payload matched the December 17 OSMS manifest
+by SHA-256. There were 397 IDs with evidence but 396 current ID/name
+matches. Quest 10629 changed names. The last complete availability pass
+was November 12. Both direct Nia monster and quest index checks returned
+HTTP 403 during this audit.
+
+In a disposable copy, adding evidence for 10012–10014, 10131–10135,
+10219–10227, 10704–10713, 80031, 10429–10431 and the current name of
+10629 raised searchable records from 396 to 428. Follow-ups from 10218,
+10428 and 10628 reappeared. The collective Circulation Desk title still
+had no search result. The live database and release pack were unchanged.
+
+Sources include the [December quest guide](https://ms-classic.com/guides/new-victoria-island-quests-december-update),
+[November quest guide](https://ms-classic.com/guides/new-victoria-island-quests-november-update),
+[Light Fingers step 3](https://meowdb.com/msclassic/quest-tracker/10629)
+and [December 17 patch record](https://gcmaple.com/en/news/50498).
+
+
+## Live automatic market refresh — 2026-12-19
+
+A passive check of the running Linux preview observed a full-market helper
+launch and a successful cache update 1,799.93 seconds after the preceding
+check. The publication advanced by 30 minutes, 66 reference amounts changed,
+and 106 rows had newer observed sales. The database availability update
+also ran. No manual check was requested during the observation. The stored
+metadata records only the latest check and publication, so it cannot
+establish the trigger or reconstruct every earlier run.
+
+A separate test used the same preview modules with a shortened timer,
+an isolated database and simulated responses. Four consecutive automatic
+attempts covered a success, a failure, an unchanged publication and a
+new publication. The timer remained armed and the watched quote updated.
+
+
+## Shop lookup preview handoff — 2026-12-19
+
+The staged source and helper matched the latest tested files. The Linux
+UI reconnected to the existing capture helper and received a 1920 × 1080
+frame. KWin reported the same display, position and window dimensions
+before and after the replacement.
+
+
+## Progressive shop results and room images — 2026-12-19
+
+The first desktop preview opened on Prices and refreshed its market
+reference. Screen sharing started afterward. The preview runs a separate
+copy of the pre-change files, so subsequent helper builds did not affect it.
+
+An isolated live Cursed Doll lookup under load showed 30 verified offers
+after 7.35 seconds and then 70, 110, 150, 190, 230, 270 and 310 before
+all 324 arrived at 14.03 seconds. The listing selection survived. In this
+run the shop had a conflicting location report and no pin was shown.
+The 11 ms reopen used the in-memory result. These measurements illustrate
+one run and do not guarantee a fixed lookup duration.
+
+323 focused source checks passed under isolated Linux Xvfb, including
+a real child process with a shortened stall timer, simulated clock checks
+of the 30-second cap, switching and reclaiming demand, retry after a
+partial failure, and rejecting a mismatched cached room. The staged
+source and new helper passed 34 checks under the installed Linux runtime.
+The native fixture delivered two prefixes and a final table. A cached
+room fixture used the verified map ID with new marker coordinates and
+no JPEG transfer. Linux and Windows helpers compiled. Native Windows
+WebView2 behavior remains untested.
+
+
+## Where seen and position timing — 2026-12-19
+
+Two successive read-only checks of the installed cache showed distinct
+Cursed Doll timeouts 62 seconds apart. That build records only the
+last attempt and cannot distinguish stalls within the page.
+
+Isolated Linux WebKitGTK tests used temporary caches. The installed
+helper took 13.2 s to display Processed Leather and 15.1 s to finish.
+A paired comparison on Screw preserved all 309 offers in order and
+the verified pin coordinates. Suppressing offscreen layout reduced
+the first batch from 10.65 to 4.72 s and the shop check from 5.21 to
+2.95 s. An intermediate version still timed out expanding Firewood.
+
+After batching, the Qt panel returned 30 Cursed Doll offers in 2.62 s
+and all 314 in 9.08 s. Clicking a first-batch listing started its map
+immediately. A verified pin appeared 2.86 s after the click, stayed open
+when the table finished and reopened from cache in 0.01 s. Screw and
+Firewood first batches took 2.40–6.99 s, with complete tables in
+6.18–9.59 s. These are individual observations under variable CPU load.
+Some sellers lacked a usable position. One earlier Screw selection
+collapsed on completion. A repeat kept it open. The original difference
+was not captured, and exact offer matching remains required.
+
+318 focused checks passed. After anchoring relative times to one clock,
+both native helpers rebuilt and 102 focused checks passed, including
+the Linux native preview fixture, unchanged and changed selections,
+independent failure paths and refresh scheduling. The live timings
+precede the relative-time adjustment. Windows WebView2 was not run.
+
+## Market preview launch — 2026-12-18
+
+The desktop source preview opened on Prices with the installed 1.0.11
+runtime and helpers. Qt reported the window visible and exposed. The
+automatic refresh accepted 1,870 prices published at 17:00:52 UTC and
+scheduled the next check. No active sharing session preceded launch.
+Screen reading started idle.
+
+## Automatic market checks and grouped offers — 2026-12-18
+
+447 focused Linux checks passed under isolated Xvfb and offscreen Qt.
+The tests covered timer delivery with a shortened deadline, the configured
+30-minute interval, manual cooldown, concurrent deadlines, cancellation,
+failed requests, older publications and updating overlays without new OCR.
+Six identical unit offers produced one panel card and six shop labels in a
+fixture. Removing the first slot kept the card bound to a current offer.
+Different asks, unverified rows, per-set prices and inventory descriptions
+were checked separately.
+
+A live startup check using an isolated copy of the price tables fetched
+one MesoWatch publication and one daily archive. The current publication
+advanced from 02:30:52 to 17:00:52 UTC with 1,870 priced items, survived
+reopening the test store and stayed newer than the 02:30:52 archive.
+The next automatic check was scheduled with about 1,797 seconds left.
+No running user session or live game was used for UI testing.
+
+## Sale age on price overlays — 2026-12-18
+
+Compared a read-only copy of the saved quote rows in memory with one
+isolated MesoWatch request using the installed 1.0.11 helper. The two
+publications were generated at 02:30 and 17:00 UTC. At 17:19 UTC, 888
+of the 1,625 matched quotes showing a sale age of at least 16 hours had
+a newer sale in the second publication. Of 1,869 matched priced items
+with identical IDs, names and units, 833 had changed reference amounts
+before rounding. The check left the running app's cache unchanged.
+
 ## Weekly counter release coverage — 2026-12-18
 
 The latest GitHub release was v1.0.9. Its tag matched the local commit

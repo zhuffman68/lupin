@@ -420,6 +420,32 @@ class ContextUiTests(unittest.TestCase):
         required=w.monitor.fontMetrics().horizontalAdvance(w.monitor.currentText())+46
         self.assertGreaterEqual(w.monitor.width(),required)
 
+    def test_connected_header_fits_pause_and_resume_without_losing_display_identity(self):
+        w=self.window
+        w.resize(460,840)
+        name='Display 2 · Centre · 1920 × 1080'
+        w.monitor.setItemText(0,name)
+        w.reader.image=QImage(w.screens[0].geometry().size(),QImage.Format.Format_RGBA8888)
+        w.session_available=True
+        w.show()
+        for mode,starting in [('live',False),('paused',False),('live',True)]:
+            w.mode=mode
+            w.capture_starting=starting
+            w.update_capture_controls()
+            self.app.processEvents()
+            self.assertEqual(w.monitor.currentText(),name)
+            self.assertTrue(w.monitor.compact)
+            self.assertEqual(w.cancel_setup.isVisible(),starting)
+            self.assertLessEqual(w.setup_frame.height(),60)
+            self.assertEqual(w.width(),460)
+        w.mode='idle'
+        w.capture_starting=w.session_available=False
+        w.update_capture_controls()
+        self.app.processEvents()
+        self.assertFalse(w.monitor.compact)
+        self.assertTrue(w.share.isVisible())
+        self.assertGreaterEqual(w.monitor.width(),w.monitor.fontMetrics().horizontalAdvance(name)+46)
+
     def test_removed_on_top_preference_cannot_trap_a_new_panel(self):
         settings=FakeSettings();settings.values['keep-on-top']=True
         with patch('price_lens.ui.QSettings',return_value=settings):
@@ -562,7 +588,7 @@ class ContextUiTests(unittest.TestCase):
 
     def test_scrollbar_changes_do_not_resize_or_finish_the_price_transition(self):
         w=self.window;w.resize(460,840);w.show();self.app.processEvents()
-        w.rows=[dict(name='Example Hat',price=dict(quantity=1,mesos=100),
+        w.rows=[dict(name='Example Hat',price=dict(quantity=1,mesos=100+index),
                      area=dict(x=340,y=100+60*index,width=180,height=40)) for index in range(6)]
         w.render();w.card_area.animation.setCurrentTime(180);self.app.processEvents()
         self.assertGreater(w.scroll.verticalScrollBar().maximum(),0)
@@ -1956,7 +1982,9 @@ class ContextUiTests(unittest.TestCase):
             self.window.on_reading(self.reading(shop_hover=True))
             self.window.service.deliver_quote(1, Quote(1, 1000, 101.2, 1000, 20, "Test", "", "24h"))
             previous = self.window.card_key
-            self.assertTrue(any("below reference" in widget.text() for widget in self.window.cards.findChildren(QLabel)))
+            status = next(iter(self.window.card_views.values())).fields['status']
+            self.assertEqual(status.text(), '-90%')
+            self.assertIn('below reference', status.toolTip())
         with patch("price_lens.ui.time.time", return_value=1001.3):
             self.window.render()
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
@@ -1964,6 +1992,8 @@ class ContextUiTests(unittest.TestCase):
             content = "\n".join(widget.text() for widget in self.window.cards.findChildren(QLabel))
             self.assertIn("Older reference", content)
             self.assertNotIn("below reference", content)
+            self.assertNotIn('-90%', content)
+            self.assertNotIn('below reference', status.toolTip())
             self.assertTrue(any("refresh needed" in row["text"] for row in self.window.overlay.rows))
 
     def test_inventory_hover_outside_open_shop_keeps_both_references_visible(self):

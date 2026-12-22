@@ -525,6 +525,19 @@ class ReferenceStore:
                 ORDER BY e.level,e.name COLLATE NOCASE""",{'item_id':item_id}).fetchall()
         return [self.entry('quests',identity) for identity, in rows]
 
+    def quest_predecessors(self, identity):
+        """Direct released prerequisites, including a one-way next_quest_id."""
+        with self.connect() as db:
+            ids=[row[0] for row in db.execute("""
+                SELECT e.id FROM entities e JOIN entities q ON q.kind='quests' AND q.id=?
+                WHERE e.kind='quests' AND e.id!=q.id AND (
+                    json_extract(e.body,'$.next_quest_id')=q.id OR
+                    e.id IN (SELECT json_extract(value,'$.id') FROM json_each(q.body,'$.requirements')
+                      WHERE json_extract(value,'$.type')='quest' AND json_extract(value,'$.state')=2))
+                ORDER BY e.level, e.name COLLATE NOCASE""",(identity,))]
+        records=self.entries('quests',ids,released=True)
+        return [records[key][0] for key in ids if key in records]
+
     def quest_followups(self,identity):
         """Released quests explicitly following or requiring completion of this one."""
         current=self.entry('quests',identity)
@@ -539,7 +552,8 @@ class ReferenceStore:
                     AND json_extract(r.value,'$.state')=2))
                 ORDER BY CASE WHEN e.id=? THEN 0 ELSE 1 END,e.level,e.name COLLATE NOCASE""",
                 (identity,following,identity,following)).fetchall()
-        return [self.entry('quests',target) for target, in rows]
+        records=self.entries('quests',(target for target, in rows),released=True)
+        return [records[target] for target, in rows if target in records]
 
     def save_drops(self,rows,at=None,guard=lambda:None):
         if not isinstance(rows,list) or len(rows)>10000:raise ValueError('Too many drop records')

@@ -48,6 +48,7 @@ class PickupLine:
     kind: str = "anchor"
     item: ItemReceipt | None = None
     ink_contrast: int | None = None
+    reread: tuple | None = None
 
     @property
     def y(self):
@@ -79,6 +80,7 @@ class Arrival:
     proven: bool
     literal_at: float | None = None
     literal_value: int | str | None = None
+    first_literal: PickupLine | None = None
 
 
 class PickupTracker:
@@ -209,6 +211,7 @@ class PickupTracker:
         self.scroll_baseline = None
         self.scroll_at = None
         self.fading_end = self.dim_bottom = self.burst_proposal = None
+        self.opening_stack = pickup_motion.OpeningStack()
 
     def pause(self, paused):
         self.paused = paused
@@ -264,7 +267,14 @@ class PickupTracker:
             if contrast is not None and (type(contrast) is not int or not 0 <= contrast <= 255
                                          or not rect or rect[3] != 11 or not visual):
                 return None
-            result.append(PickupLine(key, amount, rect, visual, kind, item, contrast))
+            prior = row.get('priorRead')
+            reread = None
+            if (isinstance(prior,dict) and contrast is not None and (item or amount)
+                    and type(prior.get('atMs')) is int and prior.get('key')==key
+                    and isinstance(prior.get('visualKey'),str) and 0<len(prior['visualKey'])<=128
+                    and type(prior.get('y')) is int):
+                reread = (prior['atMs'],prior['visualKey'],prior['y'])
+            result.append(PickupLine(key, amount, rect, visual, kind, item, contrast, reread))
         if payload.get("state") == "empty" and result:
             return None
         return tuple(result)
@@ -531,6 +541,7 @@ class PickupTracker:
         if self.metrics:
             self.metrics.record('pickup.unreadable' if partial and not rows else
                                 'pickup.partial' if partial else 'pickup.clear')
+        just_printed = self.opening_stack.observe(payload, rows, at, partial)
         if partial and not rows:
             # Failed OCR and faded glyphs do not prove that the log is empty.
             return False
@@ -542,14 +553,19 @@ class PickupTracker:
         self.last_seen = at
         if not partial or any(not row.unknown for row in rows):
             self.coverage_active = self.observed = self.segment_observed = True
-        if self.lines is None:
+        if self.lines is None or just_printed:
             self.lines = rows
-            self._set_instances([Arrival(row, at, at, True, False) for row in rows])
+            if just_printed:
+                # The transition proves birth only. Treat this as the first
+                # literal observation and wait for a separate confirmation.
+                self._set_instances([Arrival(row, at, at, False, True, at, row.literal, row) for row in rows])
+            else:
+                self._set_instances([Arrival(row, at, at, True, False) for row in rows])
             self.empty_at = None
             self.open_empty = not rows and not partial
             if not partial:
                 self.remember_log(rows, at)
-            return True
+            return not self.candidate
         if not rows and self.lines:
             if self.empty_at is None:
                 self.empty_at = at
@@ -588,6 +604,9 @@ class PickupTracker:
         pending, fresh_head = self.stale_exp_tail(rows, at, previous, mapping)
         if pending is not None:
             mapping, offset = {0: pending}, rows[0].y - previous[pending].line.y
+        recovered = pickup_motion.recover_readings(previous,rows,mapping,offset,at)
+        if partial:
+            pickup_motion.attach_projected(previous,rows,mapping,offset,at)
         omitted = self.omitted_slots(rows, previous, offset) if mapping and not partial else ()
         if (not mapping and not partial and rows and rows[-1].ink_contrast is not None
                 and rows[-1].ink_contrast<180 and offset==0):
@@ -598,6 +617,20 @@ class PickupTracker:
                             and p.line.literal is not None and p.line.y>rows[-1].y
                             and (p.line.y-rows[-1].y)%self.ROW_PITCH==0
                             and at-p.last<=pickup_motion.RECENT_SECONDS)
+        # A lone clear bottom does not prove that the row above faded
+        # completely. Keep the immediately adjoining confirmed receipt as
+        # a possible motion anchor. It must still match a future literal.
+        if (not partial and offset==0 and len(rows)==1 and 0 in mapping
+                and rows[0].ink_contrast is not None and not rows[0].unknown
+                and rows[0].ink_contrast < pickup_motion.FRESH_INK):
+            bottom=rows[0]
+            above=bottom.y-self.ROW_PITCH
+            if any(p.counted and p.line.ink_contrast is not None and p.line.y==above
+                   and p.line.literal is not None and not p.line.matches(bottom)
+                   and p.line.ink_contrast<pickup_motion.FRESH_INK
+                   and sum(p.line.rect[::2])==sum(bottom.rect[::2])
+                   and at-p.last<=pickup_motion.RECENT_SECONDS for p in previous):
+                omitted=(*omitted,above)
         bottom_changed = self.replacement_proven(rows, at)
         if (not mapping and not partial and bottom_changed and len(rows)==1
                 and rows[0].ink_contrast is not None and rows[0].ink_contrast>=230
@@ -611,6 +644,8 @@ class PickupTracker:
         burst = None
         if offset >= -2 and not replacement:
             burst = pickup_motion.fresh_tail(rows, at, previous, self.scroll_baseline, self.scroll_at)
+        if burst is None and offset == 0 and mapping and all(item.line.rect for item in previous):
+            burst = pickup_motion.renewed_exp_awards(previous, rows, mapping, at)
         if burst is not None:
             mapping = {i: j for i, j in mapping.items() if i < burst}
         tail = max(mapping, default=-1)
@@ -629,8 +664,12 @@ class PickupTracker:
         scroll_tail = self.scrolled_tail(rows, at, previous, mapping) if tail+1 > len(mapping) else None
         current, batch = [], 0
         for index, row in enumerate(rows):
+            independent = False
             if index in mapping:
                 item = previous[mapping[index]]
+                independent = index in recovered or pickup_motion.independent_sample(item, row, at)
+                if index in recovered and self.metrics:
+                    self.metrics.record('pickup.reread')
                 if (offset<=-self.ROW_PITCH and index-1 in mapping and not item.proven
                         and not item.counted and item.literal_value is not None
                         and row.literal==item.literal_value and row.visual==item.line.visual
@@ -677,9 +716,10 @@ class PickupTracker:
                     self.metrics.record('pickup.item_candidate' if row.item else 'pickup.meso_candidate')
                 item.literal_value = literal
                 item.literal_at = at
-            confirmed = literal is None or at - item.literal_at >= .08
-            if (not item.counted and item.proven and at-item.first >= .08
-                    and not row.unknown and confirmed):
+                item.first_literal = row
+            confirmed = (at-item.first >= .08 and (literal is None or at-item.literal_at >= .08))
+            if (not item.counted and item.proven and not row.unknown
+                    and (confirmed or independent)):
                 item.counted = True
                 if self.metrics and literal is not None:
                     self.metrics.record('pickup.item_confirmed' if row.item else 'pickup.meso_confirmed')

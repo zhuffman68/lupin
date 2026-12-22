@@ -18,6 +18,67 @@ class PickupContinuityTests(unittest.TestCase):
         self.clock += .15
         self.tracker.ingest(packet(*rows, partial=partial), self.clock)
 
+    def test_opening_stack_after_opaque_scenery_needs_a_second_read(self):
+        region=(3,5,0,557,255)
+        clutter=dict(packet(unknown('background'),partial=True),nativeCapAbsent=True,
+                     deferred=True,_sample_region=region)
+        first=dict(packet(ink(loot('Ore',1,142),251),ink(line(30),250)),_sample_region=region)
+        for changed, expected in ((False,(30,1)),(True,(0,0))):
+            with self.subTest(changed=changed):
+                self.tracker.reset()
+                for at in (1,1.05,1.10):
+                    self.tracker.ingest(clutter,at)
+                current=dict(first,_sample_region=(3,5,1,557,255)) if changed else first
+                self.tracker.ingest(current,1.15)
+                self.assertEqual((self.tracker.gain,self.tracker.item_count),(0,0))
+                self.tracker.ingest(current,1.25)
+                self.assertEqual((self.tracker.gain,self.tracker.item_count),expected)
+
+    def test_ambiguous_or_preexisting_first_receipt_cannot_become_income(self):
+        region=(3,5,0,557,255)
+        noise=dict(packet(unknown('background'),partial=True),nativeCapAbsent=True,_sample_region=region)
+        for obstruction in ('seed','cap','gap','pause','dim'):
+            with self.subTest(obstruction=obstruction):
+                self.tracker.reset()
+                current=dict(packet(ink(line(42),180 if obstruction=='dim' else 250)),_sample_region=region)
+                if obstruction=='seed':
+                    self.tracker.ingest(current,.9)
+                self.tracker.ingest(noise,1.)
+                self.tracker.ingest(dict(noise,nativeCapAbsent=obstruction!='cap'),1.1)
+                if obstruction=='pause':
+                    self.tracker.pause(True)
+                    self.tracker.pause(False)
+                at=1.5 if obstruction=='gap' else 1.2
+                self.tracker.ingest(current,at)
+                self.tracker.ingest(current,at+.1)
+                self.assertEqual(self.tracker.gain,0)
+
+    def test_tracker_keeps_pending_literal_between_shifted_receipts(self):
+        # Two known arrivals scroll up while the one between them is unreadable.
+        self.see()
+        self.see(ink(line(14,128),241),ink(loot('Ore',1,142,visual='ore'),241),ink(line(28),251))
+        self.see(ink(line(14,100),227),ink(unknown('ore',114),226),ink(line(28,128),236),
+                 ink(line(40,142),242),ink(line(50),252),partial=True)
+        self.assertEqual(self.tracker.item_count,0)
+        self.see(ink(loot('Ore',1,86,visual='ore'),213),ink(line(28,100),223),ink(line(40,114),230),
+                 ink(line(50,128),238),ink(line(60,142),246),ink(line(70),243))
+        self.assertEqual(self.tracker.item_count,1)
+
+    def test_fresh_pair_swapping_positions_is_distinct_after_a_fade(self):
+        self.see(ink(loot('Ore',1,142),182),ink(line(63),168))
+        self.see(ink(unknown('faint',114),129),ink(line(63,142),230),ink(loot('Ore',1),226),partial=True)
+        self.see(ink(line(63,142),201),ink(loot('Ore',1),192))
+        self.assertEqual((self.tracker.gain,self.tracker.item_count),(63,1))
+
+    def test_a_stationary_fading_exp_pair_cannot_move_a_hidden_receipt(self):
+        self.see(ink(experience(86),132),ink(experience(128),159),
+                 ink(experience(142,party=True),144),ink(line(11),119))
+        self.see(ink(experience(86),102),ink(experience(100,party=True),119),
+                 ink(unknown('hidden',128),156),ink(unknown('low',142),50),partial=True)
+        for light in (70,50):
+            self.see(ink(experience(86),light),ink(experience(128),light),ink(line(11),light))
+        self.assertEqual(self.tracker.gain,0)
+
     def test_reappearing_tail_does_not_repeat_a_seeded_or_counted_receipt(self):
         for receipt in (line(50), loot("Ligator Skin", 1), loot("Arrows for Bows", 25, category='use')):
             for seeded in (False, True):

@@ -86,6 +86,7 @@ class PickupWorker(QObject):
         self.pending = False
         self.context = None
         self.scene_revision = 0
+        self.sample_region = None
         self.retry_request = None
         self.retry_allowed = lambda:False
         self.started_at = 0.0
@@ -110,6 +111,7 @@ class PickupWorker(QObject):
         image = image.convertToFormat(QImage.Format.Format_RGBA8888)
         self.path.write_bytes(image.constBits())
         self.context = (generation, epoch, int(captured_at * 1000), name_proof)
+        self.sample_region = (generation, epoch, self.scene_revision, image.width(), image.height())
         self.pending = True
         self.started_at = now
         self.watchdog.start()
@@ -168,6 +170,8 @@ class PickupWorker(QObject):
                 self.retry_request=None
                 continue
             self.timings.append((now - self.started_at) * 1000)
+            if isinstance(payload, dict):
+                payload["_sample_region"] = self.sample_region
             result["captureGeneration"] = context[0]
             result["trackingEpoch"] = context[1]
             result["pickupNameProof"] = context[3]

@@ -55,3 +55,42 @@ class PickupRegions:
                                 QImage.Format.Format_RGBA8888).copy())
             offset=end
         return tiles
+
+
+def packed_tiles(frame, plan, region_for):
+    """Read four rectangles directly from packed, untransformed OS video.
+
+    Return None to let Qt handle rotation, mirroring, non-RGB and GPU
+    surfaces. No borrowed pointer or QImage survives unmap().
+    """
+    from PySide6.QtMultimedia import QVideoFrame, QVideoFrameFormat
+    if not isinstance(frame,QVideoFrame) or frame.handleType()!=QVideoFrame.HandleType.NoHandle:
+        return None
+    fmt=frame.surfaceFormat()
+    if (frame.planeCount()!=1 or frame.isMapped() or fmt.isMirrored() or frame.mirrored()
+            or fmt.rotation().value or frame.rotation().value
+            or fmt.scanLineDirection()!=QVideoFrameFormat.Direction.TopToBottom
+            or fmt.viewport()!=QRect(0,0,frame.width(),frame.height())):
+        return None
+    pixel_format=QVideoFrameFormat.imageFormatFromPixelFormat(frame.pixelFormat())
+    if pixel_format not in (QImage.Format.Format_RGB32,QImage.Format.Format_ARGB32,
+                            QImage.Format.Format_RGBX8888,QImage.Format.Format_RGBA8888):
+        return None
+    if not frame.map(QVideoFrame.MapMode.ReadOnly):
+        return None
+    try:
+        stride=frame.bytesPerLine(0)
+        if stride < frame.width()*4 or frame.mappedBytes(0)<stride*frame.height():
+            return None
+        view=QImage(frame.bits(0),frame.width(),frame.height(),stride,pixel_format)
+        try:
+            if view.isNull():
+                return None
+            region=region_for(view)
+            if plan.dimensions!=(region.width(),region.height()):
+                return b''
+            return plan.pack(view,-region.topLeft())
+        finally:
+            del view
+    finally:
+        frame.unmap()

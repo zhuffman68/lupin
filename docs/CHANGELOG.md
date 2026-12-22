@@ -5,6 +5,32 @@ source for published downloads. A local version note or successful build does no
 mean that version has been published. Current test results and platform limits
 remain in [VERIFICATION.md](../VERIFICATION.md).
 
+## 1.0.12 · December 22, 2026
+
+[Release notes and installation](PATCH_1.0.12.md) · [Downloads](https://github.com/zhuffman68/lupin/releases/tag/v1.0.12)
+
+### Prices
+
+- **Where seen** shows results in batches. Open a shop map as soon as a listing appears. Fixed missing position markers after MesoWatch changed its seller pages. If a lookup times out, verified results stay visible and you can retry with **Refresh**.
+- On-screen and recent items now share one scrolling list and the same layout. Star an item from either section. Identical offers share a card while each in-game listing keeps its own label.
+- Lupin checks MesoWatch at startup and every 30 minutes. **Checked** shows the last successful check and **Published** shows the age of the price list. **Refresh market** still lets you check sooner.
+- New items preserve your scroll position. Active cards stay out of Recent items until they close. Small differences below 1% retain their direction.
+- Room images can be reused across sellers. Lupin checks each marker individually, cancels outdated searches and gives a lookup up to 30 seconds while results arrive.
+- Top Movers and prior dates in History still use the shared daily archive.
+
+### Training
+
+- **History → Compare maps** shows median EXP and meso rates, run counts and training time for the same character and level.
+- Lupin reads faster during pickup bursts and can recheck a recent message. Recognition handles more repeated drops, bright backgrounds and enlarged text. Pickups still need two matching readings, so obscured or very brief messages can be missed.
+
+### Database and settings
+
+- Lupin checks for database changes at startup and every six hours. **Settings → Updates** shows source dates and a link to the review report. A failed check leaves your saved data available.
+- Restored 32 quests, including The Circulation Desk and Defeat King Clang. Search by questline or step and follow the links between prerequisites and rewards.
+- Quest availability updates separately from the catalog. Reviewed events follow their UTC schedules. NPC prices distinguish launch and saved values.
+- Retired automatic NiaMeowDB and GMS Hub requests. Provider checks stop automatic retries after a 403 or 429. Local workbook imports remain available.
+- Connected display controls take up less room. Open the display picker for full details.
+
 ## 1.0.11 · December 18, 2026
 
 [Release notes and installation](PATCH_1.0.11.md) · [Downloads](https://github.com/zhuffman68/lupin/releases/tag/v1.0.11)

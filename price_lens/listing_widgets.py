@@ -352,7 +352,10 @@ class WhereSeenPanel(ItemMarketPanel):
             count = len(rows)
             caption = f'{count:,} listing' + ('s' if count != 1 else '')
             if self.partial:
-                caption += ' · loading…'
+                total = self.page.expected_count
+                if total and channel is None:
+                    caption = f'{count:,} of {total:,} listings'
+                caption += ' · loading…' if self.service.loading(self.item) else ' · incomplete'
             elif not self.page.page_order:
                 caption += ' · older format'
             self.note.setText(caption)
@@ -387,6 +390,13 @@ class WhereSeenPanel(ItemMarketPanel):
     def update_content(self, snapshot, now):
         preview = self.service.preview_for(self.item) if not snapshot and hasattr(self.service, 'preview_for') else None
         self.partial = preview is not None
+        if self.partial and not self.service.loading(self.item):
+            state = self.service.state(self.item)
+            delay = self.service.refresh_delay(self.item)
+            retry = 'Refresh to retry' if delay == 0 else 'Retry when Refresh is available'
+            reason = 'Timed out' if state.error == 'timeout' else 'Check incomplete'
+            self.status.setText(reason if delay else f'{reason} · {retry}')
+            self.status.setToolTip(f'{state.error_message} {retry}.')
         self.page = snapshot or preview
         offers = self.page.rows if self.page else ()
         self._restore_order()

@@ -44,7 +44,7 @@ class PickupMask:
             return payload
         clear = []
         for row in rows:
-            rect = row.get('rect') if isinstance(row, dict) else None
+            rect = row.get('screenRect', row.get('rect')) if isinstance(row, dict) else None
             if not isinstance(rect, dict):
                 continue
             x, y = rect.get('x'), rect.get('y')

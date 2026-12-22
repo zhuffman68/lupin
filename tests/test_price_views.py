@@ -29,7 +29,8 @@ class PriceViewsTests(unittest.TestCase):
             replacement=patch.object(service,'select');replacement.start();self.addCleanup(replacement.stop)
         w.on_reading(fixture.ContextUiTests.reading(self,True))
         row=w.rows[0]
-        w.rows=[{**row,'area':{**row['area'],'y':220+40*i}} for i in range(6)]
+        w.rows=[{**row,'area':{**row['area'],'y':220+40*i},
+                 'price':dict(quantity=1,mesos=100+i),'shop_slot':(40,20+40*i,180,40)} for i in range(6)]
         w.render();self.app.processEvents()
 
     def tearDown(self):
@@ -53,6 +54,93 @@ class PriceViewsTests(unittest.TestCase):
         p=self.window.search_panel;p.select_observed(p.selected,p.selected_row or {'name':p.selected.name})
         self.app.processEvents()
 
+    def test_identical_unit_offers_share_one_card_and_keep_all_shop_labels(self):
+        w=self.window
+        for index,row in enumerate(w.rows):
+            row['price']=dict(quantity=index+1,mesos=100*(index+1))
+        w.render();self.app.processEvents()
+        self.assertEqual(len(w.rows),6)
+        self.assertEqual(len(w.overlay.rows),6)
+        self.assertEqual(len(w.card_views),1)
+        self.assertEqual(w.item_gui_context(w.catalog.by_id[1])['_offer_context'],'current')
+        card=next(iter(w.card_views.values()))
+        w.rows=w.rows[1:]
+        w.render();self.app.processEvents()
+        self.assertIs(card,next(iter(w.card_views.values())))
+        self.assertEqual(card.content_row['shop_slot'],w.rows[0]['shop_slot'])
+        QTest.mouseClick(card.fields['name'],Qt.MouseButton.LeftButton)
+        self.assertEqual(w.search_panel.selected_row['_offer_context'],'current')
+        self.assertEqual(w.onscreen_button.text(),'← On-screen items · 1')
+
+    def test_history_star_and_card_have_separate_exact_item_targets(self):
+        from price_lens import price_row
+        w=self.window
+        self.assertEqual(w.screen_heading.text(),'On-screen items · 6')
+        self.assertTrue(w.screen_heading.isVisible())
+        w.rows=[]
+        w.card_sightings.discard(False)
+        w.render()
+        self.app.processEvents()
+        self.assertTrue(w.screen_heading.isHidden())
+        listing=w.recent_items.rows
+        record=w.recent_items.rows_by_id[1]
+        bounds=listing.visualItemRect(record)
+        star=price_row.star_rect(bounds).center()
+        QTest.mouseClick(listing.viewport(),Qt.MouseButton.LeftButton,pos=star)
+        self.app.processEvents()
+        self.assertEqual(w.watchlist.ids,{1})
+        self.assertIsNone(w.search_panel.selected)
+        self.assertEqual(w.recent_items.watch_ids,{1})
+        QTest.mouseClick(listing.viewport(),Qt.MouseButton.LeftButton,pos=star)
+        self.assertFalse(w.watchlist.ids)
+        self.assertIsNone(w.search_panel.selected)
+        QTest.mousePress(listing.viewport(),Qt.MouseButton.LeftButton,pos=star)
+        QTest.mouseRelease(listing.viewport(),Qt.MouseButton.LeftButton,pos=bounds.center())
+        self.assertFalse(w.watchlist.ids)
+        self.assertIsNone(w.search_panel.selected)
+        QTest.mouseClick(listing.viewport(),Qt.MouseButton.LeftButton,pos=bounds.center())
+        self.assertEqual(w.search_panel.selected.game_id,1)
+        self.assertEqual(w.search_panel.selection_source,'recent')
+
+    def test_paused_rows_keep_market_and_ask_aligned_without_repeating_pause(self):
+        w=self.window
+        now=time.time()
+        w.service.deliver_quote(1,Quote(1,101,now,now,22,'MesoWatch','','24h'))
+        card=next(iter(w.card_views.values()))
+        self.assertEqual(card.fields['status'].text(),'<1% below')
+        w.pause()
+        self.app.processEvents()
+        self.assertEqual(card.store_caption.text(),'Last seen price')
+        self.assertLess(card.fields['store'].x()-card.store_caption.geometry().right(),10)
+        self.assertNotIn('Paused',card.fields['status'].text())
+        self.assertTrue(card.fields['market'].alignment() & Qt.AlignmentFlag.AlignRight)
+        self.assertEqual(card.height(),60)
+
+    def test_different_asks_even_if_rounded_alike_keep_their_own_cards(self):
+        w=self.window
+        for row in w.rows:row['price']=dict(quantity=1,mesos=100)
+        w.rows[1]['price']=dict(quantity=10,mesos=1001)
+        w.rows[2]['price']=dict(quantity=1,mesos=120)
+        w.render();self.app.processEvents()
+        self.assertEqual(len(w.card_views),3)
+        self.assertEqual(len(w.overlay.rows),6)
+
+    def test_live_shop_has_room_for_six_offers_and_still_exposes_sale_details(self):
+        w=self.window
+        w.resize(520,944)
+        w.reader.image=QImage(w.screens[0].geometry().size(),QImage.Format.Format_RGBA8888)
+        w.session_available=True
+        now=time.time()
+        w.service.deliver_quote(1,Quote(1,1000,now,now-120,20,'MesoWatch','','24h'))
+        w.update_capture_controls()
+        self.app.processEvents()
+        self.assertEqual(len(w.card_views),6)
+        for card in w.card_views.values():
+            self.assertLessEqual(card.height(),75)
+            self.assertLessEqual(card.geometry().bottom(),w.scroll.viewport().height())
+            self.assertIn('observed sale',card.fields['market'].toolTip())
+            self.assertTrue(card.fields['recent'].isHidden())
+
     def test_switch_uses_the_available_height_at_both_supported_widths(self):
         w=self.window;self.select()
         for width in (460,520):
@@ -68,7 +156,12 @@ class PriceViewsTests(unittest.TestCase):
             self.reopen()
 
     def test_selection_subtab_and_both_scroll_positions_survive_the_round_trip(self):
-        w=self.window;w.scroll.verticalScrollBar().setValue(140);card=self.select()
+        w=self.window
+        # Keep both scroll positions reachable with the new compact offer rows.
+        w.scroll.widget().setMinimumHeight(1200)
+        self.app.processEvents()
+        self.assertGreaterEqual(w.scroll.verticalScrollBar().maximum(),210)
+        w.scroll.verticalScrollBar().setValue(140);card=self.select()
         card.tabs.setCurrentIndex(1)
         w.search_panel.detail.setMinimumHeight(1200);self.app.processEvents()
         w.search_panel.detail_scroll.verticalScrollBar().setValue(120)

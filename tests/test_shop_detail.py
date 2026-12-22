@@ -83,11 +83,13 @@ class SellerServiceTests(cases.ListingTestCase):
         self.assertEqual(len(self.service.preview_for(ITEM).rows),3)
         self.assertIsNone(self.cache.get('market-listings',provider_id(ITEM)))
         self.service.request_shop(self.owner, 'Seller1')
-        self.assertIsNotNone(self.service.shop_pending)
+        self.assertEqual(self.shop_fetcher.requests,['Seller1'])
+        self.assertEqual(self.shop_fetcher.identity, provider_id(ITEM))
+        self.assertEqual(self.service.fetching,ITEM)
         self.accept(cases.page_document(self.now,4))
         self.assertIsNone(self.service.preview_for(ITEM))
         self.assertEqual(self.service.shop_fetching,'Seller1')
-        self.fetcher.ready.emit(seller_document('Seller1'))
+        self.shop_fetcher.ready.emit(seller_document('Seller1'))
         self.assertEqual(self.service.shop_for('seller1').channel,3)
         self.now+=30
         self.assertTrue(self.service.request_refresh(self.owner))
@@ -97,6 +99,29 @@ class SellerServiceTests(cases.ListingTestCase):
         self.until(lambda:not self.service.operation)
         self.assertEqual(len(self.service.state(ITEM).snapshot.rows),4)
 
+    def test_verified_pin_can_arrive_during_list_expansion(self):
+        self.load()
+        self.service._preview(cases.page_document(self.now,3))
+        self.service.request_shop(self.owner,'Seller0')
+        self.assertTrue(self.service.loading(ITEM))
+        self.shop_fetcher.ready.emit(seller_document())
+        self.assertTrue(self.service.loading(ITEM))
+        self.assertIsNotNone(self.service.shop_for('Seller0').pin)
+        self.accept(cases.page_document(self.now,5))
+        self.service.request_shop(self.owner,'Seller0')
+        self.assertEqual(self.shop_fetcher.requests,['Seller0'])
+        self.assertEqual(len(self.service.state(ITEM).snapshot.rows),5)
+
+    def test_preview_pin_failure_cannot_end_the_item_request(self):
+        self.load()
+        self.service._preview(cases.page_document(self.now,2))
+        self.service.request_shop(self.owner,'Seller0')
+        self.shop_fetcher.failed.emit('unavailable')
+        self.assertTrue(self.service.loading(ITEM))
+        self.accept(cases.page_document(self.now,4))
+        self.assertFalse(self.service.state(ITEM).error)
+        self.assertTrue(self.service.shop_for('Seller0').unavailable)
+
     def test_hidden_interest_cancels_queued_seller_and_invalid_preview_rejected(self):
         self.load()
         for doc in (dict(cases.page_document(self.now,1),id='basil:01082001'),
@@ -104,8 +129,11 @@ class SellerServiceTests(cases.ListingTestCase):
             self.service._preview(doc)
             self.assertIsNone(self.service.preview_for(ITEM))
         self.service._preview(cases.page_document(self.now,3))
+        self.busy=True
         self.service.request_shop(self.owner,'Seller0')
+        self.assertIsNotNone(self.service.shop_pending)
         self.service.set_interest(self.owner,None)
+        self.busy=False
         self.accept(cases.page_document(self.now,4))
         self.assertEqual(len(self.fetcher.requests),1)
         self.assertIsNone(self.service.shop_pending)
@@ -118,15 +146,16 @@ class SellerServiceTests(cases.ListingTestCase):
         for name in ('Seller0','Seller1','Seller2'):
             self.service.request_shop(self.owner,name)
         self.assertEqual(self.service.shop_fetching,'Seller0')
-        self.fetcher.ready.emit(seller_document('Other'))
+        self.shop_fetcher.ready.emit(seller_document('Other'))
         self.assertTrue(self.service.shop_for('Seller0').unavailable)
         self.assertEqual(self.service.shop_fetching,'Seller2')
-        self.fetcher.failed.emit('ignored')
+        self.shop_fetcher.failed.emit('ignored')
         self.assertTrue(self.service.shop_for('Seller2').unavailable)
         self.assertIs(self.service.state(ITEM),original)
         self.service.request_shop(self.owner,'Seller2')
         self.assertIsNone(self.service.shop_fetching)
-        self.assertEqual(len(self.fetcher.requests),3)
+        self.assertEqual(self.shop_fetcher.requests,['Seller0','Seller2'])
+        self.assertEqual(len(self.fetcher.requests),1)
         self.now+=LISTING_TTL
         self.assertIsNone(self.service.shop_for('Seller2'))
 
@@ -178,25 +207,43 @@ class ShopUiTests(unittest.TestCase):
         self.view.toggle(3)
         self.assertEqual(self.view.detail.notice.text(), 'Channel unconfirmed')
         self.assertIsNone(self.view.detail.map.pin)
+        self.assertFalse(self.case.shop_fetcher.requests)
         self.assertEqual(len(self.case.fetcher.requests),1)
+
+    def test_partial_table_keeps_a_verified_pin_only_for_unchanged_offer(self):
+        c=self.case;w=self.panel
+        from dataclasses import replace
+        page=w.page
+        partial=replace(page,rows=(page.rows[0],))
+        w.update_content(partial,c.now)
+        self.view.toggle(0)
+        c.shop_fetcher.ready.emit(seller_document())
+        w.update_content(page,c.now)
+        self.assertEqual(self.view.selection,page.rows[0])
+        self.assertTrue(self.view.detail.map.isVisible())
+        self.assertEqual(c.shop_fetcher.requests,['Seller0'])
+        moved=replace(page.rows[0],room=9)
+        w.update_content(replace(page,rows=(moved,*page.rows[1:])),c.now)
+        self.assertIsNone(self.view.selection)
+        self.assertFalse(self.view.detail_clip.isVisible())
 
     def test_late_reply_after_switch_and_after_collapse_is_inert(self):
         c=self.case;v=self.view
         v.toggle(0)
         v.toggle(1)
-        c.fetcher.ready.emit(seller_document())
+        c.shop_fetcher.ready.emit(seller_document())
         self.assertEqual(v.selection.seller,'Seller1')
         self.assertIsNone(v.detail.map.pin)
         self.assertEqual(c.service.shop_fetching,'Seller1')
         v.collapse()
-        c.fetcher.ready.emit(seller_document('Seller1'))
+        c.shop_fetcher.ready.emit(seller_document('Seller1'))
         self.assertEqual(v.gap,0)
         self.assertIsNone(v.selection)
         self.assertFalse(v.detail_clip.isVisible())
 
     def test_older_pin_has_an_explicit_age(self):
         self.view.toggle(0)
-        self.case.fetcher.ready.emit(seller_document(age=3600))
+        self.case.shop_fetcher.ready.emit(seller_document(age=3600))
         self.assertTrue(self.view.detail.map.isVisible())
         self.assertIn('Last known position',self.view.detail.notice.text())
         self.assertIn('1h',self.view.detail.notice.text())
@@ -204,7 +251,7 @@ class ShopUiTests(unittest.TestCase):
     def test_refresh_retries_an_unavailable_expanded_position_only_after_cooldown(self):
         c=self.case
         self.view.toggle(0)
-        c.fetcher.failed.emit('offline')
+        c.shop_fetcher.failed.emit('offline')
         self.assertIn('try Refresh',self.view.detail.notice.text())
         self.assertFalse(c.service.request_refresh(self.panel))
         self.assertIsNotNone(c.service.shop_for('Seller0'))
@@ -214,7 +261,7 @@ class ShopUiTests(unittest.TestCase):
         self.assertIsNone(c.service.shop_for('Seller0'))
         c.accept(data)
         c.until(lambda:c.service.shop_fetching=='Seller0')
-        c.fetcher.ready.emit(seller_document())
+        c.shop_fetcher.ready.emit(seller_document())
         self.assertIsNotNone(self.view.detail.map.pin)
 
     def test_old_listing_keeps_its_sale_age_and_uses_verified_position(self):
@@ -224,7 +271,7 @@ class ShopUiTests(unittest.TestCase):
         self.panel.update_content(parse_listings(old,ITEM,c.now),c.now)
         self.view.toggle(0)
         self.assertEqual(c.service.shop_fetching,'Seller0')
-        c.fetcher.ready.emit(seller_document())
+        c.shop_fetcher.ready.emit(seller_document())
         self.assertIn('Last known position',self.view.detail.notice.text())
         self.assertIsNotNone(self.view.detail.map.pin)
         self.assertAlmostEqual(self.view.selection.last_seen,c.now-3600,delta=1)
@@ -238,7 +285,7 @@ class ShopUiTests(unittest.TestCase):
         self.assertLess(box.height(),55)
         position=self.panel.channel.mapTo(self.panel,self.panel.channel.rect().topLeft())
         self.view.toggle(0)
-        c.fetcher.ready.emit(seller_document())
+        c.shop_fetcher.ready.emit(seller_document())
         c.app.processEvents()
         self.assertGreater(self.view.detail.map.height(),114)
         bar=self.panel.verticalScrollBar()
@@ -250,7 +297,7 @@ class ShopUiTests(unittest.TestCase):
         c=self.case;v=self.view;start=v.height()
         QTest.mouseClick(v,Qt.MouseButton.LeftButton,pos=v.boxes[0][0].center())
         self.assertEqual(c.service.shop_fetching,'Seller0')
-        c.fetcher.ready.emit(seller_document())
+        c.shop_fetcher.ready.emit(seller_document())
         c.app.processEvents()
         self.assertIsNotNone(v.detail.map.pin)
         self.assertTrue(v.detail.map.isVisible())
@@ -261,18 +308,19 @@ class ShopUiTests(unittest.TestCase):
         self.assertIsNone(v.selection)
         self.assertEqual(v.height(),start)
         v.toggle(1)
-        c.fetcher.ready.emit(seller_document('Seller1'))
+        c.shop_fetcher.ready.emit(seller_document('Seller1'))
         self.assertIn('Conflicting location reports',v.detail.notice.text())
         self.assertIsNone(v.detail.map.pin)
         self.panel.order.setCurrentIndex(1)
         self.assertIsNone(v.selection)
-        self.assertEqual(len(c.fetcher.requests),3)
+        self.assertEqual(c.shop_fetcher.requests,['Seller0','Seller1'])
+        self.assertEqual(len(c.fetcher.requests),1)
 
     def test_animated_reveal_closes_and_refreshes_without_lending_pin(self):
         c=self.case;v=self.view
         c.app.setProperty('reduceMotion',False)
         v.toggle(0)
-        c.fetcher.ready.emit(seller_document())
+        c.shop_fetcher.ready.emit(seller_document())
         QTest.qWait(90)
         self.assertGreater(v.gap,0)
         self.assertLess(v.gap,v.target_gap)
@@ -318,6 +366,43 @@ class ShopTransportTests(unittest.TestCase):
                 fetcher.close()
                 fetcher.deleteLater()
 
+    def test_retained_position_helper_handles_followups_without_restarting(self):
+        helper=market_binary(Path.cwd())
+        if not helper.exists() or (sys.platform=='linux' and not os.environ.get('DISPLAY')):
+            self.skipTest('requires the native helper in an isolated session')
+        with tempfile.TemporaryDirectory() as tmp:
+            fetcher=ListingFetcher(Path(tmp)/'private')
+            command=fetcher.command
+            fetcher.command=lambda:command()+['--self-test']
+            fetcher.keep_item=True
+            fetcher.identity='basil:04000014'
+            results=[]
+            fetcher.ready.connect(results.append)
+            def request(seller):
+                fetcher.seller=seller
+                results.clear()
+                fetcher.start()
+                deadline=time.monotonic()+8
+                while not results and time.monotonic()<deadline:
+                    QTest.qWait(20)
+                self.assertTrue(results,fetcher.last_failure)
+                return results[0]
+            try:
+                self.assertEqual(request('Seller1')['channel'],8)
+                pid=fetcher.process.processId()
+                self.assertGreater(pid,0)
+                self.assertTrue(fetcher.reusable('basil:04000014'))
+                self.assertFalse(fetcher.reusable('cash:04000014'))
+                self.assertEqual(request('Seller2'),{'kind':'unavailable'})
+                fetcher.cached_rooms=(3,)
+                self.assertEqual(request('Seller1')['map']['cached'],True)
+                self.assertEqual(fetcher.process.processId(),pid)
+                self.assertIn('reuse',fetcher.milestones)
+                fetcher.idle.timeout.emit()
+                self.assertFalse(fetcher.reusable(fetcher.identity))
+            finally:
+                fetcher.close()
+
     def test_public_seller_fixture_and_first_batch(self):
         helper=market_binary(Path.cwd())
         if not helper.exists() or (sys.platform=='linux' and not os.environ.get('DISPLAY')):
@@ -329,9 +414,23 @@ class ShopTransportTests(unittest.TestCase):
             self.assertEqual(out.returncode,0)
             report=parse_seller(json.loads(out.stdout),'Seller1',time.time())
             self.assertEqual((report.channel,report.room),(8,3))
+            self.assertAlmostEqual(report.checked-report.seen,120)
+            for ident,owner in [('basil:04000014','Seller2'),('cash:04000014','Seller1')]:
+                rejected=run('--listing-item',ident,'--shop-seller',owner)
+                self.assertEqual(rejected.returncode,0)
+                self.assertEqual(json.loads(rejected.stdout),{'kind':'unavailable'})
+            self.assertEqual(run('--listing-item','bad','--shop-seller','Seller1').returncode,2)
+            self.assertEqual(run('--listing-item','basil:04000014','--preview-rows','--shop-seller','Seller1').returncode,2)
             self.assertNotIn('goods',json.loads(out.stdout))
             self.assertEqual(run('--shop-seller','not&safe').returncode,2)
+            self.assertEqual(run('--cached-rooms','bad','--shop-seller','Seller1').returncode,2)
+            hit=run('--cached-rooms','001'+'0'*17,'--shop-seller','Seller1')
+            self.assertEqual(json.loads(hit.stdout)['map'],dict(id=80002003,x=.21,y=.47,cached=True))
             replies=run('--preview-rows','--listing-item',provider_id(ITEM))
-            lead,final=map(json.loads,replies.stdout.splitlines())
+            lead,middle,final=map(json.loads,replies.stdout.splitlines())
             self.assertEqual(len(lead['preview']['listings']),1)
-            self.assertEqual(len(final['listings']),2)
+            self.assertEqual(middle['preview']['listings'],final['listings'][:2])
+            self.assertEqual(middle['preview']['expectedCount'],3)
+            self.assertEqual(len(final['listings']),3)
+            self.assertTrue(lead['preview']['listings'][0]['approximate'])
+            self.assertEqual(lead['preview']['listings'][0], final['listings'][0])

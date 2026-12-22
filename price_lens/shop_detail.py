@@ -64,12 +64,16 @@ class SellerReport:
         return '' if self.pin else 'No verified marker for this room'
 
 
-def _decode_pin(data, room):
+def _decode_pin(data, room, rooms=None):
     if not isinstance(data, dict) or not room or data.get('id') != 80002000 + room:
         return None
     x, y, jpeg = (data.get(key) for key in ('x', 'y', 'jpeg'))
-    if (not all(type(n) in (int, float) and 0 <= n <= 1 for n in (x, y))
-            or not isinstance(jpeg, str) or not 0 < len(jpeg) <= 699052):
+    if not all(type(n) in (int, float) and 0 <= n <= 1 for n in (x, y)):
+        return None
+    if data.get('cached') is True:
+        image = rooms.get(room) if rooms and jpeg is None else None
+        return (image, x, y) if image is not None and not image.isNull() else None
+    if not isinstance(jpeg, str) or not 0 < len(jpeg) <= 699052:
         return None
     try:
         raw = base64.b64decode(jpeg, validate=True)
@@ -91,7 +95,7 @@ def _decode_pin(data, room):
     return None if image.isNull() else (image, x, y)
 
 
-def parse_seller(data, expected, now):
+def parse_seller(data, expected, now, *, rooms=None):
     if (not isinstance(data, dict) or data.get('kind') != 'shop' or type(data.get('v')) is not int or data.get('v') != 1
             or not seller_key(expected) or seller_key(data.get('seller')) != seller_key(expected)
             or data.get('market') != WORLD or not math.isfinite(now)):
@@ -100,5 +104,5 @@ def parse_seller(data, expected, now):
     channel = _integer(data.get('channel'), high=1000)
     age = _integer(data.get('age'), low=0, high=7*86400)
     seen = None if age is None else now-age
-    pin = _decode_pin(data.get('map'), room) if channel and age is not None and age < MAX_SHOP_AGE else None
+    pin = _decode_pin(data.get('map'), room, rooms) if channel and age is not None and age < MAX_SHOP_AGE else None
     return SellerReport(data['seller'], now, channel, room, seen, pin)

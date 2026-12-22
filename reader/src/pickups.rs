@@ -2,6 +2,8 @@
 mod item_letters;
 mod lettering;
 mod notice;
+mod retrospect;
+mod scaled;
 mod trail;
 use image::{GrayImage, Luma, RgbaImage};
 use minerva_core::Frame;
@@ -51,6 +53,7 @@ pub struct PickupLogReader {
     meso_prefixes: Vec<GrayImage>,
     scene: crate::pickup_scene::PickupScene,
     trail: trail::Trail,
+    history: retrospect::History,
 }
 
 struct CachedMessage {
@@ -499,6 +502,7 @@ impl PickupLogReader {
     pub fn set_context(&mut self, context: Option<[u64; 3]>) {
         self.scene.set_context(context);
         self.trail.set_context(context);
+        self.history.set_context(context);
     }
 
     fn cached(&mut self, key: &PatchKey) -> Option<PatchRead> {
@@ -635,12 +639,19 @@ impl PickupLogReader {
             return json!({"valid":false,"state":"unreadable","partial":true,"lines":[]});
         };
         let mut masks = std::array::from_fn(|_| GrayImage::new(frame.width, frame.height));
-        let mut clean = notice::rows(&image, &mut masks);
+        let (mut clean, cap_seen) = notice::rows(&image, &mut masks);
         if !clean.is_empty() {
             self.trail.follow(frame.at_ms, &image, &mut clean);
-            return self.recognize_rows(clean, &masks, started, false, recognize);
+            let unknown = retrospect::History::pending(&clean);
+            let mut result = self.recognize_rows(clean, &masks, started, false, recognize);
+            self.history.observe(&image,frame.at_ms,&unknown,&mut result);
+            return result;
         }
         self.trail.clear();
+        self.history.clear();
+        if let Some(result)=scaled::read(&image) {
+            return result;
+        }
         let foreground = self.scene.foreground(&image, frame.at_ms);
         let source = foreground.as_ref().map_or(&image, |view| &view.pixels);
         let mut strength = GrayImage::new(frame.width, frame.height);
@@ -772,7 +783,13 @@ impl PickupLogReader {
         }
 
         let changed = foreground.as_ref().is_some_and(|view| view.changed_near_log);
-        let result = self.recognize_rows(work, &masks, started, changed, recognize);
+        let mut result = self.recognize_rows(work, &masks, started, changed, recognize);
+        // Generic OCR can see a line of scenery before the first real
+        // receipt. Record only the absence of the native ending. Do not
+        // promote an unreadable area to an empty log.
+        if !cap_seen && result["state"] != "readable" {
+            result["nativeCapAbsent"] = json!(true);
+        }
         if foreground.is_none() && result["state"] == "empty" {
             self.scene.remember_empty(image, frame.at_ms);
         }

@@ -2,6 +2,7 @@
 from PySide6.QtCore import QEvent,Qt,QTimer,Signal,QVariantAnimation,QEasingCurve,QSize,QRect
 from PySide6.QtWidgets import QFrame,QHBoxLayout,QPushButton,QVBoxLayout,QWidget,QSizePolicy
 
+from . import price_row as style_row
 from .domain import WORLD,age_text,compare
 from .motion import AnimatedTabs,RollingLabel,visibility,enabled
 from .ui_components import COLORS,mesos,text_label
@@ -86,8 +87,12 @@ class ItemDetailTabs(AnimatedTabs):
                 overhead=(summary.header_widget.height()+summary.metadata_widget.height()
                           + self.bar_height()+48)
                 available=self.host_viewport.height()-overhead
-                if available >= 220:
-                    content=max(content, min(available, 380 if name=='History' else 640))
+                if name in ('Sources','Where seen'):
+                    # Let a single list own scrolling at short window sizes.
+                    # Keep room for its fixed controls and a complete entry.
+                    content=max(120,min(available,640))
+                elif available>=220:
+                    content=min(available,380)
         return content+self.bar_height()
 
     def prepare_page(self,index):self.fit_page()
@@ -197,8 +202,21 @@ class PriceCard(QFrame):
             top.addStretch(1)
             layout.addLayout(top)
         else:
-            header.addWidget(self.watch_button,0,Qt.AlignmentFlag.AlignTop)
+            header.addWidget(self.watch_button,0,Qt.AlignmentFlag.AlignVCenter)
             layout.addWidget(self.header_widget)
+            layout.setContentsMargins(style_row.PADDING-1,8,style_row.PADDING-1,8)
+            layout.setSpacing(3)
+            names.setSpacing(1)
+            title=QHBoxLayout()
+            title.setSpacing(6)
+            name=self.fields['name']
+            name.setStyleSheet(f'font-size:{style_row.NAME_PX}px;font-weight:600;color:{style_row.NAME}')
+            name.setWordWrap(False)
+            name.setProperty('elideRight',True)
+            name.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
+            names.removeWidget(name)
+            title.addWidget(name,1)
+            names.insertLayout(0,title)
         self.price_column=QWidget();self.price_column.setStyleSheet('background:transparent')
         values=QVBoxLayout(self.price_column);values.setContentsMargins(0,0,0,0);values.setSpacing(6)
         if self.selected_mode:
@@ -210,23 +228,23 @@ class PriceCard(QFrame):
             details.setSpacing(2)
             layout.addWidget(self.metadata_widget)
         else:
-            layout.addWidget(self.price_column)
-            field("status",values)
+            names.addWidget(self.price_column)
+            values.setSpacing(2)
         numbers=QHBoxLayout()
         self.store=QWidget()
         self.store.setStyleSheet("background: transparent")
-        store=(QHBoxLayout if self.selected_mode else QVBoxLayout)(self.store);store.setContentsMargins(0,0,0,0)
+        store=QHBoxLayout(self.store);store.setContentsMargins(0,0,0,0)
         self.store_caption=text_label("Store price","font-size: 10px; color: #98a3b1")
         store.addWidget(self.store_caption)
         field("store",store,"font-size: 17px; font-weight: 650")
-        if not self.selected_mode:numbers.addWidget(self.store)
-        market=QVBoxLayout()
-        self.market_caption = text_label("Market reference", "font-size: 10px; color: #98a3b1")
-        market.addWidget(self.market_caption)
-        field("market",market,"font-size: 17px; font-weight: 650")
-        numbers.addLayout(market)
+        numbers.setContentsMargins(0,0,0,0)
         values.addLayout(numbers)
+        self.market_caption = text_label("Market reference", "font-size: 10px; color: #98a3b1")
         if self.selected_mode:
+            market=QVBoxLayout()
+            market.addWidget(self.market_caption)
+            field("market",market,"font-size: 17px; font-weight: 650")
+            numbers.addLayout(market)
             right=Qt.AlignmentFlag.AlignVCenter|Qt.AlignmentFlag.AlignRight
             self.market_caption.setAlignment(right)
             self.fields['market'].setAlignment(right)
@@ -258,6 +276,25 @@ class PriceCard(QFrame):
             details.addLayout(sale)
             values=details
         else:
+            market=field('market',title)
+            market.setAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
+            market.setFixedHeight(23)
+            self.market_caption.setParent(self)
+            self.market_caption.hide()
+            store.setSpacing(4)
+            store.addStretch()
+            numbers.addWidget(self.store)
+            numbers.setSpacing(6)
+            self.store_caption.setStyleSheet(f'font-size:{style_row.CAPTION_PX}px;color:{style_row.MUTED}')
+            self.store_caption.setWordWrap(False)
+            self.fields['store'].setStyleSheet(f'font-size:12px;color:{style_row.NAME}')
+            self.fields['store'].setFixedWidth(110)
+            status=field('status',numbers,'',False)
+            status.setAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
+            status.setProperty('elideRight',True)
+            status.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
+            numbers.setStretch(1,1)
+            self.price_column.setMinimumHeight(16)
             field('recent',values,'font-size:10px;color:#b3c0d2')
             field('sales',values,'font-size:10px;color:#a5b5ca')
         for name in ("units","age","progress","explanation"):field(name,values,"font-size: 10px; color: #98a3b1")
@@ -330,7 +367,7 @@ class PriceCard(QFrame):
     def put(self,name,text,style=None):
         label=self.fields[name]
         label.setText(text)
-        visibility(label,bool(text))
+        visibility(label,bool(text) and (self.selected_mode or name not in ('recent','units','age','explanation')))
         if style and label.styleSheet()!=style:label.setStyleSheet(style)
 
     def visit_source(self):
@@ -371,7 +408,7 @@ class PriceCard(QFrame):
         if not reference:
             message,tone=('Item name ambiguous' if row.get('_identity_reason')=='ambiguous' or reason=='ambiguous'
                           else 'Item unidentified'),'muted'
-        elif stale:message,tone=("Paused · last read item" if paused else "Waiting for a fresh screen"),"muted"
+        elif stale:message,tone=("" if paused else "Waiting for a fresh screen"),"muted"
         elif not has_price:
             message=({'refreshing':'Updating market prices…','queued':'Market refresh queued…'}.get(lookup_state) or
                      ('Market update unavailable' if lookup_error or lookup_state=='retry' else
@@ -389,7 +426,8 @@ class PriceCard(QFrame):
         elif hovered and not price:message,tone=("" if selected else "Market reference"),"blue"
         elif verdict.delta is not None:
             direction="below" if verdict.delta<0 else "above"
-            message=f"{abs(verdict.delta):.0f}% {direction} reference" if verdict.delta else "Near reference"
+            magnitude='<1' if abs(verdict.delta)<1 else f'{abs(verdict.delta):.0f}'
+            message=f"{magnitude}% {direction} reference" if verdict.delta else "Near reference"
             if verdict.tone=="blue" and verdict.delta:message="Near reference · "+message
             tone=verdict.tone
         else:message,tone="Store price unclear","muted"
@@ -398,9 +436,30 @@ class PriceCard(QFrame):
         self.put("context","EXAMPLE PRICES" if example else (context_name or "Item description") if hovered or selected else "")
         compact_warning=bool(selected and not price and message and has_price and quote.source=='MesoWatch'
                              and (quote.sample_count or quote.observed_at is not None))
-        self.put("status",'' if compact_warning else message,f"color: {COLORS[tone]}; font-size: 11px")
-        if selected:self.fields['status'].setToolTip(message)
-        self.store_caption.setText('Last seen price' if row.get('_offer_context')=='last_seen' else 'Store price')
+        status = message
+        if not selected:
+            if verdict.delta is not None and tone != 'muted' and price:
+                if not verdict.delta:
+                    status='At market'
+                elif abs(verdict.delta)<1:
+                    status='<1% below' if verdict.delta<0 else '<1% above'
+                else:
+                    status=f'{verdict.delta:+.0f}%'
+            elif not fresh and has_price and not stale and not lookup_state:
+                status = 'Older reference' if quote.observed_at else 'Sale age unknown'
+            elif message.startswith('Few price reports'):
+                status = 'Few sales'
+            elif message == 'Store price unclear':
+                status = 'Listing unclear'
+            if standard:
+                status='Standard variant reference'
+            elif item and item.equipment and not item.cash and fresh:
+                status=' · '.join(filter(None,('Clean',status)))
+            self.fields['name'].setToolTip(self.fields['name'].text())
+        self.put("status",'' if compact_warning else status,f"color: {COLORS[tone]}; font-size: 11px; font-weight:600")
+        if selected:
+            self.fields['status'].setToolTip(message)
+            self.store_caption.setText('Last seen price' if row.get('_offer_context')=='last_seen' else 'Store price')
         self.store.setVisible(bool(price) if selected else not hovered)
         self.put("store",mesos(verdict.unit_price)+(" mesos" if verdict.unit_price is not None else ""))
         caption='Standard variant reference' if standard else 'Market' if selected else 'Market reference'
@@ -410,12 +469,29 @@ class PriceCard(QFrame):
             caption=('Previous price' if paused or old_capture else 'Older reference' if not fresh
                      else 'Few reports' if quote.sample_count<5 or quote.uncertain else 'Market reference')
             if item and item.per_set:caption+=' · per set'
+        if not selected:
+            historical = stale or row.get('_offer_context')=='last_seen'
+            ask = 'Last seen price' if historical else 'Ask'
+            self.store_caption.setText(ask + ('/set' if reference and reference.per_set else ''))
+            self.store_caption.setToolTip('Last seen price' if historical else 'Store asking price')
+            if standard:
+                caption = 'Standard variant reference' if hovered else 'Standard variant'
+            else:
+                caption = 'Market/set' if item and item.per_set else 'Market'
+        if item and item.equipment and not item.cash and caption=='Market':
+            caption='Clean market' if selected else 'Clean'
         self.market_caption.setText(caption)
-        self.market_caption.setToolTip(message if compact_warning else '')
+        if selected:self.market_caption.setToolTip(message if compact_warning else '')
         value=quote.price if has_price else None
-        market_style='font-size:19px; font-weight:700' if selected else 'font-size:17px; font-weight:650'
-        self.put("market",mesos(value)+(" mesos" if value is not None else ""),
-                 f"{market_style}; color: {'#e8d2ac' if fresh and not stale and item else '#98a3b1'}")
+        market_style='font-size:19px; font-weight:700'
+        if not selected:
+            width=style_row.price_width(value)
+            if self.fields['market'].width()!=width:self.fields['market'].setFixedWidth(width)
+            market_style=f'font-size:{style_row.price_size(value)}px;font-weight:600'
+        colour=style_row.GOLD if fresh and item else style_row.MUTED
+        if selected:
+            colour='#e8d2ac' if fresh and not stale and item else '#98a3b1'
+        self.put("market",style_row.price_text(value), f"{market_style};color:{colour}")
         self.put("units",'' if selected else (("Prices are per set" if item.per_set else "Prices are per item")+
                           (" · resale value in mesos" if item.cash else "")) if item else "")
         age=f'Price checked {age_text(max(0,now-quote.fetched_at))} ago' if compatible and quote.source!='MesoWatch' else ''
@@ -448,6 +524,13 @@ class PriceCard(QFrame):
             sales=(f'{quote.sample_count:,} {unit} · 24h' if quote.period=='24h'
                    else f'{quote.sample_count:,} recent {unit}')
         self.put('sales',sales if selected else '')
+        if not self.selected_mode:
+            details = ' · '.join(filter(None,(caption,message,self.fields['recent'].text(),sales,
+                                               self.fields['units'].text(),self.fields['age'].text(),
+                                               self.fields['explanation'].text())))
+            self.fields['market'].setToolTip(details)
+            self.market_caption.setToolTip(details)
+            self.fields['status'].setToolTip(details)
         if self.selected_mode:
             # Keep the visible warning when a price is missing or stale.
             # The last sale details remain available on the market value.

@@ -5,6 +5,62 @@ remaining acceptance checks. It supplements [ARCHITECTURE.md](../ARCHITECTURE.md
 and [SHOP_RECOGNITION.md](SHOP_RECOGNITION.md); the latter remains authoritative
 for shop, inventory and NPC source proofs.
 
+## Adaptive capture and earlier receipt reads — 2026-12-20
+
+Training keeps full-frame delivery at ten per second. When the desktop
+can supply more frames, the pickup region and current identity guards
+can reach 15, 30 or 60 observations per second. The helper reduces extra
+work when delivery slows down. The adaptive protocol requires a current
+capture helper. A compatible older helper can continue the approved share
+at its original rate until the user starts a fresh session.
+
+The native reader can independently re-read an unresolved earlier strip.
+The ledger requires its exact earlier timestamp, matching slot and a unique
+proven arrival. A later match alone cannot add a pickup. Extra observations
+no longer postpone confirmation of a changing receipt. The native font
+path recognizes initial I, uppercase V, ampersand and comma. Unverified
+forms such as Q and lowercase j still rely on ordinary OCR. New 150% and
+200% support requires exact pixel replication and full-line validation.
+
+Run the [cadence tests](../tests/test_pickup_cadence.py) in the isolated
+[development test environment](DEVELOPING.md#tests). The public tests use
+generated messages and pixels. Private map images, cropped recordings and
+the local item catalog stay outside distributions. See the [comparison
+and limitations](../VERIFICATION.md#adaptive-pickup-tests--december-20-2026).
+
+## Backgrounds and short-lived receipts — 2026-12-20
+
+The native font pass can follow the outline of a white pickup on bright
+terrain even when the letters blend into it. It uses the current ending,
+ink and diagonal shadows to read whole glyphs. A second read is still
+required. Visible map texture alone does not prove a pickup. If only
+scenery was detected at startup, the first newly printed stack can now
+be recognized from the change in the native ending and ink.
+
+Training also salvages small crops from recent full frames that are
+superseded during display throttling. The normal capture rate, worker,
+queue length, identity and coverage checks remain unchanged. A brief
+unreadable slot can retain its pending receipt between two confirmed
+moving neighbours. This helps an item that reappears farther up the log.
+
+See the [background and capture checks](../VERIFICATION.md#pickup-background-and-delivery-tests--december-20-2026).
+A location with no recorded footage remains unverified. A message visible
+in only one sampled frame cannot be independently confirmed.
+
+## Short receipts and repeated awards — 2026-12-20
+
+Two equal literal reads remain mandatory. For two native samples 40–79 ms
+apart, the same glyph signature, a stable horizontal extent and a measurable
+fade or a genuine upward slot shift can confirm an already proven arrival.
+The ordinary path still requires 80 ms. The worker never counts the same
+capture twice. The crop queue and capture rate are unchanged.
+
+Three aligned fading receipts can establish movement beneath a repeated
+bottom item. A large independent brightness increase on both personal and
+party EXP awards can expose a new receipt just above a repeated EXP pair.
+Neither rule supplies an item identity or amount. See the [offline
+comparison](../VERIFICATION.md#pickup-and-interface-refinements--december-20-2026).
+
 ## Intermediate samples and burst recovery — 2026-12-18
 
 An active watch now has two input paths. Full frames retain the 100 ms
@@ -19,8 +75,8 @@ buffer remains separate and off by default.
 On Linux, available compositor frames determine actual cadence. On Windows,
 the extra grab is limited to an unscaled screen whose geometry still
 matches. The existing full-frame reader remains the fallback on scaled
-Windows desktops, old helpers and low-cadence sources. The target of
-roughly 20 samples per second is conditional. Switching to the updated
+Windows desktops, old helpers and low-cadence sources. At this earlier checkpoint the target was
+roughly 20 samples per second. Switching to the updated
 helper requires a fresh sharing session if an older one is still running.
 
 The reader recognizes more native strokes including punctuation, digits
@@ -40,7 +96,7 @@ frame or verify a receipt that only appeared once.
 
 ## Receipt accuracy and local replay — 2026-12-17
 
-Training still uses a single pickup reader, six queued crops, up to ten
+At this checkpoint Training used a single pickup reader, six queued crops, up to ten
 distinct frames per second and two agreeing literal reads at least 80 ms
 apart. No wallet estimate enters the count.
 

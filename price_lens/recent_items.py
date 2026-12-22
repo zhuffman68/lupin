@@ -3,12 +3,13 @@ from collections import OrderedDict
 from copy import deepcopy
 import math
 import time
-from PySide6.QtCore import Qt,QSize,QRectF,QRect,QPoint,QObject,QTimer,Signal,QVariantAnimation,QEasingCurve
+from PySide6.QtCore import QCoreApplication,QEvent,Qt,QSize,QRectF,QRect,QPoint,QObject,QTimer,Signal,QVariantAnimation,QEasingCurve
 from PySide6.QtGui import QColor,QFont,QPixmap,QPainter,QRegion
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QListWidget,QListWidgetItem,QPushButton,QStyledItemDelegate,QStyle,QStyleOptionViewItem
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QListWidget,QListWidgetItem,QPushButton,QStyledItemDelegate,QStyle,QStyleOptionViewItem,QToolTip
 from .motion import MotionLabel,enabled
-from .domain import age_text,compare
-from .gui_currency import paint_icon
+from .domain import age_text,asking_price,compare
+from .gui_currency import paint_icon,visual_text
+from . import price_row as style_row
 from .number_motion import NumberRoll
 from .item_identity import observed_item
 from .slide_surface import invalidate_surface
@@ -35,6 +36,30 @@ class ActiveCards(QObject):
         self.groups[hovered]=()
         for key in list(self.deadlines):
             if key[0]==hovered:self.deadlines.pop(key)
+
+    def distinct_offers(self, cards, item_for):
+        """Group verified shop asks only in the panel, after per-slot retention."""
+        if len(cards) < 2:
+            return cards
+        offers = {}
+        distinct = []
+        for index, (row, hovered) in enumerate(cards):
+            price = row.get('price')
+            item = item_for(row) if price and not hovered else None
+            unit = asking_price(item, price.get('quantity'), price.get('mesos')) if item else None
+            if unit is not None:
+                key = (item.game_id, unit)
+                held = (row.get('_offer_context') == 'last_seen'
+                        or (False, self.slot(row, index)) in self.deadlines)
+                if key in offers:
+                    position, previous_held = offers[key]
+                    if previous_held and not held:
+                        distinct[position] = (row, hovered)
+                        offers[key] = (position, False)
+                    continue
+                offers[key] = (len(distinct), held)
+            distinct.append((row, hovered))
+        return distinct
 
     def observe(self,rows,tooltip,*,retain=True,now=None,context=None,page=None,identity=None):
         now=time.monotonic() if now is None else now
@@ -99,10 +124,11 @@ class ActiveCards(QObject):
 
 class RecentRows(QListWidget):
     """Paint only nearby rows, at their interpolated positions while moving."""
-    row_height=59
+    row_height=style_row.HEIGHT+style_row.GAP
 
     def __init__(self,parent=None):
         super().__init__(parent);self.motion={};self.progress=1.0;self.hovered=None;self.pressed=None;self.pixels={}
+        self.star_hover=None
         self.model().dataChanged.connect(self.invalidate_data)
         self.artwork=ThumbnailReveals(self)
 
@@ -125,9 +151,25 @@ class RecentRows(QListWidget):
         motion=self.motion.get(self.identity(item))
         return 1.0 if not motion else motion[1]+(1-motion[1])*self.progress
 
+    def wheelEvent(self,event):
+        # Route both mouse wheels and touchpads through the same easing
+        # controller as the live rows above. No history scroll offset.
+        if self.owner.page:
+            QCoreApplication.sendEvent(self.owner.page.viewport(),event)
+        else:
+            event.ignore()
+
+    def page_rect(self):
+        page=self.owner.page
+        if page is None:
+            return self.viewport().rect()
+        view=page.viewport()
+        return QRect(self.viewport().mapFrom(view,QPoint()),view.size())
+
     def nearby(self):
-        start=max(0,self.verticalScrollBar().value()//self.row_height-1)
-        stop=min(self.count(),start+self.viewport().height()//self.row_height+4)
+        page=self.page_rect()
+        start=max(0,page.top()//self.row_height-1)
+        stop=min(self.count(),max(0,page.bottom()//self.row_height+3))
         items={self.identity(self.item(i)):self.item(i) for i in range(start,stop)}
         if self.motion:
             for identity in self.motion:
@@ -164,49 +206,116 @@ class RecentRows(QListWidget):
             else:pixels=cached[1]
             painter.save();painter.setOpacity(self.opacity(item));painter.drawPixmap(rect.topLeft(),pixels)
             icon=item.icon()
-            if icon.isNull():icon=placeholder_icon(30,dpr)
-            icon.paint(painter,QRect(rect.left()+10,rect.top()+13,30,30))
+            if icon.isNull():icon=placeholder_icon(style_row.ART,dpr)
+            icon.paint(painter,style_row.image_rect(rect).adjusted(5,5,-5,-5))
             painter.restore()
 
+    def target(self,point):
+        item=self.itemAt(point)
+        if not item:return None,False
+        bounds=self.visualItemRect(item)
+        if point.y()>=bounds.y()+style_row.HEIGHT:return None,False
+        return self.identity(item),bool(self.owner.watchlist and style_row.star_rect(bounds).contains(point))
+
+    def viewportEvent(self,event):
+        if event.type()==QEvent.Type.ToolTip:
+            identity,star=self.target(event.pos())
+            if star:
+                text='Stop watching this item' if identity in self.owner.watchlist.ids else 'Watch this item'
+                QToolTip.showText(event.globalPos(),text,self.viewport())
+                return True
+        return super().viewportEvent(event)
+
     def mouseMoveEvent(self,event):
-        identity=self.identity(self.itemAt(event.position().toPoint()))
-        if identity!=self.hovered:
-            previous=self.hovered;self.hovered=identity
+        identity,star=self.target(event.position().toPoint())
+        star_id=identity if star else None
+        if (identity,star_id)!=(self.hovered,self.star_hover):
+            previous=self.hovered
+            self.hovered,self.star_hover=identity,star_id
+            self.viewport().setCursor(Qt.CursorShape.PointingHandCursor if identity else Qt.CursorShape.ArrowCursor)
             self.owner.update_rows({previous,identity})
         super().mouseMoveEvent(event)
 
     def leaveEvent(self,event):
-        previous=self.hovered;self.hovered=None;self.owner.update_rows({previous});super().leaveEvent(event)
+        previous=self.hovered
+        self.hovered=self.star_hover=None
+        self.owner.update_rows({previous})
+        super().leaveEvent(event)
 
     def mousePressEvent(self,event):
-        if event.button()==Qt.MouseButton.LeftButton:self.pressed=self.identity(self.itemAt(event.position().toPoint()))
+        if event.button()==Qt.MouseButton.LeftButton:
+            self.pressed=self.target(event.position().toPoint())
 
     def mouseReleaseEvent(self,event):
-        item=self.itemAt(event.position().toPoint())
-        if event.button()==Qt.MouseButton.LeftButton and item and self.identity(item)==self.pressed:self.itemClicked.emit(item)
-        self.pressed=None
+        pressed,self.pressed=self.pressed,None
+        if event.button()!=Qt.MouseButton.LeftButton:return
+        identity,star=self.target(event.position().toPoint())
+        if not identity or pressed!=(identity,star):return
+        item=self.owner.rows_by_id.get(identity)
+        if not item:return
+        if star:
+            self.owner.watchlist.toggle(item.data(Qt.ItemDataRole.UserRole)['item'])
+        else:
+            self.itemClicked.emit(item)
 
 
 class RecentDelegate(QStyledItemDelegate):
     def paint(self,painter,option,index):
-        row=index.data(Qt.ItemDataRole.UserRole);host=self.parent();rect=option.rect.adjusted(1,2,-1,-2)
-        painter.save();painter.setPen(Qt.PenStyle.NoPen);painter.setBrush(QColor('#29374a' if option.state&QStyle.StateFlag.State_MouseOver else '#202a38'));painter.drawRoundedRect(rect,7,7)
-        font=QFont(option.font);font.setPixelSize(12);painter.setFont(font);painter.setPen(QColor('#dce4ef'))
-        left=rect.left()+49;right=rect.right()-128
-        painter.drawText(QRectF(left,rect.top()+7,max(20,right-left),19),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,
-            painter.fontMetrics().elidedText(row['item'].name,Qt.TextElideMode.ElideRight,max(20,right-left)))
-        font.setPixelSize(10);painter.setFont(font);painter.setPen(QColor('#9caec6'))
-        caption='Seen '+age_text(max(0,time.time()-row['seen']))+' ago'
-        painter.drawText(QRectF(left,rect.top()+30,max(20,right-left),16),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,caption)
-        price=row.get('price') or {};listed=compare(row['item'],price.get('quantity'),price.get('mesos'),None).unit_price
+        row=index.data(Qt.ItemDataRole.UserRole)
+        host=self.parent()
+        rect=option.rect
+        item=row['item']
+        hovered=bool(option.state&QStyle.StateFlag.State_MouseOver)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QColor('#54657b' if hovered else '#303b4b'))
+        painter.setBrush(QColor('#253143' if hovered else '#202734'))
+        painter.drawRoundedRect(QRectF(rect.x()+.5,rect.y()+.5,rect.width()-1,style_row.HEIGHT-1),9,9)
+        image=style_row.image_rect(rect)
+        painter.setPen(QColor('#3c4b5f'));painter.setBrush(QColor('#222c3b'))
+        painter.drawRoundedRect(QRectF(image).adjusted(1,1,-1,-1),5,5)
+        star=style_row.star_rect(rect)
+        left=image.x()+image.width()+style_row.SPACE
+        right=star.x()-style_row.SPACE
+        value=index.data(Qt.ItemDataRole.UserRole+1)
+        width=style_row.price_width(value)
+        font=QFont(option.font)
+        font.setPixelSize(style_row.NAME_PX);font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(font);painter.setPen(QColor(style_row.NAME))
+        align=Qt.AlignmentFlag.AlignVCenter
+        name_width=max(1,right-width-6-left)
+        name=painter.fontMetrics().elidedText(item.name,Qt.TextElideMode.ElideRight,name_width)
+        painter.drawText(QRect(left,rect.y()+10,name_width,23),align|Qt.AlignmentFlag.AlignLeft,name)
+        font.setPixelSize(style_row.price_size(value));painter.setFont(font)
+        painter.setPen(QColor(style_row.GOLD if index.data(Qt.ItemDataRole.UserRole+2) else style_row.MUTED))
+        roll=host.rolls.get(item.game_id)
+        if roll:roll.paint(painter,QRect(right-width,rect.y()+10,width,23),align|Qt.AlignmentFlag.AlignRight,paint_icon)
+
+        font.setPixelSize(style_row.CAPTION_PX);font.setWeight(QFont.Weight.Normal);painter.setFont(font)
+        painter.setPen(QColor(style_row.MUTED))
+        age=age_text(max(0,time.time()-row['seen']))+' ago'
+        age_width=painter.fontMetrics().horizontalAdvance(age)+4
+        painter.drawText(QRect(right-age_width,rect.y()+34,age_width,16),align|Qt.AlignmentFlag.AlignRight,age)
+        price=row.get('price') or {}
+        listed=compare(item,price.get('quantity'),price.get('mesos'),None).unit_price
+        caption='No shop price' if listed is None else 'Last seen price'+('/set' if item.per_set else '')
+        caption_width=painter.fontMetrics().horizontalAdvance(caption)+1
+        painter.drawText(QRect(left,rect.y()+34,caption_width,16),align|Qt.AlignmentFlag.AlignLeft,caption)
         if listed is not None:
-            caption=f'Last seen price {listed:,.0f}';width=painter.fontMetrics().horizontalAdvance(caption)+2
-            painter.drawText(QRectF(rect.right()-9-width,rect.top()+30,width,16),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,caption)
-        font.setPixelSize(17);painter.setFont(font);painter.setPen(QColor('#e7c68f' if index.data(Qt.ItemDataRole.UserRole+2) else '#98a3b1'))
-        value=index.data(Qt.ItemDataRole.UserRole+1);box=QRectF(rect.right()-128,rect.top()+5,106,24)
-        roll=host.rolls.get(row['item'].game_id)
-        if roll:roll.paint(painter,box,Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
-        if value is not None:paint_icon(painter,QRectF(rect.right()-20,rect.top()+10,14,14))
+            font.setPixelSize(12);painter.setFont(font);painter.setPen(QColor(style_row.NAME))
+            x=left+caption_width+4
+            amount=NumberRoll(visual_text(style_row.price_text(listed)))
+            amount.paint(painter,QRect(x,rect.y()+34,max(1,right-age_width-6-x),16),align|Qt.AlignmentFlag.AlignLeft,paint_icon)
+        watches=host.owner.watchlist
+        if watches:
+            watched=item.game_id in watches.ids
+            if watched or host.star_hover==item.game_id:
+                painter.setBrush(QColor('#403525' if watched else '#303c4e'))
+                painter.setPen(QColor('#c8a363' if watched else '#53647b'))
+                painter.drawRoundedRect(QRectF(star).adjusted(.5,.5,-.5,-.5),6,6)
+            font.setPixelSize(20);font.setWeight(QFont.Weight.Medium);painter.setFont(font)
+            painter.setPen(QColor('#f5d798' if watched else '#b5c1d2'))
+            painter.drawText(star,Qt.AlignmentFlag.AlignCenter,'★' if watched else '☆')
         painter.restore()
 
 
@@ -214,19 +323,26 @@ class RecentItems(QWidget):
     chosen=Signal(object)
     changed=Signal()
 
-    def __init__(self,parent=None,limit=100):
+    def __init__(self,parent=None,limit=100,*,watchlist=None):
         super().__init__(parent);self.limit=limit;self.entries=OrderedDict();self.active=set();self.fingerprint=None;self.rows_by_id={};self.rolls={}
+        self.watchlist=watchlist
+        self.watch_ids=watchlist.ids if watchlist else frozenset()
+        if watchlist:watchlist.changed.connect(self.refresh_watches)
         self.content=QWidget(self)
         layout=QVBoxLayout(self.content);layout.setContentsMargins(0,10,0,0);layout.setSpacing(7)
-        header=QHBoxLayout();self.caption=MotionLabel('Recent items');self.caption.setStyleSheet('font-size:11px;color:#aebdd0')
+        header=QHBoxLayout();self.caption=MotionLabel('Recent items');self.caption.setStyleSheet(style_row.HEADING)
         header.addWidget(self.caption,1);self.clear_button=QPushButton('Clear');self.clear_button.setObjectName('quiet');self.clear_button.clicked.connect(self.clear);header.addWidget(self.clear_button);layout.addLayout(header)
+        self.page=None
+        self.anchor=None
+        self.adjusting=False
+        self.reflow=QTimer(self)
+        self.reflow.setSingleShot(True)
+        self.reflow.timeout.connect(self.sync_page)
         self.rows=RecentRows(self);self.rows.owner=self;self.rows.rolls=self.rolls;self.rows.setItemDelegate(RecentDelegate(self.rows));self.rows.setMouseTracking(True)
         self.rows.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.rows.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.rows.setStyleSheet('QListWidget{border:0;background:transparent;}');layout.addWidget(self.rows)
-        from .smooth_scroll import smooth_scrolling
-        smooth_scrolling(self.rows)
+        self.rows.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.rows.itemClicked.connect(lambda item:self.chosen.emit(item.data(Qt.ItemDataRole.UserRole)['item']))
-        self.rows.verticalScrollBar().valueChanged.connect(lambda _:self.changed.emit())
         self.animating=set()
         self.animation=QVariantAnimation(self);self.animation.setDuration(160);self.animation.valueChanged.connect(self.advance)
         self.animation.finished.connect(self.finish_animation)
@@ -236,8 +352,63 @@ class RecentItems(QWidget):
         self.rows_height=2;self.rows.setFixedHeight(2);self.full_height=0;self.setFixedHeight(0);self.visible_ids=()
         self.hide()
 
+    def refresh_watches(self):
+        changed=self.watch_ids ^ self.watchlist.ids
+        self.watch_ids=self.watchlist.ids
+        self.update_rows(changed)
+
+    def bind_page(self,page):
+        self.page=page
+        page.verticalScrollBar().valueChanged.connect(self.page_scrolled)
+        page.verticalScrollBar().rangeChanged.connect(self.schedule_reflow)
+
+    def schedule_reflow(self,*_):
+        if self.page and not self.reflow.isActive():
+            self.reflow.start(0)
+
+    def page_scrolled(self,*_):
+        if not self.adjusting:
+            self.anchor=None
+        self.schedule_reflow()
+
+    def remember_anchor(self, rows, keep):
+        # Lock only while the reader is already down in history. At the
+        # top, a new listing should appear normally and move history down.
+        self.anchor=None
+        area=self.rows.page_rect()
+        if area.top()>0 and self.isVisible():
+            self.anchor=next(((identity,rect.top()-area.top())
+                              for identity,(rect,_) in rows.items()
+                              if identity in keep and rect.intersects(area)),None)
+
+    def sync_page(self):
+        if not self.page or not self.isVisible():
+            return
+        if self.anchor:
+            identity,y=self.anchor
+            item=self.rows_by_id.get(identity)
+            if item is not None:
+                delta=self.rows.visualItemRect(item).top()-self.rows.page_rect().top()-y
+                if delta:
+                    bar=self.page.verticalScrollBar()
+                    self.adjusting=True
+                    try:bar.setValue(bar.value()+delta)
+                    finally:self.adjusting=False
+        elif self.rows.page_rect().top()>0:
+            rows={self.rows.identity(item):(self.rows.visualItemRect(item),1)
+                  for item in self.rows.nearby()}
+            self.remember_anchor(rows,self.rows_by_id)
+        ids=tuple(item.game_id for item in self.visible_items())
+        if ids!=self.visible_ids:
+            self.visible_ids=ids
+            self.changed.emit()
+
+    def moveEvent(self,event):
+        super().moveEvent(event)
+        self.schedule_reflow()
+
     def update_rows(self,identities,*,content_changed=True):
-        dirty=QRegion();area=self.rows.viewport().rect()
+        dirty=QRegion();area=self.rows.page_rect().intersected(self.rows.viewport().rect())
         for identity in identities:
             if content_changed:self.rows.pixels.pop(identity,None)
             item=self.rows_by_id.get(identity)
@@ -262,7 +433,7 @@ class RecentItems(QWidget):
         before={self.rows.identity(item):self.rows.visualItemRect(item) for item in self.rows.nearby()}
         self.rows.progress=float(value)
         self.setFixedHeight(round(self.height_from+(self.full_height-self.height_from)*float(value)))
-        dirty=QRegion();area=self.rows.viewport().rect()
+        dirty=QRegion();area=self.rows.page_rect().intersected(self.rows.viewport().rect())
         for item in self.rows.nearby():
             identity=self.rows.identity(item)
             if identity in self.rows.motion:
@@ -271,16 +442,17 @@ class RecentItems(QWidget):
             invalidate_surface(self.rows.viewport(),dirty);self.rows.viewport().update(dirty)
         parent=self.parentWidget()
         if parent and parent.layout():parent.layout().activate()
-        visible_ids=tuple(item.game_id for item in self.visible_items())
-        if visible_ids!=self.visible_ids:self.visible_ids=visible_ids;self.changed.emit()
+        self.schedule_reflow()
 
     def finish_geometry(self):
         self.geometry_animation.stop();affected=set(self.rows.motion);self.rows.motion={};self.rows.progress=1.0
         self.setFixedHeight(self.full_height);self.update_rows(affected,content_changed=False)
+        self.schedule_reflow()
 
     def observe(self,observations,catalog,now,*,active=None):
         if not catalog:return
         current=set()
+        promoted={}
         for row in observations:
             item=observed_item(catalog,row)
             if item is None:continue
@@ -291,36 +463,42 @@ class RecentItems(QWidget):
             complete=compare(item,price.get('quantity'),price.get('mesos'),None).unit_price is not None
             entry=dict(item=item,seen=now,price=dict(price) if complete else previous.get('price') if previous else None)
             self.entries[identity]=entry
-            if previous is None or identity not in self.active:self.entries.move_to_end(identity,last=False)
+            if previous is None or identity not in self.active:promoted[identity]=None
+        # Rows arriving together keep their screen order when they retire.
+        for identity in reversed(promoted):
+            self.entries.move_to_end(identity,last=False)
         self.active=current if active is None else set(active)
         while len(self.entries)>self.limit:
             identity,_=self.entries.popitem();self.rolls.pop(identity,None)
 
     def refresh(self,market,ttl,now):
-        # Once a sighting enters history, seeing it again updates that same row.
-        # OCR misses must not repeatedly remove and recreate history entries.
-        visible=[row for identity,row in self.entries.items() if identity not in self.active or identity in self.rows_by_id]
+        # The active card already owns this identity, including its grace
+        # period. Only the projection changes; keep its history and last ask.
+        visible=[row for identity,row in self.entries.items() if identity not in self.active]
         quotes={row['item'].game_id:market.cached(row['item']) for row in visible}
         fingerprint=(int(now//5),ttl,tuple((row['item'].game_id,int(row['seen']//10),repr(row['price']),quotes[row['item'].game_id]) for row in visible))
         if fingerprint==self.fingerprint:return
         age_changed=self.fingerprint is None or self.fingerprint[0]!=fingerprint[0]
-        self.fingerprint=fingerprint;position=self.rows.verticalScrollBar().value()
-        before={identity:(self.rows.visualItemRect(item),self.rows.opacity(item)) for identity,item in self.rows_by_id.items()}
-        old_order=tuple(self.rows.identity(self.rows.item(i)) for i in range(self.rows.count()))
+        self.fingerprint=fingerprint
+        old_order=tuple(self.rows_by_id)
         new_order=tuple(row['item'].game_id for row in visible)
-        target_height=min(5,len(visible))*59+2
+        target_height=len(visible)*self.rows.row_height+2
         layout_changed=old_order!=new_order or self.rows_height!=target_height
-        if layout_changed:self.geometry_animation.stop()
+        if layout_changed:
+            self.rows.pressed=None
+            self.geometry_animation.stop()
+            before={self.rows.identity(item):(self.rows.visualItemRect(item),self.rows.opacity(item))
+                    for item in self.rows.nearby()}
         height_from=self.height()
-        anchor=self.rows.itemAt(QPoint(8,2));anchor_id=anchor.data(Qt.ItemDataRole.UserRole)['item'].game_id if anchor else None
-        anchor_y=self.rows.visualItemRect(anchor).top() if anchor else 0
         previous=self.rows_by_id;current={};changed_prices=set()
-        identities={row['item'].game_id for row in visible}
+        identities=set(new_order)
+        if layout_changed and self.page:
+            self.remember_anchor(before,identities)
         for identity,item in previous.items():
             if identity not in identities:self.rows.takeItem(self.rows.row(item));self.rows.pixels.pop(identity,None)
         for index,row in enumerate(visible):
             identity=row['item'].game_id;item=previous.get(identity)
-            if item is None:item=QListWidgetItem();item.setSizeHint(QSize(0,59));self.rows.insertItem(index,item)
+            if item is None:item=QListWidgetItem();item.setSizeHint(QSize(0,self.rows.row_height));self.rows.insertItem(index,item)
             elif self.rows.row(item)!=index:self.rows.takeItem(self.rows.row(item));self.rows.insertItem(index,item)
             previous_row=item.data(Qt.ItemDataRole.UserRole)
             if (not previous_row or previous_row['item']!=row['item'] or previous_row['price']!=row['price']
@@ -332,20 +510,22 @@ class RecentItems(QWidget):
             fresh=bool(quote and quote.fresh(now,ttl))
             if item.data(Qt.ItemDataRole.UserRole+2)!=fresh:item.setData(Qt.ItemDataRole.UserRole+2,fresh)
             roll=self.rolls.setdefault(identity,NumberRoll())
-            if roll.set_text(f'{price:,.0f}' if price is not None else '—',enabled(self)):changed_prices.add(identity)
+            if roll.set_text(visual_text(style_row.price_text(price)),enabled(self)):changed_prices.add(identity)
             current[identity]=item
-        self.rows_by_id=current;self.rows_height=target_height;self.rows.setFixedHeight(target_height)
+        self.rows_by_id=current
+        if self.rows_height!=target_height:
+            self.rows_height=target_height
+            self.rows.setFixedHeight(target_height)
         self.caption.setText(f'Recent items · {len(visible)}')
         self.full_height=self.content.sizeHint().height() if visible else 0
         self.content.resize(self.width(),self.full_height)
         self.content.layout().activate()
-        if layout_changed:self.rows.doItemsLayout();self.rows.verticalScrollBar().setValue(position)
-        if layout_changed and position and anchor_id in current:
-            self.rows.scrollToItem(current[anchor_id],QListWidget.ScrollHint.PositionAtTop)
-            self.rows.verticalScrollBar().setValue(self.rows.verticalScrollBar().value()-anchor_y)
+        if layout_changed:
+            self.rows.doItemsLayout()
+            self.schedule_reflow()
         self.setVisible(bool(visible))
         if layout_changed and enabled(self):
-            area=self.rows.viewport().rect();motions={}
+            area=self.rows.page_rect();motions={}
             for identity,item in current.items():
                 target=self.rows.target_rect(item);old=before.get(identity)
                 if old is not None and old[0].intersects(area):
@@ -377,9 +557,9 @@ class RecentItems(QWidget):
         scale=self.rows.devicePixelRatioF()
         key=(image.cacheKey(),scale)
         if item.data(Qt.ItemDataRole.UserRole+3)==key:return
-        icon=art_icon(image,30,scale)
+        icon=art_icon(image,style_row.ART,scale)
         index=self.rows.indexFromItem(item)
-        if animate:icon=self.rows.artwork.icon(index,icon,placeholder_icon(30,scale))
+        if animate:icon=self.rows.artwork.icon(index,icon,placeholder_icon(style_row.ART,scale))
         item.setIcon(icon)
         item.setData(Qt.ItemDataRole.UserRole+3,key)
         self.rows.artwork.changed(index)
@@ -387,6 +567,7 @@ class RecentItems(QWidget):
     def clear(self):
         self.geometry_animation.stop();self.rows.motion={};self.rows.pixels.clear();self.rows.progress=1.0;self.rows_height=2;self.rows.setFixedHeight(2);self.full_height=0;self.setFixedHeight(0)
         self.animation.stop();self.animating.clear();self.entries.clear();self.active.clear();self.rows.clear();self.rows_by_id.clear();self.rolls.clear();self.fingerprint=None
+        self.anchor=None;self.visible_ids=()
         self.hide();self.changed.emit()
 
     def hideEvent(self,event):
@@ -399,3 +580,4 @@ class RecentItems(QWidget):
     def resizeEvent(self,event):
         super().resizeEvent(event)
         if self.content.width()!=self.width():self.content.resize(self.width(),self.full_height)
+        self.schedule_reflow()

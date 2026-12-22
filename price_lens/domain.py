@@ -225,12 +225,19 @@ class Verdict:
     net_margin: float | None = None
 
 
+def asking_price(item, quantity, mesos):
+    """Unrounded shop price in the item's comparison unit."""
+    if item is None or not number(quantity) or not number(mesos) or quantity != int(quantity) or mesos != int(mesos):
+        return None
+    return float(mesos) if item.per_set else mesos / quantity
+
+
 def compare(item, quantity, mesos, quote, now=None, ttl=DEFAULT_TTL):
     if item is None:
         return Verdict("Unresolved", "muted", "Full item name or scroll tier needed")
-    if not number(quantity) or not number(mesos) or quantity != int(quantity) or mesos != int(mesos):
+    unit = asking_price(item, quantity, mesos)
+    if unit is None:
         return Verdict("Unreadable", "muted", "Waiting for a clean price reading")
-    unit = float(mesos) if item.per_set else mesos / quantity
     if quote is None or quote.price is None:
         return Verdict("No reference", "muted", quote.basis if quote else "No market reference available", unit)
     if quote.world != WORLD or quote.game_id != item.game_id or quote.per_set != item.per_set or quote.condition != "clean":

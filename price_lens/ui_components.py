@@ -1,5 +1,6 @@
 """Small first-run and price widgets. No capture, network or game access."""
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox
 
 from .motion import MotionLabel
 
@@ -21,6 +22,42 @@ def mesos(value):
     if 0 < value < 1:
         return "<1"
     return f"{value:,.0f}"
+
+
+class DisplayPicker(QComboBox):
+    """Short face while connected, with the full display names in the popup."""
+    compact = False
+
+    def initStyleOption(self, option):
+        super().initStyleOption(option)
+        if self.compact:
+            option.currentText = option.currentText.partition(' · ')[0]
+
+    def set_compact(self, compact):
+        if self.compact != compact:
+            self.compact = compact
+            self.setMinimumContentsLength(1 if compact else 12)
+            self.updateGeometry()
+            self.update()
+        title = self.currentText()
+        caption = title.partition(' · ')[0] if compact else title
+        width = self.fontMetrics().horizontalAdvance(caption) + 46 if title else 200
+        if compact:
+            if self.minimumWidth()!=width or self.maximumWidth()!=width:
+                self.setFixedWidth(width)
+        else:
+            if self.maximumWidth()!=16777215:
+                self.setMaximumWidth(16777215)
+            if self.minimumWidth()!=width:
+                self.setMinimumWidth(width)
+        if self.toolTip()!=title:
+            self.setToolTip(title)
+
+    def showPopup(self):
+        longest = max((self.fontMetrics().horizontalAdvance(self.itemText(i))
+                       for i in range(self.count())), default=0)
+        self.view().setMinimumWidth(longest + 46)
+        super().showPopup()
 
 
 def display_labels(screens):

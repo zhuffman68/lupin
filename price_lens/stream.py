@@ -11,7 +11,8 @@ from PySide6.QtCore import QObject, QLockFile, QProcess, QRect, QStandardPaths, 
 from shiboken6 import isValid
 from PySide6.QtGui import QImage
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from .pickup_transport import PickupRegions
+from .pickup_transport import PickupRegions, packed_tiles
+from .pickup_cadence import PickupCadence, QUIET, RATES, extra_due
 from .platform_paths import cache_directory, capture_socket_name, capture_lock_path
 from .capture_platform import uses_system_picker, screen_for_rectangle
 
@@ -63,6 +64,7 @@ class StreamClient(QObject):
         self.pickup_context = None
         self.pickup_revision = 0
         self.pending_pickup = None
+        self.cadence = PickupCadence()
         self.delivery_interval = NORMAL_INTERVAL
         self.next_delivery = 0.0
         self.delivery_timer = QTimer(self)
@@ -209,11 +211,34 @@ class StreamClient(QObject):
             cropped = self.metadata.get("workspace_cropped") if sys.platform == "linux" else None
             self.header_size = self.metadata = None
             if self.active and not self.paused and not wrong_monitor:
-                # QByteArray owns the raw packet. Convert only the newest frame
-                # when it is actually delivered; skipped packets need no QImage.
+                # Display and shop work always use the newest full frame. A
+                # brief receipt can disappear between two GUI deliveries.
+                crop_flag = cropped if type(cropped) is bool else None
+                if self.pending_frame and self.pickup_request:
+                    self.offer_displaced_pickup(dimensions, captured_at, crop_flag)
                 self.pending_pickup=None
-                self.pending_frame = pixels, dimensions, captured_at, cropped if type(cropped) is bool else None
+                self.pending_frame = pixels, dimensions, captured_at, crop_flag, self.pickup_request
         self.deliver_pending()
+
+    def offer_displaced_pickup(self, dimensions, newer_at, crop_flag):
+        """Salvage only same-plan pickup tiles when a newer display frame overtakes one."""
+        pixels, size, at, cropped, plan = self.pending_frame
+        if (plan is not self.pickup_request or size != dimensions or size != plan.dimensions
+                or cropped != self.workspace_cropped or cropped != crop_flag
+                or not 0 < newer_at - at < .15 or not 0 <= time.monotonic() - at < .15):
+            return
+        # The borrowed image never leaves this call. Copy the verified
+        # regions only, retaining their own HUD and identity pixels. These
+        # go through PixelReader's regular intermediate admission checks.
+        image = QImage(memoryview(pixels), *size, QImage.Format.Format_RGBA8888)
+        if image.isNull():
+            return
+        self.pickup.emit(self.pickup_context, [image.copy(box) for box in plan.boxes], at)
+        if self.pending_pickup and self.pickup_request is plan:
+            packet, data = self.pending_pickup
+            stamp = packet.get('captured_at')
+            if type(stamp) in (int, float) and at < stamp < newer_at:
+                self.deliver_pickup(packet, data)
 
     def deliver_pickup(self,packet,pixels):
         plan=self.pickup_request
@@ -238,7 +263,7 @@ class StreamClient(QObject):
         self.delivery_timer.stop()
         self.next_delivery = time.monotonic() + self.delivery_interval
         if self.active and not self.paused:
-            pixels, dimensions, captured_at, cropped = packet
+            pixels, dimensions, captured_at, cropped, _plan = packet
             image=QImage(memoryview(pixels),*dimensions,QImage.Format.Format_RGBA8888).copy()
             self.workspace_cropped = cropped
             self.frame.emit(image,captured_at)
@@ -248,6 +273,7 @@ class StreamClient(QObject):
         if context==self.pickup_context:
             return
         self.pending_pickup=None
+        self.cadence=PickupCadence()
         self.pickup_revision+=1
         request = None
         if context is not None and self.active and not self.paused and self.delivery_interval==TRACKING_INTERVAL:
@@ -260,6 +286,15 @@ class StreamClient(QObject):
             self.subscription.update(update)
             if self.active and self.socket.state()==QLocalSocket.LocalSocketState.ConnectedState:
                 self.socket.write((json.dumps(update)+'\n').encode())
+
+    def pickup_activity(self, payload, at_ms, backlog, age_ms):
+        if not self.pickup_request or not self.active or self.paused:
+            return
+        before = self.cadence.rate
+        rate = self.cadence.observe(payload,at_ms / 1000,backlog=backlog,age_ms=age_ms)
+        if before != rate and self.socket.state()==QLocalSocket.LocalSocketState.ConnectedState:
+            update=dict(pickup_fps=rate,pickup_revision=self.pickup_request.revision)
+            self.socket.write((json.dumps(update)+'\n').encode())
 
     def set_pickup_sampling(self, enabled):
         """Request more distinct frames only during a running Training session."""
@@ -315,7 +350,8 @@ class CaptureServer(QObject):
         self.client_rates={}
         self.pickup_regions={}
         self.full_at={}
-        self.last_extra=0.
+        self.last_extra={}
+        self.pickup_rates={}
         self.paused_clients = set()
         self.closing = False
         self.last_frame = 0.0
@@ -371,12 +407,20 @@ class CaptureServer(QObject):
             data = json.loads(bytes(socket.readLine()))
             if 'screen' in data or data.get('paused') or 'pickup_regions' in data:
                 self.pickup_regions.pop(socket,None)
+                self.pickup_rates.pop(socket,None)
+                self.last_extra.pop(socket,None)
                 regions=PickupRegions.parse(data.get('pickup_regions'))
                 if regions and not data.get('paused'):
                     self.pickup_regions[socket]=regions
                 if 'screen' in data:
                     self.full_at.pop(socket,None)
                 self.update_frame_rate()
+            requested=data.get('pickup_fps')
+            if (type(requested) is int and requested in RATES and self.fast_client(socket)
+                    and data.get('pickup_revision')==self.pickup_regions[socket].revision):
+                self.pickup_rates[socket]=requested
+                if sys.platform!='win32':
+                    self.update_frame_rate()
             rate=data.get('maximum_fps')
             if type(rate) in (int,float) and isfinite(rate) and 1<=rate<=10:self.client_rates[socket]=float(rate)
             if data.get("stop"):
@@ -416,6 +460,8 @@ class CaptureServer(QObject):
         self.client_rates.pop(socket,None)
         self.pickup_regions.pop(socket,None)
         self.full_at.pop(socket,None)
+        self.pickup_rates.pop(socket,None)
+        self.last_extra.pop(socket,None)
         self.paused_clients.discard(socket)
         self.update_frame_rate()
         if isValid(socket):
@@ -430,8 +476,8 @@ class CaptureServer(QObject):
         if hasattr(self.capture, "setMaximumFrameRate"):
             paused = bool(self.clients) and all(socket in self.paused_clients for socket in self.clients)
             rates=[self.client_rates.get(socket,10.0) for socket,target in self.clients.items() if target and socket not in self.paused_clients]
-            high=any(self.fast_client(socket) for socket in self.pickup_regions)
-            rate=20.0 if high and sys.platform!='win32' else max(rates,default=10.0)
+            high=max((self.pickup_rates.get(s,QUIET) for s in self.pickup_regions if self.fast_client(s)),default=0)
+            rate=max(20,high) if high and sys.platform!='win32' else max(rates,default=10.0)
             self.capture.setMaximumFrameRate(1.0 if paused else rate)
         if hasattr(self.capture, "setPaused"):
             self.capture.setPaused(not self.clients or all(socket in self.paused_clients for socket in self.clients))
@@ -461,16 +507,23 @@ class CaptureServer(QObject):
 
     def send_tiles(self,socket,image,origin,at):
         regions=self.pickup_regions[socket]
-        payload=regions.pack(image,origin)
+        self.send_tile_bytes(socket,regions,regions.pack(image,origin),at)
+
+    def send_tile_bytes(self,socket,regions,payload,at):
         if payload:
             self.send(socket,dict(pickup=regions.revision,captured_at=at,bytes=len(payload)),payload)
+            self.last_extra[socket]=at
+
+    def pickup_due(self,socket,now):
+        return (self.fast_client(socket) and not socket.bytesToWrite()
+                and extra_due(self.pickup_rates.get(socket,QUIET),
+                              now-self.full_at.get(socket,0),now-self.last_extra.get(socket,0)))
 
     def windows_pickup(self, screen):
         # A single desktop grab keeps all evidence on the same OS frame.
         now=time.monotonic()
         for socket,plan in list(self.pickup_regions.items()):
-            if (not self.fast_client(socket) or socket.bytesToWrite()
-                    or not .035<=now-self.full_at.get(socket,0)<.09):
+            if not self.pickup_due(socket,now):
                 continue
             target=self.clients[socket][0]
             if (screen.geometry()!=target or screen.devicePixelRatio()!=1
@@ -489,16 +542,19 @@ class CaptureServer(QObject):
             return
         if self.closing or not self.pickup_regions:return
         now=time.monotonic()
-        if not .038<=now-self.last_frame<.075 or now-self.last_extra<.075:return
         for socket,plan in list(self.pickup_regions.items()):
-            if not self.fast_client(socket) or socket.bytesToWrite():continue
+            if not self.pickup_due(socket,now):continue
             if self.full_at.get(socket)!=self.last_frame:continue
+            if sys.platform=='linux':
+                payload=packed_tiles(frame,plan,lambda image:screen_region(image,*self.clients[socket]))
+                if payload is not None:
+                    self.send_tile_bytes(socket,plan,payload,now)
+                    continue
             image=frame.toImage()
             if image.isNull():continue
             region=screen_region(image,*self.clients[socket]) if sys.platform=='linux' else image.rect()
             if plan.dimensions!=(region.width(),region.height()):continue
             self.send_tiles(socket,image,-region.topLeft(),now)
-            self.last_extra=now
 
     def on_image(self, image):
         if not image.isNull() and self.accept_frame():self.deliver_image(image, self.last_frame)
@@ -533,7 +589,7 @@ class CaptureServer(QObject):
             self.full_at[socket]=captured_at
             self.send(socket, metadata, image_region.constBits())
             if sys.platform=='win32' and self.fast_client(socket):
-                self.capture.extra_timer.start()
+                self.capture.plan_pickups(self.pickup_rates.get(socket,QUIET))
 
     def close(self):
         if self.closing:

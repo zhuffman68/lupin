@@ -14,23 +14,18 @@ Check market prices, track your training, and explore Classic World.
 
 **[Download the latest release](https://github.com/zhuffman68/lupin/releases/latest)** · [Installation](#installation)
 
-[What changed in 1.0.11](docs/PATCH_1.0.11.md) · This release removes Korean translation and its bundled models.
+[What changed in 1.0.12](docs/PATCH_1.0.12.md) · Faster shop lookups, a single Prices list and map comparisons for Training.
 
 ## Prices
 
-Compare player-shop listings with color-coded market references beside each item. Hover inventory or equipped items to check their prices, or search by name directly in Lupin. Click a shop row in Lupin for its full item card. NPC shop lists are excluded from market overlays.
+See a color-coded price beside each player-shop listing. Hover an inventory item or equipped gear to check its value, or search by name in Lupin. **Clean** means unscrolled equipment. NPC shop lists are excluded.
 
-Star items to watch for them while browsing shops. Recently seen items stay in the Prices tab, with thumbnails and their last seen asking prices. Saved market prices remain available between refreshes.
+- **On-screen items** and **Recent items** scroll together. Identical offers share one card in Lupin. Every listing keeps its own label in the game. Click a card for details or star an item to highlight it in future shops.
+- **Where seen** shows the latest reported shops. Sort by **Newest** or **Cheapest**, filter by channel and click a listing for its last known position. You can open a map while the rest of the list loads. Shops can move or sell out. Listings stay cached for 15 minutes, so use **Refresh** before making a trip.
+- **History** shows daily market references and today’s latest saved price. Choose **Reported sales** for daily sale prices and counts.
+- **Top Movers** ranks daily and weekly changes of at least 5,000 mesos, with at least 15 reported sales on both dates.
 
-Lupin downloads shared market prices daily. Use **Refresh market** for a newer comparison while shopping.
-
-Open **Where seen** in Prices or Database to browse MesoWatch listings. Sort by **Newest** or **Cheapest** and filter by channel. Click a listing to see its last reported position on the room map when available. Click again to collapse it.
-
-Older listings can show a last known position with its own age. Lupin flags conflicting locations and hides uncertain pins. Shops can move or sell out. Listings stay cached for 15 minutes. Use **Refresh** before making a trip.
-
-Open **History** for daily market references and today's latest cached price. Choose **Reported sales** to see MesoWatch's sale prices and counts by day.
-
-Open **Top Movers** in Prices for the biggest daily and weekly gains and declines from the shared archive. Each ranked move is at least 5,000 mesos and has 15 or more reported sales on both dates.
+Lupin checks MesoWatch at launch and every 30 minutes. Use **Refresh market** to check sooner. **Checked** shows when Lupin checked the list. **Published** shows when MesoWatch produced it. **Last sale** refers to the most recent sale reported for the item.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/zhuffman68/lupin/main/docs/media/prices.gif" width="640" alt="Lupin showing market prices beside items in two player shops">
@@ -40,11 +35,11 @@ Open **Top Movers** in Prices for the biggest daily and weekly gains and decline
 
 Start a training session to see EXP gain, meso pickups, rates per minute and hour, and your estimated time to the next level. Compact overlays keep the numbers beside the game's status bar.
 
-Pause and resume a session, save it with a map label and notes, or compare past runs. EXP can display as a percentage, raw EXP, or both. Meso and item totals count confirmed pickups from the visible log. History shows interruptions and pickups Lupin couldn’t confirm.
+Save a session with a map label and notes. Open **History → Compare maps** to see typical EXP and meso rates for the same character and level, along with run counts and training time.
 
-Open **Training → History → Drop journal** to see saved pickups by map. A possible monster is a lead, and the journal stays local.
+**Items** shows your total and latest pickup. Choose **View pickups** for the full list, **Show item overlay** for an in-game summary or **History → Drop journal** to look back by map. Your journal stays local.
 
-The **Items** panel shows how many items you picked up and your latest pickup. Select **View pickups** for the full session list or open a saved run in **History**. Turn on **Show item overlay** to see the running total and latest pickup in-game.
+Lupin reads the pickup log more often during bursts. Keep it visible. Messages that disappear before Lupin can confirm them can still be missed.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/zhuffman68/lupin/main/docs/media/tracking.gif" width="640" alt="Lupin tracking overlays updating while a character trains">
@@ -54,7 +49,7 @@ The **Items** panel shows how many items you picked up and your latest pickup. S
 
 Browse Classic World **Items, Monsters, Skills, Maps, and Quests**. Search by questline or individual title, or explore illustrated categories and jobs.
 
-Look up item stats, market prices and recent shop locations in the same item card. Browse monster drops and locations, skill ranks, and quest rewards. Zoom into maps, hover over portal pins to see their destinations, or use **Find portal** to locate an entrance. Downloaded information stays available offline.
+Look up item stats, market prices and recent shop locations in the same item card. Browse monster drops and locations, skill ranks, and quest rewards. Follow quest prerequisites and branches in either direction. Zoom into maps, hover over portal pins to see their destinations, or use **Find portal** to locate an entrance. Downloaded information stays available offline.
 
 Lupin checks for [database updates](docs/DATABASE_UPDATES.md) at launch and every six hours. **Settings → Updates** shows the last check, data revision and source outages. [View the latest report](https://github.com/zhuffman68/lupin/blob/database-data/REVIEW.md).
 
@@ -78,7 +73,7 @@ Choose the game's display and click **Start reading**, approving screen sharing 
 
 Use **Super/Win + F9** to toggle prices and **Super/Win + F10** to start, pause or resume training. Change them under **Hotkeys…**. Lupin can stay in the system tray while you play.
 
-The weekly usage count is on by default starting with 1.0.11. After Lupin reads Classic World, it sends only the week and a random code that changes weekly. Turn it off in **Settings → General → Privacy**. [Usage count details](docs/USAGE_COUNT.md)
+The weekly usage count is on by default. After Lupin reads Classic World, it sends only the week and a random code that changes weekly. Turn it off in **Settings → General → Privacy**. [Usage count details](docs/USAGE_COUNT.md)
 
 [Windows help](README-WINDOWS.md) · [Database sources](docs/DATABASE_SOURCES.md) · [Technical documentation](docs/TECHNICAL.md) · [Credits](THIRD_PARTY.md)
 

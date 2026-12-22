@@ -23,7 +23,7 @@ class PriceService(QObject):
         super().__init__(parent)
         self.cache=Cache(cache_path);self.snapshot=SnapshotStore(self.cache)
         self.snapshot_updater=None;self.refresh_snapshot=False
-        self.listings=ListingService(self.cache,self,market_busy=lambda:bool(self.snapshot_updater and self.snapshot_updater.busy))
+        self.listings=ListingService(self.cache,self,market_busy=lambda:bool(self.snapshot_updater and self.snapshot_updater.operation in ('manual','automatic')))
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='lupin-catalog')
         self.closed=False;self.catalog_pending=False;self.catalog_retries=0;self.catalog_token=None
         self.current_catalog=None
@@ -81,6 +81,7 @@ class PriceService(QObject):
         if self.snapshot_updater is None:
             self.snapshot_updater=SnapshotUpdater(self.snapshot,self)
             self.snapshot_updater.updated.connect(self._snapshot_updated)
+            self.snapshot_updater.changed.connect(self.listings.market_changed)
             self.snapshot_updater.changed.connect(self.state_changed.emit)
         self.snapshot_updater.set_enabled(enabled)
 
@@ -137,7 +138,7 @@ class PriceService(QObject):
 
     def state_for(self):
         updater=self.snapshot_updater
-        if updater and updater.operation == 'manual':return 'refreshing'
+        if updater and updater.operation in ('manual','automatic'):return 'refreshing'
         return ''
 
     def close(self):

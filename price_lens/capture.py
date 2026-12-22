@@ -779,6 +779,9 @@ class PixelReader(QObject):
                 if clear is not payload:
                     result=dict(result,pickups=clear)
                     self.metrics.record('pickup.clipped')
+            stream=getattr(self, 'stream', None)
+            if stream and hasattr(stream, 'pickup_activity'):
+                stream.pickup_activity(result.get('pickups'),result['atMs'],len(self.pickup_frames.frames),age)
             self.experience.emit(result)
         elif reason=='late_frame':self.pickup_status.emit(reason)
 

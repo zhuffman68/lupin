@@ -153,24 +153,31 @@ class MarketReader {
     HWND window = nullptr;
     bool finished = false, self_test, diagnostics, progressive, shop;
     int exit_code = 1;
+    bool keep=false, waiting=false;
+    std::string identity;
+    unsigned sequence=0;
+    char command[43]={};
+    DWORD used=0;
     ULONGLONG started = GetTickCount64();
     ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> web;
     std::wstring listing_query, page_url = MARKET_URL;
 public:
-    MarketReader(bool test, bool diagnose, const std::string &item, bool preview, bool seller)
-        : self_test(test), diagnostics(test || diagnose), progressive(preview), shop(seller) {
+    MarketReader(bool test, bool diagnose, const std::string &item, bool preview, const std::string &seller, const std::string &rooms, bool warm)
+        : self_test(test), diagnostics(test || diagnose), progressive(preview), shop(!seller.empty()) {
+        keep=warm;identity=item;
         if (!item.empty()) {
             std::string key = item;
-            if (!seller) key.replace(key.find(':'), 1, "%3A");
-            page_url += seller ? L"?shop=" : L"?item=";
+            key.replace(key.find(':'), 1, "%3A");
+            page_url += L"?item=";
             page_url.append(key.begin(), key.end());
             std::string expression = preview ? "window.__lupinProgressive=true;" : "";
+            if (shop) expression += "window.__lupinRooms='" + rooms + "';window.__lupinItem='" + item + "';";
             expression += "(()=>{const d=";
-            expression += seller ? SHOP_HEAD : LISTING_SCRIPT_HEAD;
-            expression += item;
-            expression += seller ? SHOP_TAIL : LISTING_SCRIPT_TAIL;
+            expression += shop ? SHOP_HEAD : LISTING_SCRIPT_HEAD;
+            expression += shop ? seller : item;
+            expression += shop ? SHOP_TAIL : LISTING_SCRIPT_TAIL;
             expression += ";if(d)chrome.webview.postMessage(JSON.stringify(d));})()";
             listing_query.assign(expression.begin(),expression.end());
         }
@@ -204,7 +211,29 @@ public:
     }
     void poll() {
         if (finished) return;
-        if (GetTickCount64()-started>20000) { finish(20,"The market did not become ready before the deadline."); return; }
+        if (waiting) {
+            DWORD available=0,got=0;
+            HANDLE pipe=GetStdHandle(STD_INPUT_HANDLE);
+            if (GetTickCount64()-started>55000 || !PeekNamedPipe(pipe,nullptr,0,nullptr,&available,nullptr)) {
+                finish(0,nullptr);return;
+            }
+            if (!available) return;
+            if (available>sizeof(command)-used || !ReadFile(pipe,command+used,available,&got,nullptr) || !got) {
+                finish(2,nullptr);return;
+            }
+            used+=got;
+            if (!memchr(command,'\n',used) && used<sizeof(command)) return;
+            if (!valid_shop_command(command,used)) {finish(2,nullptr);return;}
+            std::string seq=std::to_string(++sequence);
+            std::string expression="if(window.__lupinSequence!=="+seq+"){window.__lupinSequence="+seq+";" RESET_SHOP "}";
+            expression+="window.__lupinRooms='"+std::string(command+used-21)+"';window.__lupinItem='"+identity+"';";
+            expression+="(()=>{const d=" SHOP_HEAD;
+            expression+=command;
+            expression+=SHOP_TAIL ";if(d)chrome.webview.postMessage(JSON.stringify(d));})()";
+            listing_query.assign(expression.begin(),expression.end());
+            shop=true;progressive=false;waiting=false;used=0;started=GetTickCount64();
+        }
+        if (GetTickCount64()-started> ((!shop && !listing_query.empty()) ? 30000ULL : 20000ULL)) { finish(20,"The market did not become ready before the deadline."); return; }
         if (web) web->ExecuteScript(listing_query.empty() ? READ_DOCUMENT : listing_query.c_str(),nullptr);
     }
     HRESULT created_controller(HRESULT status, ICoreWebView2Controller *value) {
@@ -223,7 +252,7 @@ public:
         EventRegistrationToken token;
         auto ready=handler<ICoreWebView2WebMessageReceivedEventHandler,ICoreWebView2 *,ICoreWebView2WebMessageReceivedEventArgs *>(
             [this](ICoreWebView2 *,ICoreWebView2WebMessageReceivedEventArgs *args) {
-                if (finished) return S_OK;
+                if (finished || waiting) return S_OK;
                 LPWSTR origin=nullptr;args->get_Source(&origin);
                 bool trusted=origin && (self_test ? !wcscmp(origin,L"about:blank") : !wcsncmp(origin,MARKET_URL,wcslen(MARKET_URL)));
                 CoTaskMemFree(origin);if (!trusted) return S_OK;
@@ -232,8 +261,11 @@ public:
                     std::string json=utf8(text);CoTaskMemFree(text);
                     if (json.empty() || json.front()!='{') finish(12,"The market returned an invalid document.");
                     else if (!write_pipe(STD_OUTPUT_HANDLE,json+"\n")) finish(13,"The market document could not be delivered.");
-                    else if (progressive && json.rfind("{\"preview\":",0)==0) progressive=false;
-                    else finish(0,nullptr);
+                    else if (!(!listing_query.empty() && json.rfind("{\"stage\":",0)==0) &&
+                             !(progressive && json.rfind("{\"preview\":",0)==0)) {
+                        if (keep) {waiting=true;started=GetTickCount64();}
+                        else finish(0,nullptr);
+                    }
                 }
                 return S_OK;
             });
@@ -281,7 +313,7 @@ public:
                 if (FAILED(environment->CreateCoreWebView2Controller(window,completed.Get()))) finish(12,"The market reader could not create its view.");
                 return S_OK;
             });
-        SetTimer(window,1,200,nullptr);
+        SetTimer(window,1,keep?100:200,nullptr);
         HRESULT creation=create(nullptr,profile.c_str(),options,callback.Get());
         diagnostic("environment requested",creation);
         if (FAILED(creation)) finish(10,"The WebView2 runtime is unavailable.");
@@ -293,20 +325,27 @@ public:
 
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     int count=0;LPWSTR *argv=CommandLineToArgvW(GetCommandLineW(),&count);
-    bool self_test=false,runtime_check=false,diagnostics=false,close=false,progressive=false,shop=false;std::wstring profile;std::string listing_item;
+    bool self_test=false,runtime_check=false,diagnostics=false,close=false,progressive=false,keep=false;std::wstring profile;std::string listing_item,seller,rooms;
     for (int i=1;i<count;i++) {
         if (!wcscmp(argv[i],L"--self-test")) self_test=true;
+        else if (!wcscmp(argv[i],L"--keep-item")) keep=true;
         else if (!wcscmp(argv[i],L"--preview-rows")) progressive=true;
+        else if (!wcscmp(argv[i],L"--cached-rooms") && i+1<count) {
+            const wchar_t *raw=argv[++i];
+            if (wcslen(raw)!=20 || wcsspn(raw,L"01")!=20) { LocalFree(argv);return 2; }
+            rooms.assign(raw,raw+20);
+        }
         else if ((!wcscmp(argv[i],L"--listing-item") || !wcscmp(argv[i],L"--shop-seller")) && i+1<count) {
-            if (!listing_item.empty()) { LocalFree(argv);return 2; }
-            shop=!wcscmp(argv[i],L"--shop-seller");
+            const bool shop=!wcscmp(argv[i],L"--shop-seller");
+            std::string &arg=shop ? seller : listing_item;
+            if (!arg.empty()) { LocalFree(argv);return 2; }
             const wchar_t *raw=argv[++i];
             if (wcslen(raw)>20) { LocalFree(argv);return 2; }
             for (size_t k=0;raw[k];k++) {
                 if (raw[k]>127) { LocalFree(argv);return 2; }
-                listing_item+=static_cast<char>(raw[k]);
+                arg+=static_cast<char>(raw[k]);
             }
-            if (!(shop ? valid_shop_seller(listing_item.c_str()) : valid_listing_item(listing_item.c_str()))) { LocalFree(argv);return 2; }
+            if (!(shop ? valid_shop_seller(arg.c_str()) : valid_listing_item(arg.c_str()))) { LocalFree(argv);return 2; }
         }
         else if (!wcscmp(argv[i],L"--diagnostic")) diagnostics=true;
         else if (!wcscmp(argv[i],L"--runtime-check")) runtime_check=true;
@@ -316,7 +355,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
         else { LocalFree(argv);return 2; }
     }
     LocalFree(argv);
-    if (progressive && (shop || listing_item.empty())) return 2;
+    if (!seller.empty() && listing_item.empty() && self_test) listing_item="basil:04000014";
+    if ((!rooms.empty() && seller.empty()) || (!seller.empty() && listing_item.empty()) ||
+        (progressive && (!seller.empty() || listing_item.empty()))) return 2;
+    if (keep && listing_item.empty()) return 2;
     if (close) return close_panel(); // No WebView2 runtime or renderer is needed.
     for (const wchar_t *name : {L"WEBVIEW2_BROWSER_EXECUTABLE_FOLDER",L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",L"WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER",L"WEBVIEW2_WAIT_FOR_SCRIPT_DEBUGGER",L"WEBVIEW2_RELEASE_CHANNELS",L"WEBVIEW2_CHANNEL_SEARCH_KIND"}) SetEnvironmentVariableW(name,nullptr);
     if (profile.empty() && !runtime_check) return 2;
@@ -345,6 +387,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     }
     SetPriorityClass(GetCurrentProcess(),BELOW_NORMAL_PRIORITY_CLASS);
     int code;
-    { MarketReader reader(self_test,diagnostics,listing_item,progressive,shop);code=reader.run(instance,create,options.Get(),profile); }
+    { MarketReader reader(self_test,diagnostics,listing_item,progressive,seller,rooms,keep);code=reader.run(instance,create,options.Get(),profile); }
     options.Reset();CoUninitialize();return code;
 }

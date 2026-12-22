@@ -13,6 +13,32 @@ available in a tooltip. Overview, Sources, Where seen and History span the width
 rows retain a compact browsing form; clicking one opens the detailed card with
 its asking price and comparison. Clicking its star only changes the watch list.
 
+On-screen items and Recent items use matching two-line cards. The name
+and right-aligned market price occupy the first line. A current shop ask
+and its difference from market occupy the second. Differences under 1%
+keep their direction. The global Paused status replaces repeated notices.
+Paused or retained asks use Last seen price. Recent rows show the sighting
+age instead of a live comparison. The star in either section toggles the
+same exact item without opening its details.
+
+Set-based values use /set and equipment uses Clean for an unscrolled
+reference. Hover a live market value or comparison to see the sale time,
+sample count and explanation. An automatically identified standard potion variant
+remains distinct from an exact item and cannot trigger a watch alert.
+
+The On-screen items panel groups player-shop rows with the same verified
+item ID and unrounded price per item or set. It prefers a current listing
+over one held during the two-second grace period. The count reflects the
+cards shown. The overlay still draws each physical listing separately.
+Unknown identities, unreadable amounts and inventory descriptions stay separate.
+
+Recent items shares the live list’s scroll position. The search field and
+watched controls stay above this viewport. An identity with a displayed
+card stays out of Recent items, including during the two-second grace
+period. On retirement, the row returns with its last valid asking price.
+The session limit remains 100 identities. Only visible rows and nearby
+paint buffers participate in scrolling.
+
 ## Ownership and identity
 
 `item_cards.py` is the common detailed-card factory. It requires a matching exact
@@ -98,8 +124,9 @@ price and metadata rows have stable dimensions for the selected item/width, so
 changing digits or quote ages cannot move the tabs. `ItemDetailTabs` measures
 Overview's natural height. The selected, automatic and Database cards bind
 to their own outer viewport. Sources and Where seen use spare height up to
-640 logical pixels. History grows to 380 with a shared plot height for both
-chart modes. Small panes retain minimum content heights and outer scrolling.
+640 logical pixels and can shrink to 120 to avoid scrolling the summary
+around a second list. History grows to 380 with a shared plot height for
+both chart modes. Very small panes keep outer scrolling so controls remain accessible.
 The listing count and check age share a fixed line above the toolbar.
 Newest or Cheapest and the channel menu use up to 90 and 110 logical
 pixels respectively. The refresh icon and MesoWatch link sit at the right.

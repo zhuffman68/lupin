@@ -1,5 +1,5 @@
 """Read an OS display through Qt's Windows desktop capture, without game handles."""
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QTimer, Signal, Qt
 from PySide6.QtGui import QImage
 
 
@@ -21,11 +21,19 @@ class WindowsDesktopCapture(QObject):
         self.timer.timeout.connect(self.grab)
         self.extra_grab = None
         self.extra_timer = QTimer(self)
-        self.extra_timer.setSingleShot(True)
-        self.extra_timer.setInterval(50)
+        self.extra_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.extra_remaining = 0
         self.extra_timer.timeout.connect(self.grab_pickup)
 
+    def plan_pickups(self, rate):
+        # Schedule only the bounded region grabs between full desktop frames.
+        self.extra_remaining = {15:1, 30:2, 60:5}.get(rate,1)
+        self.extra_timer.start(round(100/(self.extra_remaining+1)))
+
     def grab_pickup(self):
+        self.extra_remaining -= 1
+        if self.extra_remaining <= 0:
+            self.extra_timer.stop()
         if (self.extra_grab and self.active and not self.paused and self.can_capture()
                 and self.screen in self.app.screens()):
             try:
@@ -42,7 +50,9 @@ class WindowsDesktopCapture(QObject):
 
     def setPaused(self, paused):
         self.paused = paused
-        if paused:self.timer.stop()
+        if paused:
+            self.timer.stop()
+            self.extra_timer.stop()
         elif self.active:self.timer.start()
 
     def isActive(self):

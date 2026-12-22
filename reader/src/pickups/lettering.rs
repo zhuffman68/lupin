@@ -6,6 +6,10 @@ use image::GrayImage;
 
 use super::{Message, message};
 
+#[path = "silhouette.rs"]
+mod silhouette;
+pub(super) use silhouette::read as read_silhouette;
+
 const YOU: &[u16] = &[
     3, 12, 496, 12, 3, 0, 0, 248, 260, 260, 260, 248, 0, 0, 508, 256, 256, 256, 508, 0, 0, 0, 0, 0,
 ];
@@ -53,20 +57,24 @@ const CATEGORY_EQUIP: &[u16] = &[
 
 const ONE: &[u16] = &[0, 258, 257, 511, 256, 256, 0];
 
+const DIGITS: [&[u16]; 10] = [
+    &[16, 254, 257, 257, 257, 254, 16],
+    ONE,
+    &[0, 386, 321, 289, 273, 270, 0],
+    &[0, 130, 257, 273, 273, 238, 0],
+    &[64, 112, 72, 70, 511, 64, 64],
+    &[0, 415, 265, 265, 265, 241, 0],
+    &[0, 254, 265, 265, 265, 242, 0],
+    &[0, 1, 385, 113, 13, 3, 0],
+    &[0, 238, 273, 273, 273, 238, 0],
+    &[0, 158, 289, 289, 289, 254, 0],
+];
+
 fn digit(strokes: &[u16]) -> Option<char> {
-    Some(match strokes {
-        [16, 254, 257, 257, 257, 254, 16] => '0',
-        ONE => '1',
-        [0, 386, 321, 289, 273, 270, 0] => '2',
-        [0, 130, 257, 273, 273, 238, 0] => '3',
-        [64, 112, 72, 70, 511, 64, 64] => '4',
-        [0, 415, 265, 265, 265, 241, 0] => '5',
-        [0, 254, 265, 265, 265, 242, 0] => '6',
-        [0, 1, 385, 113, 13, 3, 0] => '7',
-        [0, 238, 273, 273, 273, 238, 0] => '8',
-        [0, 158, 289, 289, 289, 254, 0] => '9',
-        _ => return None,
-    })
+    DIGITS
+        .iter()
+        .position(|cell| *cell == strokes)
+        .map(|index| (b'0' + index as u8) as char)
 }
 
 pub(super) fn name_digit(ink: &[u16]) -> Option<(char, usize)> {
@@ -324,6 +332,117 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["kind"], "unknown");
         assert!(rows[0]["mesos"].is_null() && rows[0].get("item").is_none());
+    }
+
+    #[test]
+    fn prior_strip_is_independently_decoded_and_never_reused_across_epochs() {
+        use crate::pickups::retrospect::History;
+        use serde_json::json;
+        let row = [YOU, HAVE_GAINED_MESOS, OPEN_PLUS, SIX, THREE, CLOSE].concat();
+        let old = notice(&row, [205; 3]);
+        let rect = json!({"x":RIGHT-row.len() as u32,"y":TOP,"width":row.len(),"height":11});
+        let candidate =
+            json!({"lines":[{"kind":"unknown","rect":rect,"visualKey":"old","inkContrast":192}]});
+        let mut history = History::default();
+        for (variant, expected) in [
+            ("correct", true),
+            ("changed", false),
+            ("late", false),
+            ("early", false),
+            ("clipped", false),
+            ("other value", false),
+        ] {
+            history.clear();
+            history.set_context(Some([1, 1, 1]));
+            let mut image = old.clone();
+            if variant == "clipped" {
+                for x in RIGHT - 10..RIGHT - 3 {
+                    for y in TOP..TOP + 12 {
+                        image.put_pixel(x, y, Rgba([31, 12, 10, 255]));
+                    }
+                }
+            }
+            history.observe(&image, 1000, &[TOP], &mut candidate.clone());
+            if variant == "changed" {
+                history.set_context(Some([1, 2, 1]));
+            }
+            let key = if variant == "other value" {
+                "mesos:83"
+            } else {
+                "mesos:63"
+            };
+            let mut current =
+                json!({"lines":[{"kind":"meso","key":key,"rect":rect,"inkContrast":180}]});
+            let at = match variant {
+                "late" => 1260,
+                "early" => 1020,
+                _ => 1100,
+            };
+            history.observe(&old, at, &[], &mut current);
+            assert_eq!(
+                current["lines"][0]["priorRead"]["atMs"] == 1000,
+                expected,
+                "{variant}"
+            );
+        }
+    }
+
+    #[test]
+    fn replicated_native_text_preserves_logical_and_screen_bounds() {
+        let row = [YOU, HAVE_GAINED_MESOS, OPEN_PLUS, THREE, SIX, CLOSE].concat();
+        let original = notice(&row, [245; 3]);
+        for (step, dx, dy) in [(4, 0, 0), (4, 1, 1), (3, 0, 0), (3, 1, 2), (3, 2, 1)] {
+            let image = RgbaImage::from_fn(260 * step / 2 + dx, 90 * step / 2 + dy, |x, y| {
+                let horizontal = ((x.saturating_sub(dx) + 1) * 2 - 1) / step;
+                let vertical = ((y.saturating_sub(dy) + 1) * 2 - 1) / step;
+                *original.get_pixel(horizontal, vertical)
+            });
+            let view = read_notice(image, None);
+            assert_eq!(view["lines"][0]["mesos"], 36);
+            assert_eq!(view["lines"][0]["screenRect"]["y"], TOP * step / 2 + dy);
+            assert_eq!(view["lines"][0]["rect"]["height"], 11);
+        }
+    }
+
+    #[test]
+    fn white_on_white_needs_the_complete_digit_shadows_and_ending() {
+        for right in [212, 222, 253] {
+            for (n, digit) in DIGITS.iter().enumerate() {
+                let row = [YOU, HAVE_GAINED_MESOS, OPEN_PLUS, SEVEN, *digit, CLOSE].concat();
+                let mut image = RgbaImage::from_pixel(260, 90, Rgba([255; 4]));
+                stamp(&mut image, &row, right, TOP, [255; 3]);
+                let view = read_notice(image, None);
+                assert_eq!(view["lines"][0]["mesos"], 70 + n);
+            }
+        }
+        let mut damaged = RgbaImage::from_pixel(260, 90, Rgba([255; 4]));
+        let row = [YOU, HAVE_GAINED_MESOS, OPEN_PLUS, SIX, THREE, CLOSE].concat();
+        stamp(&mut damaged, &row, RIGHT, TOP, [255; 3]);
+        for dx in 3..10 {
+            for dy in 1..=11 {
+                damaged.put_pixel(RIGHT + 1 - dx, TOP + dy, Rgba([255; 4]));
+            }
+        }
+        let view = read_notice(damaged, Some("unrelated text"));
+        assert!(
+            view["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|r| r["mesos"].is_null())
+        );
+    }
+
+    #[test]
+    fn white_item_over_snow_needs_a_literal_name_quantity_and_category() {
+        let ore = &[
+            254, 387, 257, 257, 257, 387, 254, 0, 0, 508, 4, 4, 0, 248, 292, 292, 292, 184, 0,
+        ][..];
+        let row = [ore, MULTIPLIER, THREE, EARNED, CATEGORY_ETC].concat();
+        let mut image = RgbaImage::from_pixel(260, 90, Rgba([255; 4]));
+        stamp(&mut image, &row, 222, TOP, [255; 3]);
+        let view = read_notice(image, None);
+        assert_eq!(view["lines"][0]["key"], "item:etc:ore:3");
     }
 
     #[test]

@@ -63,6 +63,25 @@ class NavigationTests(unittest.TestCase):
         listing.activate_row(listing.item(0));self.assertEqual(p.selected.key,('quests',10003))
         p.go_back();self.assertEqual(p.selected.key,('quests',10002));self.assertEqual(p.detail.tabs.currentIndex(),0)
 
+    def test_chain_search_has_explicit_edges_and_reverse_navigation(self):
+        docs=documents()
+        docs['quests.json'][0].update(chain='Library',next_quest_id=10003)
+        docs['quests.json'].extend([
+            dict(id=10003,name='A Book',region='Ellinia',chain='Library',npc_id=103,level_min=1),
+            dict(id=10004,name='A Binding',region='Ellinia',chain='Library',npc_id=103,level_min=1,
+                 requirements=[dict(type='quest',id=10003,state=2)])])
+        self.service.store.replace(*generation(docs));allow_fixture(self.service.store)
+        self.search('quests','Library')
+        p=self.panel
+        self.assertEqual(list(p.entries),[('quests',i) for i in (10002,10003,10004)])
+        p.open(('quests',10003))
+        self.assertEqual(p.detail.previous_list.records[0]['target'],('quests',10002))
+        self.assertEqual(p.detail.followup_list.records[0]['target'],('quests',10004))
+        p.detail.previous_list.activate_row(p.detail.previous_list.item(0))
+        self.assertEqual(p.selected.id,10002)
+        p.go_back()
+        self.assertEqual(p.selected.id,10003)
+
     def test_kind_list_restores_its_sort_and_scroll(self):
         docs=documents();docs['monsters.json'] += [dict(id=100+n,name=f'Monster {n}',level=n) for n in range(90)]
         self.service.store.replace(*generation(docs));allow_fixture(self.service.store);p=self.panel;p.choose_kind('monsters')

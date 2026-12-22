@@ -26,3 +26,21 @@ def reference_status(quote, state, now, ttl):
     if quote.price is not None and not quote.fresh(now, ttl):
         return f"{age} • old market reports" if observed_age is not None and observed_age>86400 else f"{age} • report age unknown"
     return age
+
+def listing_text(price, status, *, clean=False, standard=False, held=False,
+                 name_only=False, old=False, verdict=''):
+    """Present an already validated quote without conferring offer authority."""
+    label = f'FM {price}'
+    if clean:
+        label += ' • clean'
+    if standard:
+        label += ' • standard variant'
+    elif verdict == 'Thin data':
+        label += ' • few reports'
+    elif held:
+        label += ' • last seen ask'
+    elif old:
+        label += ' • listing covered'
+    elif name_only or verdict == 'Unreadable':
+        label += ' • listing unclear'
+    return f'{label} • {status}'

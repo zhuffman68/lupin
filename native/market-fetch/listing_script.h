@@ -42,14 +42,19 @@
 #define LISTING_SCRIPT_HEAD "(()=>{const id='"
 /* The selected page loads its own ID-checked item model. Use its
  * default table verbatim, including the order of local Show more pages.
- * Never open a shop, follow row links, report a listing or submit a form. */
+ * Never open a shop, follow row links, report a listing or submit a form.
+ * Once the item model resolves, advance on the native 200 ms polls.
+ * Hidden-page JS timers can stall for seconds between preview and final.
+ * Spread Show more across up to twelve polls for typical 40-row pages.
+ * Only a measured increase in row count renews the ten-second stall limit.
+ * The native 30-second deadline applies to the entire lookup. */
 #define LISTING_SCRIPT_TAIL "';" \
 SALE_HISTORY_SCRIPT \
 "if(location.origin!=='https://meso.watch'&&location.href!=='about:blank')return null;" \
 "const market=window.MarketData;" \
 "if(!market?.doc||typeof market.loadItem!=='function')return null;" \
 "if(!window.__lupinListings){" \
-"const job=window.__lupinListings={result:null};" \
+"const job=window.__lupinListings={result:null,sent:0};" \
 "(async()=>{" \
 "const doc=market.doc;" \
 "if(doc.market!=='Classic World'||doc.preview!==false||doc.kind!=='list'||doc.version!==2)throw Error();" \
@@ -60,16 +65,17 @@ SALE_HISTORY_SCRIPT \
 "if(d?.version!==2||d.kind!=='item'||d.market!==doc.market||d.id!==id||!Array.isArray(d.listings))throw Error();" \
 "const data={version:d.version,kind:d.kind,market:d.market,id:d.id,generated_at:d.generated_at," \
 "catalog:{id:c.id,catalogId:c.catalogId,name:c.name,unitBasis:c.unitBasis},history:saleHistory(d)};" \
-"const pause=ms=>new Promise(done=>setTimeout(done,ms));" \
 "const readCount=s=>Number(s.replace(/,/g,'').trim());" \
 "const text=(row,selector)=>row.querySelector(selector)?.textContent?.trim()||'';" \
 "const number=(s,re)=>{const match=s.match(re);return match?readCount(match[1]):null};" \
+"let displayClock;" \
 "const displayedTime=label=>{" \
+"if(displayClock===undefined)displayClock=Date.now();" \
 "const age=label.toLowerCase();" \
-"if(/\\bnow\\b/.test(age))return new Date().toISOString();" \
+"if(/\\bnow\\b/.test(age))return new Date(displayClock).toISOString();" \
 "const duration=age.match(/(\\d+)\\s*(min|m|h)\\b/);" \
 "if(!duration)throw Error();" \
-"return new Date(Date.now()-Number(duration[1])*(duration[2]==='h'?3600000:60000)).toISOString();" \
+"return new Date(displayClock-Number(duration[1])*(duration[2]==='h'?3600000:60000)).toISOString();" \
 "};" \
 LISTING_PRICE_SCRIPT \
 "let issue='incomplete';" \
@@ -112,58 +118,67 @@ LISTING_PRICE_SCRIPT \
 "let table=body.querySelector('table.sp3-wtb');" \
 "if(!table||!table.querySelector('.sp3-sorted[data-sp3-sort=\"new\"]')||table.querySelector('.sp3-sk-tr,.loading-note'))return null;" \
 "if(!total&&!table.querySelector('.sp3-empty-row'))return null;" \
-"if(first){" \
-"const lead=[...table.querySelectorAll('tbody tr')].filter(row=>row.querySelector('.sp3-col-shop'));" \
-"if(lead.length&&lead.length<=64&&lead.length<total&&body.querySelector('button[data-sp3-more]'))" \
-"return {listingMode:'where-to-buy-v1',listingCount:lead.length,listings:lead.map(selectRow)};" \
-"return null;}" \
-"let remaining=Math.ceil(total/40)+1;" \
-"while(body.querySelector('button[type=\"button\"][data-sp3-more]')&&remaining-->0){" \
+"const more='button[type=\"button\"][data-sp3-more]';" \
+"if(!first){" \
+"let remaining=Math.max(1,Math.ceil(total/480));" \
+"while(body.querySelector(more)&&remaining-->0){" \
 "const count=table.rows.length;" \
-"body.querySelector('button[type=\"button\"][data-sp3-more]').click();" \
+"body.querySelector(more).click();" \
 "table=body.querySelector('table.sp3-wtb');" \
 "if(!table||table.rows.length<=count)throw Error();" \
+"lastProgress=performance.now();" \
 "}" \
-"if(body.querySelector('button[type=\"button\"][data-sp3-more]'))return null;" \
+"}" \
+"const partial=!!body.querySelector(more);" \
+"if(first&&!partial)return null;" \
+"if(partial&&!window.__lupinProgressive)return null;" \
 "const rows=[...table.querySelectorAll('tbody tr')].filter(row=>row.querySelector('.sp3-col-shop'));" \
-"if(rows.length!==total)throw Error();" \
+"if(partial?(rows.length<=job.sent||rows.length>=total):rows.length!==total)return null;" \
 "issue='row';" \
-"return {listingMode:'where-to-buy-v1',listingCount:total,listings:rows.map(selectRow)};" \
+"const batch={listingMode:'where-to-buy-v1',listingCount:rows.length,listings:rows.map(selectRow)};" \
+"if(!partial)return batch;" \
+"job.sent=rows.length;" \
+"return {preview:{...data,history:undefined,...batch,expectedCount:total}};" \
 "};" \
-"try{" \
-"const start=Date.now();" \
-"while(Date.now()-start<6000){" \
-"await pause(180);" \
-"const loaded=performance.getEntriesByType('resource').some(r=>r.name.includes('/live-item/')&&decodeURIComponent(r.name).includes('/'+id+'.json'));" \
-"if(!loaded&&location.href!=='about:blank'&&Date.now()-start<3500)continue;" \
-"if(window.__lupinProgressive&&!job.sent){" \
-"job.sent=true;let lead;" \
+"const start=performance.now();" \
+"let lastProgress=start,retryAt=0;" \
+"const fail=()=>job.result={...data,listingError:'table',listingReason:issue};" \
+"job.read=()=>{" \
+"const now=performance.now();" \
+"if(now-lastProgress>=10000)return fail();" \
+"if(now<retryAt)return null;" \
+"const loaded=performance.getEntriesByType('resource').some(r=>r.name.includes('/live-item/')&&decodeURIComponent(r.name).includes('/'+id+'.json')&&now-r.responseEnd>=180);" \
+"if(!loaded&&location.href!=='about:blank'&&now-start<3500)return null;" \
+"if(window.__lupinProgressive&&!job.sent&&!retryAt){" \
+"let lead;" \
 "try{lead=getTable(true)}catch(_){issue='incomplete'}" \
-"if(lead){job.lead={preview:{...data,history:undefined,...lead}};" \
-"for(let i=0;i<10&&job.lead;i++)await pause(30);}}" \
-"let table;" \
-"try{table=getTable()}catch(error){" \
-"if(issue!=='price')throw error;" \
-"await pause(240);issue='incomplete';table=getTable();" \
-"if(!table)throw error;}" \
-"if(table){job.result={...data,...table};return}" \
-"}" \
-"}catch(_){}" \
-"job.result={...data,listingError:'table',listingReason:issue};" \
+"if(lead)return lead;}" \
+"try{" \
+"issue='incomplete';" \
+"const table=getTable();" \
+"if(table?.preview)return table;if(table)return job.result={...data,...table};" \
+"if(retryAt)return fail();" \
+"}catch(error){" \
+"if(issue!=='price'||retryAt)return fail();" \
+"retryAt=performance.now()+240;}" \
+"return null;};" \
 "})().catch(()=>job.result={listingError:'unavailable'});" \
 "}" \
 "const current=window.__lupinListings;" \
-"if(current.lead){const first=current.lead;current.lead=null;return first}" \
-"return current.result;" \
+"if(current.result)return current.result;" \
+"if(current.read){const result=current.read();if(result)return result;}if(window.__lupinProgressive&&!current.sent&&location.href!=='about:blank'){" \
+"const stage=current.read?'table':'item';" \
+"if(current.stage!==stage){current.stage=stage;return {stage}}}" \
+"return null;" \
 "})()"
 
 #define LISTING_SELF_TEST "<!doctype html><meta charset=utf-8>" \
 "<div id=\"detail-body\">" \
-"<button type=\"button\" data-detail-view=\"buying\" aria-selected=\"true\"><span class=\"sp3-tab-cnt\">2</span></button>" \
+"<button type=\"button\" data-detail-view=\"buying\" aria-selected=\"true\"><span class=\"sp3-tab-cnt\">3</span></button>" \
 "<table class=\"sp3-wtb\"><thead><tr><th class=\"sp3-sorted\" data-sp3-sort=\"new\"></th></tr></thead><tbody>" \
 "<tr class=\"sp3-rec-row\"><td>List my item</td></tr>" \
 "</tbody></table>" \
-"<button type=\"button\" data-sp3-more onclick=\"add(3,7,15000,'Test seller');this.remove()\">Show more</button>" \
+"<button type=\"button\" data-sp3-more onclick=\"if(this.dataset.more){add(2,6,16000,'Third seller');this.remove()}else{add(3,7,15000,'Test seller');this.dataset.more='1'}\">Show more</button>" \
 "</div>" \
 "<script>" \
 "const id='basil:01082000',at=new Date().toISOString(),day=at.slice(0,10);" \
@@ -178,6 +193,8 @@ LISTING_PRICE_SCRIPT \
 "}" \
 "add(5,4,11999.5,'Live seller',2);" \
 "const test=document.querySelector('.sp3-col-shop');" \
+"const relative=JSON.parse(test.dataset.lrFlag);delete relative.seen;test.dataset.lrFlag=JSON.stringify(relative);" \
+"test.insertAdjacentHTML('beforeend','<span class=sp3-meta-age>seen 2m ago</span>');" \
 "test.insertAdjacentHTML('beforeend','<span class=\"sp3-price-top\"><span class=\"meso\">12,000</span></span>');" \
 "test.querySelector('.ch-chip').classList.add('ch-picked');" \
 "test.insertAdjacentHTML('beforeend','<span class=\"stack-x stack-x-near\">3x</span><span class=\"gone-chip\">may be gone</span>');" \

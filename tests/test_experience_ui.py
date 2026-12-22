@@ -926,6 +926,24 @@ class ExperienceUiTests(unittest.TestCase):
         self.train();self.panel.resize(428,650);self.panel.show();self.app.processEvents()
         label=self.panel.level_label;m=label.contentsMargins()
         self.assertLessEqual(label.sizeHint().width(),label.fontMetrics().horizontalAdvance(label.text())+m.left()+m.right()+2)
+    def test_median_maps_filter_sessions_and_separate_wallet_history(self):
+        from price_lens.experience import Run
+        p=self.panel
+        for i, (gain,amount) in enumerate([(2,400),(4,600),(30,12000),(2,500),(2,500)]):
+            row=Run(str(i),i,'Sam','Hunter','Subway','',30,30,seconds=120,progress=gain,
+                    meso_seconds=120,meso_basis='wallet' if i==2 else 'pickups',mesos=amount)
+            if i==3:row.gaps=1
+            if i==4:row.end_level=31
+            p.history.save(row)
+        p.refresh_history()
+        self.assertEqual(p.table.rowCount(),5)
+        self.assertIn('Level changed',p.table.item(0,0).toolTip())
+        p.compare_button.click()
+        self.assertEqual(p.table.rowCount(),1)
+        self.assertEqual([p.table.item(0,i).text() for i in (2,4,5)],['3','+2.00%','250'])
+        self.assertIsNone(p.selected_history_run())
+        p.compare_button.click()
+        self.assertEqual(p.table.rowCount(),5)
 
 
 if __name__=="__main__":unittest.main()

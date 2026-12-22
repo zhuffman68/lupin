@@ -84,6 +84,15 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(len(self.calls),2)
         self.assertEqual(self.store.entry('quests',100)[0].level,35)
 
+    def test_drop_review_counts_only_released_item_relationships(self):
+        from scripts.collect_database import review_drop_coverage
+        feed.install(self.store,self.doc,self.files)
+        review=defaultdict(set)
+        summary=review_drop_coverage(self.store,review)
+        self.assertIn('1 have a measured item rate',summary)
+        self.assertEqual(len(review['Sparse item drops']),1)
+        self.assertIn('Mushroom',next(iter(review['Sparse item drops'])))
+
     def test_cancellation_rolls_back_whole_generation(self):
         feed.install(self.store,self.doc,self.files)
         self.update('quests.json',feed.encode([dict(blob('quests.json')[0],level_min=35)]))

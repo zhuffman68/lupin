@@ -11,14 +11,14 @@ from PySide6.QtWidgets import (
 
 from .capture import PixelReader, pointer_in_shop
 from .reader_request import SubmittedRequest
-from .domain import DEFAULT_TTL, WORLD, compare, age_text, key as identity_key, number
+from .domain import DEFAULT_TTL, WORLD, asking_price, compare, age_text, key as identity_key, number
 from .service import PriceService
-from .price_status import reference_status
+from .price_status import listing_text, reference_status
 from .market_lookup import market_lookup, market_lookup_reason
 from .item_identity import same_artwork
 from .overlay import Overlay
 from .hotkeys import HotkeyManager
-from .ui_components import display_labels, price_card, mesos
+from .ui_components import DisplayPicker, display_labels, price_card, mesos
 from .widget_lifetime import retire_widget
 from .tray import TrayController
 from .experience_ui import ExperiencePanel
@@ -56,6 +56,7 @@ from .watchlist import Watchlist, WatchEncounters
 from .reference_service import ReferenceService
 from .reference_ui import DatabasePanel
 from .recent_items import RecentItems,ActiveCards
+from . import price_row
 from .update_service import UpdateService
 from .weekly_usage import WeeklyUsage
 from .update_ui import UpdateDialog
@@ -286,20 +287,20 @@ class LensWindow(QMainWindow):
 
         self.setup_frame = QFrame()
         self.setup_frame.setObjectName("setup")
-        setup = QVBoxLayout(self.setup_frame)
+        setup = self.capture_setup = QVBoxLayout(self.setup_frame)
         setup.setContentsMargins(12, 12, 12, 12)
         setup.setSpacing(8)
         self.status_badge = label("Choose a display", "color: #e4bd7b; font-weight: 650; font-size: 13px")
         self.status_badge.setWordWrap(True)
         self.status_badge.setMinimumHeight(36)
-        capture_header = QHBoxLayout()
+        capture_header = self.capture_header = QHBoxLayout()
         capture_header.addWidget(self.status_badge,1)
         setup.addLayout(capture_header)
         self.setup_details = QWidget()
         setup_details = QVBoxLayout(self.setup_details)
         setup_details.setContentsMargins(0,4,0,0)
         setup_details.setSpacing(8)
-        self.monitor = QComboBox()
+        self.monitor = DisplayPicker()
         self.monitor.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.monitor.setMinimumContentsLength(12)
         self.monitor.setAccessibleName("Display containing Classic World")
@@ -317,7 +318,7 @@ class LensWindow(QMainWindow):
         self.monitor.setPlaceholderText("No displays available")
         self.monitor.currentIndexChanged.connect(self.set_screen)
         capture_header.addWidget(self.monitor,1)
-        actions = QHBoxLayout()
+        actions = self.capture_actions = QHBoxLayout()
         self.share = QPushButton("Start reading")
         self.share.setObjectName("captureToggle")
         self.share.clicked.connect(self.toggle_capture)
@@ -347,15 +348,19 @@ class LensWindow(QMainWindow):
         self.card_area.frame_target=self.description_frame
         self.card_area.frame_items=self.screen_card_frames
         card_content=QVBoxLayout(self.card_area.content);card_content.setContentsMargins(0,0,0,0);card_content.setSpacing(8)
+        self.screen_heading=label('',price_row.HEADING)
+        self.screen_heading.hide()
+        card_content.addWidget(self.screen_heading)
         self.card_list=QWidget(self.card_area.content);card_content.addWidget(self.card_list)
         self.cards_layout = QVBoxLayout(self.card_list)
         self.cards_layout.setContentsMargins(0, 0, 0, 0)
-        self.cards_layout.setSpacing(10)
+        self.cards_layout.setSpacing(price_row.GAP)
         self.cards_stack.addWidget(self.card_area)
-        self.recent_items=RecentItems(self.cards)
+        self.recent_items=RecentItems(self.cards,watchlist=self.watchlist)
         self.cards_stack.addWidget(self.recent_items)
         self.cards_stack.addStretch()
         self.scroll.setWidget(self.cards)
+        self.recent_items.bind_page(self.scroll)
         self.exp_panel = ExperiencePanel(data_directory()/"exp-sessions.sqlite", parent=self, pickup_media=self.image_cache)
         self.exp_panel.journal_store=self.reference.store
         if hasattr(self.reader,'metrics'):self.exp_panel.metrics=self.reader.metrics
@@ -639,7 +644,7 @@ class LensWindow(QMainWindow):
             detail=bool(self.search_panel.selected or self.search_panel.pending_identity)
             active=bool(self.search_panel.query.text().strip() or detail or self.search_panel.watch_focus)
             if not self.rows and not detail and not self.search_panel.query.text().strip():active=False
-            count=len(self.rows)+bool(self.tooltip_result)
+            count=getattr(self, "screen_card_count", 0)
             available=bool(count or self.recent_items.rows_by_id)
             self.regular_prices.setProperty('suppressMotion',movers or route_changed)
             changed=self.price_content.apply(detail=detail,active=active,count=count,available=available,
@@ -914,7 +919,9 @@ class LensWindow(QMainWindow):
     def item_gui_context(self,item):
         if item and self.prices_active():
             rows=[row for row in self.rows if self.item_for(row)==item and row.get('price')]
-            if len(rows)==1:return dict(name=item.name,price=dict(rows[0]['price']),_offer_context='current')
+            asks={asking_price(item,row['price'].get('quantity'),row['price'].get('mesos')) for row in rows}
+            if len(asks)==1 and None not in asks:
+                return dict(name=item.name,price=dict(rows[0]['price']),_offer_context='current')
         entry=self.recent_items.entries.get(item.game_id) if item else None
         if entry and entry['item']==item and entry.get('price'):
             return dict(name=item.name,price=dict(entry['price']),_offer_context='last_seen')
@@ -925,7 +932,7 @@ class LensWindow(QMainWindow):
         context={key:row[key] for key in ('name','price','shop_page','shop_slot','_offer_context') if key in row}
         matches=[current for current in self.rows if self.item_for(current)==item and current.get('price')==row.get('price')
                  and current.get('shop_page')==row.get('shop_page') and current.get('shop_slot')==row.get('shop_slot')]
-        if not self.prices_active() or len(matches)!=1:context['_offer_context']='last_seen'
+        context['_offer_context']='current' if self.prices_active() and len(matches)==1 else 'last_seen'
         self.search_panel.select_observed(item,context)
 
     def refresh_selected_offer(self):
@@ -1212,20 +1219,36 @@ class LensWindow(QMainWindow):
     def update_capture_controls(self):
         self.setup_frame.setVisible(True)
         valid = self.screen_index is not None and 0 <= self.screen_index < len(self.screens)
-        display_width = self.monitor.fontMetrics().horizontalAdvance(self.monitor.currentText())+46 if valid else 200
-        if self.monitor.minimumWidth()!=display_width:self.monitor.setMinimumWidth(display_width)
-        self.monitor.setToolTip(self.monitor.currentText())
+        compact = valid and self.session_available and not self.capture_error
+        self.monitor.set_compact(bool(compact))
+        if bool(compact) != getattr(self, '_compact_capture', False):
+            self._compact_capture = bool(compact)
+            if compact:
+                self.capture_actions.removeWidget(self.share)
+                self.capture_header.addWidget(self.share)
+                self.capture_actions.removeWidget(self.cancel_setup)
+                self.capture_header.addWidget(self.cancel_setup)
+                self.capture_header.setStretch(1,0)
+                self.capture_setup.setContentsMargins(10,6,10,6)
+            else:
+                self.capture_header.removeWidget(self.share)
+                self.capture_actions.insertWidget(0,self.share,1)
+                self.capture_header.removeWidget(self.cancel_setup)
+                self.capture_actions.addWidget(self.cancel_setup)
+                self.capture_header.setStretch(1,1)
+                self.capture_setup.setContentsMargins(12,12,12,12)
         self.share.setEnabled(valid and not self.capture_starting)
         self.share.setText("Starting reading…" if self.capture_starting else "Pause reading" if self.mode == "live" else "Resume reading" if self.mode == "paused" and self.session_available else "Start reading")
         self.share.setToolTip('Choose a display first' if not valid else
             'Pause or resume screen capture, prices and tracking. Manual search and Database remain available. The Prices shortcut only toggles pricing.')
         self.monitor.setEnabled(not self.capture_starting)
         self.monitor.setVisible(True)
+        self.share.setVisible(not (compact and self.capture_starting))
         self.cancel_setup.setVisible(self.capture_starting)
         title, detail, tone, action = self.connection_state()
         self.status_badge.setText(title)
         self.status_badge.setToolTip(detail)
-        status_style=f"color: {COLORS[tone]}; font-weight: 650; font-size: 13px"
+        status_style=f"color: {COLORS[tone]}; font-weight: 650; font-size: {12 if compact else 13}px"
         if self.status_badge.styleSheet()!=status_style:self.status_badge.setStyleSheet(status_style)
         self.capture_info.setText(detail)
         self.capture_info.setVisible(True)
@@ -2227,9 +2250,9 @@ class LensWindow(QMainWindow):
         for row,hovered in normal_card_rows:
             presentation=self.shop_rows.presentation_for(row) if not hovered and not row.get('price') else None
             card_rows.append(({**row,'price':presentation,'_offer_context':'last_seen'} if presentation else row,hovered))
-        cached_rows=card_rows
-        displayed=[row for row,_ in card_rows]
-        active={item.game_id for row,_ in cached_rows if (item:=self.item_for(row))}
+        card_rows=self.card_sightings.distinct_offers(card_rows,self.item_for)
+        self.screen_card_count=len(card_rows)
+        active={item.game_id for row,_ in card_rows if (item:=self.item_for(row))}
         if self.catalog:
             if self.mode in ('live','screenshot') and not screen_old and self.prices_enabled:self.recent_items.observe(observations,self.catalog,now,active=active)
             else:self.recent_items.active=active
@@ -2253,13 +2276,14 @@ class LensWindow(QMainWindow):
         # the five-second age bucket changes; screen frames never rebuild cards.
         visible=[]
         references=[]
-        for row,hovered in cached_rows:
+        for row,hovered in card_rows:
             item=self.item_for(row)
             quote, standard = self.screen_quote(item, row)
             references.append((item, quote, standard))
             price=row.get('price') or {}
             visible.append((hovered,item.game_id if item else row.get('name'),row.get('tier'),
                             price.get('quantity'),price.get('mesos'),quote,standard,
+                            row.get('shop_page'),row.get('shop_slot'),row.get('_offer_context'),
                             bool(item and item.game_id in self.errors),
                             quote.cache_valid(now,self.ttl) if quote else False,
                             quote.fresh(now,self.ttl) if quote else False,
@@ -2275,20 +2299,14 @@ class LensWindow(QMainWindow):
             used = set()
             ordered = []
             if structure_changed:self.card_area.setProperty('suppressMotion',True)
-            if not displayed and not self.recent_items.rows_by_id:
+            if not card_rows and not self.recent_items.rows_by_id:
                 key = ("empty",self.mode,self.shop_open,self.capture_starting,self.catalog_error,self.catalog_loading,
                        self.reader.game_area is not None)
                 used.add(key)
                 if key not in self.card_views:self.card_views[key]=self.empty_card()
                 ordered.append(self.card_views[key])
-            shown=set();occurrences={}
-            for row,hovered in card_rows:
-                item=self.item_for(row)
-                identity=(hovered,item.game_id if item else row.get('name'))
-                occurrence=occurrences.get(identity,0);occurrences[identity]=occurrence+1
-                shown.add((*identity,occurrence))
             desired=[];occurrences={}
-            for row,hovered in cached_rows:
+            for row,hovered in card_rows:
                 item=self.item_for(row)
                 identity=(hovered,item.game_id if item else row.get('name'))
                 occurrence=occurrences.get(identity,0);occurrences[identity]=occurrence+1
@@ -2297,11 +2315,7 @@ class LensWindow(QMainWindow):
                           and not isinstance(card,EntryDetails) and not getattr(card,'selected_mode',False)}
             detail_replacements={key:card for key,card in self.card_views.items()
                                  if key not in desired and isinstance(card,EntryDetails) and card.entry.kind=='items'}
-            occurrences={}
-            for (row, hovered), (item, quote, standard) in zip(cached_rows, references):
-                identity=(hovered,item.game_id if item else row.get('name'))
-                occurrence=occurrences.get(identity,0);occurrences[identity]=occurrence+1
-                key=(*identity,occurrence)
+            for key, (row, hovered), (item, quote, standard) in zip(desired, card_rows, references):
                 data = dict(item=item, row=row, quote=quote, now=now, ttl=self.ttl,
                                   paused=self.mode == "paused" or not self.prices_enabled, old_capture=self.mode == "live" and screen_old,
                                   lookup_error=bool(item and item.game_id in self.errors), hovered=hovered,
@@ -2352,8 +2366,7 @@ class LensWindow(QMainWindow):
                         self.card_views[key]=card
                         card.set_selectable(not hovered and item is not None)
                 if not detailed and hasattr(card,'set_selectable'):card.set_selectable(not hovered and item is not None)
-                if key in shown:ordered.append(card)
-                else:card.hide()
+                ordered.append(card)
                 card.setProperty('gameItemId',item.game_id if item else None)
                 card.thumbnail.setVisible(item is not None)
                 if item:card.thumbnail.set_image(self.thumbnails.image(item.game_id))
@@ -2378,6 +2391,9 @@ class LensWindow(QMainWindow):
             # An empty wrapper must not reserve a cached size-hint while the
             # outgoing card waits for deferred deletion. History owns this space
             # as soon as the GUI grace expires, without a new game-area event.
+            if card_rows:
+                self.screen_heading.setText(f'On-screen items · {len(card_rows)}')
+            self.screen_heading.setVisible(bool(card_rows))
             self.card_list.setVisible(bool(ordered))
             self.card_area.setProperty('suppressMotion',False)
             self.card_area.complete()
@@ -2426,23 +2442,20 @@ class LensWindow(QMainWindow):
                 presentation_held=bool(presentation and not row.get('price'))
                 if presentation_held:
                     verdict=compare(item,presentation.get('quantity'),presentation.get('mesos'),quote,now,self.ttl)
-                if standard:
-                    ready_price = ready_price or quote.fresh(now, self.ttl)
-                    text = f"FM {mesos(quote.price)} • standard variant • {status}"
-                elif quote and quote.price is not None and quote.fresh(now, self.ttl):
-                    ready_price = True
-                    suffix = ("" if row.get('nameOnly') else "listing covered" if row.get("listing_old") and not presentation_held
-                              else "listing price unclear" if verdict.label == "Unreadable" else "")
-                    text = f"FM {mesos(quote.price)} • {suffix} • {status}"
-                    if not suffix:text = f"FM {mesos(quote.price)} • {status}"
-                    if verdict.label == "Thin data":
-                        text = f"FM {mesos(quote.price)} • few reports • {status}"
+                if quote and quote.price is not None and (standard or quote.fresh(now,self.ttl)):
+                    ready_price = ready_price or quote.fresh(now,self.ttl)
+                    text = listing_text(mesos(quote.price),status,
+                                        clean=bool(item and item.equipment and not item.cash),
+                                        standard=bool(standard),held=presentation_held,
+                                        old=row.get('listing_old'),name_only=row.get('nameOnly'),
+                                        verdict=verdict.label)
                 elif quote and quote.price is None:
                     text = self.missing_reference_text(item, row, quote)
                     if state in ("queued", "refreshing"):
                         text += " • " + state
                 elif quote:
-                    text = f"FM {mesos(quote.price)} • {status}"
+                    text = listing_text(mesos(quote.price),status,
+                                        clean=bool(item and item.equipment and not item.cash))
                 elif item:
                     text = "FM " + status if state else self.missing_reference_text(item,row)
                 else:
@@ -2474,9 +2487,9 @@ class LensWindow(QMainWindow):
             if quote and quote.price is not None:
                 fresh = quote.fresh(now, self.ttl)
                 ready_price = ready_price or fresh
-                variant = ' • standard variant' if standard else ''
+                variant = ' • standard variant' if standard else ' • clean' if item and item.equipment and not item.cash else ''
                 text = f"FM {mesos(quote.price)} mesos{variant} • {status}"
-                if fresh and quote.sample_count < 5:
+                if fresh and (quote.sample_count < 5 or quote.uncertain):
                     text += " • few reports"
             else:
                 text = self.missing_reference_text(item, found, quote) if quote or not state else "FM " + status
@@ -2632,7 +2645,7 @@ class LensWindow(QMainWindow):
             self.render()
 
     def about(self):
-        QMessageBox.information(self, APP_NAME, "Reads OS-shared pixels and draws this independent window.\n\nNo game hooks, memory, files, messages, input or packet access. Screenshots remain local.\n\nOCR: Minerva (MIT), pinned at 7e1aa7d. OCR model: ocrs, CC BY-SA 4.0. Catalog: OSMS Data Explorer. Prices: MesoWatch Classic World. Equipment uses the unscrolled reference.\n\nLupin downloads a shared daily market archive. Refresh market checks MesoWatch for a newer all-item reference. Search and overlays read the saved prices. Deal colors require enough recent sales.\n\nThe weekly usage count sends the week and a rotating random code after a live read of Classic World. Turn it off under Settings → General → Privacy.")
+        QMessageBox.information(self, APP_NAME, "Reads OS-shared pixels and draws this independent window.\n\nNo game hooks, memory, files, messages, input or packet access. Screenshots remain local.\n\nOCR: Minerva (MIT), pinned at 7e1aa7d. OCR model: ocrs, CC BY-SA 4.0. Catalog: OSMS Data Explorer. Prices: MesoWatch Classic World. Equipment uses the unscrolled reference.\n\nLupin checks MesoWatch at launch and every 30 minutes. Refresh market requests an earlier check. History and Top Movers use a shared daily archive. Search and overlays read the saved prices. Deal colors require enough recent sales.\n\nThe weekly usage count sends the week and a rotating random code after a live read of Classic World. Turn it off under Settings → General → Privacy.")
 
     def closeEvent(self, event):
         if self.closing:

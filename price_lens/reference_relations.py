@@ -74,3 +74,26 @@ def item_crafting_sources(store,entry,row):
                             name=title,subtitle=summary,detail=' · '.join(materials),icon=ingredients[0][0].icon,
                             tip='\n'.join([*notes,*materials,'Source: OSMS Data Explorer'])))
     return records
+
+
+def quest_order(entries, details):
+    """Order only explicit edges within one result set. Never infer links from titles."""
+    from graphlib import TopologicalSorter, CycleError
+    by_id = {entry.id:entry for entry in entries}
+    graph = TopologicalSorter()
+    for identity in by_id:
+        graph.add(identity)
+    for identity, (_, row) in details.items():
+        for requirement in row.get('requirements', []):
+            other = requirement.get('id')
+            if (requirement.get('type')=='quest' and requirement.get('state')==2
+                    and type(other) is int and other in by_id and other != identity):
+                graph.add(identity, other)
+        following = row.get('next_quest_id')
+        if type(following) is int and following in by_id and following != identity:
+            graph.add(following, identity)
+    try:
+        return [by_id[key] for key in graph.static_order()]
+    except CycleError:
+        # Some repeatable quests have circular links. Keep the normal level order.
+        return entries

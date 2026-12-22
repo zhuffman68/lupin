@@ -58,6 +58,22 @@ class WindowsDesktopCaptureTests(unittest.TestCase):
         self.assertFalse(self.first.windows);self.assertFalse(self.second.windows)
         self.assertIn('no longer available',self.errors[0])
 
+    def test_region_timer_stops_at_each_budget_and_pause(self):
+        self.capture.setScreen(self.first)
+        self.capture.active=True
+        self.capture.extra_grab=lambda screen: self.frames.append(screen)
+        for rate,count in ((15,1),(30,2),(60,5)):
+            self.capture.plan_pickups(rate)
+            self.frames.clear()
+            for _ in range(count):
+                self.assertTrue(self.capture.extra_timer.isActive())
+                self.capture.grab_pickup()
+            self.assertEqual(self.frames,[self.first]*count)
+            self.assertFalse(self.capture.extra_timer.isActive())
+        self.capture.plan_pickups(60)
+        self.capture.setPaused(True)
+        self.assertFalse(self.capture.extra_timer.isActive())
+
     def test_capture_rate_is_bounded(self):
         self.capture.setMaximumFrameRate(1000);self.assertEqual(self.capture.timer.interval(),100)
         self.capture.setMaximumFrameRate(1);self.assertEqual(self.capture.timer.interval(),1000)

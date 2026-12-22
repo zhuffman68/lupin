@@ -3,7 +3,7 @@
 //! missing strokes or use a previously observed name for another quantity.
 use super::{Message, message};
 
-const LETTERS: &[(char, &[u16])] = &[
+pub(super) const LETTERS: &[(char, &[u16])] = &[
     ('A', &[384, 240, 46, 33, 46, 240, 384]),
     ('B', &[511, 273, 273, 273, 283, 238]),
     ('C', &[126, 130, 257, 257, 257, 257, 130]),
@@ -23,6 +23,7 @@ const LETTERS: &[(char, &[u16])] = &[
     ('S', &[142, 265, 265, 273, 273, 242]),
     ('T', &[1, 1, 1, 511, 1, 1, 1]),
     ('U', &[255, 384, 256, 256, 256, 384, 255]),
+    ('V', &[1, 30, 240, 256, 240, 30, 1]),
     ('W', &[3, 62, 480, 448, 60, 3, 60, 448, 480, 62, 3]),
     ('X', &[387, 108, 24, 108, 387]),
     ('Y', &[3, 12, 496, 12, 3]),
@@ -52,6 +53,8 @@ const LETTERS: &[(char, &[u16])] = &[
     ('x', &[260, 220, 32, 476, 260]),
     ('y', &[1036, 1144, 896, 112, 12]),
     ('z', &[256, 452, 308, 284, 256]),
+    ('&', &[64, 432, 286, 313, 329, 198, 304, 256]),
+    (',', &[1792]),
     ('+', &[16, 16, 124, 16, 16]),
     ('(', &[508, 1539, 1024]),
     (')', &[1539, 508]),
@@ -91,6 +94,13 @@ pub(super) fn decode(mut ink: &[u16], category: &str, quantity: u32) -> Option<M
             .iter()
             .filter(|(_, shape)| ink.starts_with(shape))
             .max_by_key(|(_, shape)| shape.len())?;
+        // The single vertical stroke is shared by uppercase I and
+        // lowercase l. Only an initial capital is legal in this decoder.
+        let letter = if name.is_empty() && letter == 'l' {
+            'I'
+        } else {
+            letter
+        };
         if name.is_empty() && !letter.is_ascii_uppercase() {
             return None;
         }
@@ -98,7 +108,7 @@ pub(super) fn decode(mut ink: &[u16], category: &str, quantity: u32) -> Option<M
         // Single stems must be isolated from adjoining strokes.
         if columns.len() == 1
             && letter != '\''
-            && (gap == 0 || ink.first().is_some_and(|&v| v != 0))
+            && ((!name.is_empty() && gap == 0) || ink.first().is_some_and(|&v| v != 0))
         {
             return None;
         }
@@ -113,6 +123,25 @@ pub(super) fn decode(mut ink: &[u16], category: &str, quantity: u32) -> Option<M
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn new_initial_strokes_and_punctuation_preserve_the_receipt_name() {
+        for name in ["Ice", "Violet", "Ore & Ore", "Violet, Ore"] {
+            let mut row = Vec::new();
+            for ch in name.chars() {
+                if !row.is_empty() {
+                    row.push(0);
+                }
+                if ch == ' ' {
+                    row.extend([0; 3]);
+                    continue;
+                }
+                let glyph = if ch == 'I' { 'l' } else { ch };
+                row.extend_from_slice(LETTERS.iter().find(|(c, _)| *c == glyph).unwrap().1);
+            }
+            assert_eq!(decode(&row, "etc", 1).unwrap().item.unwrap().name, name);
+        }
+    }
+
     #[test]
     fn punctuation_and_item_digits_need_all_their_strokes() {
         let mut columns = Vec::new();
