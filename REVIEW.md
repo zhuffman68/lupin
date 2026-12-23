@@ -1,5 +1,5 @@
 # Database review · revision 3
-2026-12-23T14:59:37+00:00
+2026-12-23T23:45:42+00:00
 
 Of 84 released, damageable monsters, 63 have at least one item link and 19 have a measured item rate. Sparse tables may be intentional.
 
@@ -7,16 +7,16 @@ The publisher uses OSMS exports, Classic Maple Wiki open data and Lupin’s mark
 Map and monster checks compare reviewed identities. NPC inventory is reported without prices.
 Quest availability uses the reviewed pack and UTC schedule.
 
-- catalog · OK · last successful check 2026-12-23T14:59:37+00:00
-- items · OK · last successful check 2026-12-23T14:59:37+00:00
-- maps · OK · last successful check 2026-12-23T14:59:37+00:00
-- market · OK · last successful check 2026-12-23T14:59:37+00:00
-- monsters · OK · last successful check 2026-12-23T14:59:37+00:00
-- observations · OK · last successful check 2026-12-23T14:59:37+00:00
-- pack · OK · last successful check 2026-12-23T14:59:37+00:00
-- portals · OK · last successful check 2026-12-23T14:59:37+00:00
-- quests · OK · last successful check 2026-12-23T14:59:37+00:00
-- shops · OK · last successful check 2026-12-23T14:59:37+00:00
+- catalog · OK · last successful check 2026-12-23T23:45:42+00:00
+- items · OK · last successful check 2026-12-23T23:45:42+00:00
+- maps · OK · last successful check 2026-12-23T23:45:42+00:00
+- market · OK · last successful check 2026-12-23T23:45:42+00:00
+- monsters · OK · last successful check 2026-12-23T23:45:42+00:00
+- observations · OK · last successful check 2026-12-23T23:45:42+00:00
+- pack · OK · last successful check 2026-12-23T23:45:42+00:00
+- portals · OK · last successful check 2026-12-23T23:45:42+00:00
+- quests · OK · last successful check 2026-12-23T23:45:42+00:00
+- shops · OK · last successful check 2026-12-23T23:45:42+00:00
 
 ## Ambiguous shop items (31)
 
