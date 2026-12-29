@@ -455,7 +455,7 @@ class TrainingViews(QObject):
             QComboBox, QSpinBox {padding:3px 4px;font-size:11px;min-height:15px;}
             QSpinBox {background:#1b2330;color:#e4eaf3;border:1px solid #3b485c;border-radius:6px;}
             QLineEdit#inlineField {background:#1c2532;border:1px solid #303c4b;color:#c3cfdd;
-                font-size:11px;border-radius:5px;padding:4px 7px;}
+                font-size:11px;border-radius:5px;padding:4px 4px;}
             QLineEdit#inlineField:focus {border-color:#ae8c59;}
             QTableWidget#trainingRuns {background:transparent;border:none;}
             QTableWidget#trainingRuns::item {padding:0;border:none;}

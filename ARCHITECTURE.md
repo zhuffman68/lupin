@@ -1267,13 +1267,15 @@ same-category match exists. Normalize the resolved name before comparing
 observations, so its exact and uniquely clipped forms can confirm the same
 quantity. Otherwise the tracker retains the displayed name.
 The Training session header puts the rolling timer beside the tracking controls.
-Character, level, map and History share the row below. EXP and MESO use the same
+Character, level, Map label and Notes share the row below. The map field
+takes three quarters of the flexible space. The panel applies bundled Inter
+directly so its timer and map label retain the same metrics when displayed
+outside the main window. EXP and MESO use the same
 three columns, with larger session totals. Both mode places each raw EXP value
 below its corresponding percentage. A reserved notice row shows the active
 pause, warmup or coverage message. Additional current details are in its
 tooltip. The notice can change without moving the metric cards or controls.
-The three Show in game toggles stay visible above the inline Map label and
-Notes fields. The page fits the default window and the 460-pixel minimum width
+Overlay visibility is controlled per metric in Settings. The page fits the default window and the 460-pixel minimum width
 at the default height.
 
 All three cards align their heading, caption and value rows. The Items card

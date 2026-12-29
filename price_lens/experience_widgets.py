@@ -5,6 +5,7 @@ from pathlib import Path
 from PySide6.QtWidgets import (QFrame,QGridLayout,QHBoxLayout,
     QHeaderView,QLabel,QLineEdit,QPushButton,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget,QSizePolicy)
 from .domain import clipped_name
+from .fonts import interface_family
 from .motion import MotionLabel,RollingLabel,fade_away,reveal
 from .reference_widgets import thumbnail
 from .thumbnails import ItemImage, ThumbnailReveals, placeholder_icon, source_url
@@ -305,7 +306,7 @@ def metric_grid(figures, *, latest=None):
 
 def build(panel, outer):
     panel.setObjectName("experiencePage")
-    panel.setStyleSheet("""
+    panel.setStyleSheet(f"QWidget {{ font-family: '{interface_family()}'; }}" + """
         QWidget#experiencePage { background: transparent; }
         QFrame#trainingCard { background: #222b39; border: none; border-radius: 10px; }
         QWidget#latestPickup, QWidget#pickupReceipt { background: transparent; border: none; }
@@ -365,7 +366,7 @@ def build(panel, outer):
     layout.addLayout(clock)
 
     identity = QHBoxLayout()
-    identity.setContentsMargins(12, 0, 12, 0)
+    identity.setContentsMargins(6, 0, 6, 0)
     identity.setSpacing(4)
     panel.character = label('', 'expIdentity')
     panel.character.setWordWrap(False)
@@ -383,7 +384,7 @@ def build(panel, outer):
     panel.map_input.setPlaceholderText('Map label')
     panel.notes=QLineEdit()
     panel.notes.setMaxLength(240)
-    panel.notes.setPlaceholderText('Add notes…')
+    panel.notes.setPlaceholderText('Notes')
     panel.notes.setAccessibleName('Session notes')
     panel.notes.setToolTip('Weapon, party, buffs or other notes')
     for field in (panel.map_input,panel.notes):
@@ -392,7 +393,7 @@ def build(panel, outer):
         field.textEdited.connect(panel.edit_context)
     identity.addWidget(panel.character)
     identity.addWidget(panel.level_label)
-    identity.addWidget(panel.map_input,2)
+    identity.addWidget(panel.map_input,3)
     identity.addWidget(panel.notes,1)
     layout.addLayout(identity)
 

@@ -10,6 +10,12 @@ passed at widths 428, 492 and 524, covering 258 tile placements. The
 regression test additionally checks 30 grid changes across category and
 drop lists, including the clickable area of the last tile after scrolling.
 
+The expanded installed-app checks exposed platform-dependent font fallback
+on the standalone Training panel and insufficient space for a long map name.
+With bundled Inter and the wider map field, the 428-pixel Wine replay fit
+both the long Tree Dungeon label and the two-digit-hour timer without
+moving the controls.
+
 Both native readers and market helpers rebuilt. All 107 optimized Linux
 reader tests and the isolated X11 shortcut test passed. The three 1.0.12
 upgrade packages matched the signed manifest. See the [final installer
