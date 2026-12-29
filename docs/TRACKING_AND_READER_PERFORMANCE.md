@@ -5,6 +5,26 @@ remaining acceptance checks. It supplements [ARCHITECTURE.md](../ARCHITECTURE.md
 and [SHOP_RECOGNITION.md](SHOP_RECOGNITION.md); the latter remains authoritative
 for shop, inventory and NPC source proofs.
 
+## Inventory grid and bundle field — 2026-12-22
+
+The inventory source uses the measured spacing for each axis. Bright tab
+rounding is consistent between the native and Python readers. A fallback
+for mismatched hand positions uses a small patch around the pointer and
+requires a unique sample in both frames. The narrow-field form check uses
+the existing repeated-edge candidates. It adds no whole-display search.
+See [the verification log](../VERIFICATION.md) for the captured Add Item
+case and the separate generated flash tests.
+
+## Moved shop and Add Item — 2026-12-22
+
+The detector reuses the shop search image for partial-column checks.
+It examines up to eight candidates per side before the earlier footer
+fallback. Once the form is confirmed, the next frame checks that small
+rectangle first. A partial sighting has a 200 ms limit and must still
+show native controls and both rails. The canvas follows moving labels
+without sending new OCR or price requests. See [shop recognition](SHOP_RECOGNITION.md)
+and [verification](../VERIFICATION.md) for coverage and remaining limits.
+
 ## Adaptive capture and earlier receipt reads — 2026-12-20
 
 Training keeps full-frame delivery at ten per second. When the desktop

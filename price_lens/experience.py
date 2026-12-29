@@ -9,6 +9,7 @@ from pathlib import Path
 import sqlite3
 import time
 import uuid
+import zlib
 
 MAX_GAP = 5.0
 
@@ -88,6 +89,7 @@ class Run:
     items_picked_up: list[dict] | None = None
     pickup_gap_basis: str | None = None
     pickup_unconfirmed: int | None = None
+    session_id: str = ""
 
 
 class ExperienceTracker:
@@ -360,6 +362,8 @@ class SessionHistory:
         with self.connect() as db:
             db.execute("CREATE TABLE IF NOT EXISTS exp_sessions (id TEXT PRIMARY KEY, started REAL, payload TEXT NOT NULL)")
 
+            db.execute("CREATE TABLE IF NOT EXISTS training_series (id TEXT PRIMARY KEY, data BLOB NOT NULL)")
+
     @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=2)
@@ -375,11 +379,30 @@ class SessionHistory:
                        (run.id, run.started, json.dumps(asdict(run), allow_nan=False)))
             db.execute("DELETE FROM exp_sessions WHERE id IN (SELECT id FROM exp_sessions ORDER BY started DESC LIMIT -1 OFFSET 500)")
 
+            if getattr(run,'_timeline',None):
+                data=json.dumps(run._timeline,separators=(',',':'),allow_nan=False).encode()
+                db.execute("INSERT OR REPLACE INTO training_series VALUES (?,?)",(run.id,zlib.compress(data,1)))
+            db.execute("DELETE FROM training_series WHERE id NOT IN (SELECT id FROM exp_sessions)")
+
+    def details(self, ids):
+        if not ids:return []
+        with self.connect() as db:
+            sql = ("SELECT payload, data FROM exp_sessions LEFT JOIN training_series USING(id) "
+                   "WHERE id IN ("+','.join('?'*len(ids))+") ORDER BY started")
+            return [(json.loads(payload),json.loads(zlib.decompress(data)) if data else None)
+                    for payload,data in db.execute(sql,ids)]
+
     def rows(self, *, include_items=True):
         payload = 'payload' if include_items else "json_remove(payload, '$.items_picked_up')"
         with self.connect() as db:
             rows = db.execute(f"SELECT {payload} FROM exp_sessions ORDER BY started DESC").fetchall()
         return [json.loads(row[0]) for row in rows]
+
+    def item_rows(self,ids):
+        if not ids:return []
+        with self.connect() as db:
+            return [json.loads(payload) for payload, in db.execute(
+                'SELECT payload FROM exp_sessions WHERE id IN ('+','.join('?'*len(ids))+')',ids)]
 
     def pickups(self, run_id):
         with self.connect() as db:
@@ -397,7 +420,7 @@ class SessionHistory:
                        (name, identity_key, name))
 
     def export(self, path):
-        fields = [field for field in Run.__dataclass_fields__ if field!='identity_key']
+        fields = [field for field in Run.__dataclass_fields__ if field not in ('identity_key','session_id')]
         with Path(path).open("w", newline="", encoding="utf-8-sig") as stream:
             writer = csv.DictWriter(stream, fieldnames=fields)
             writer.writeheader()

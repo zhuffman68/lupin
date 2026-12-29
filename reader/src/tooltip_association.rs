@@ -46,6 +46,22 @@ pub struct Selector {
     pair: Option<PairBinding>,
 }
 
+/// Column gutters are four logical pixels wide, row gutters only two.
+/// Round absolute endpoints once so fractional scales cannot accumulate drift.
+fn inventory_slot(source: BoxRect, scale: f32, px: i32, py: i32) -> Option<BoxRect> {
+    let lane = |origin: u32, point: i32, start, pitch, count| {
+        (0..count).find_map(|i| {
+            let logical = start + pitch * i;
+            let lo = origin + (logical as f32 * scale).round() as u32;
+            let hi = origin + ((logical + 32) as f32 * scale).round() as u32;
+            (point >= lo as i32 && point < hi as i32).then_some((lo, hi - lo))
+        })
+    };
+    let (x, w) = lane(source.x, px, 7, 36, 5)?;
+    let (y, h) = lane(source.y, py, 48, 34, 6)?;
+    Some(BoxRect { x, y, w, h })
+}
+
 fn header_guard(frame: &Frame, r: BoxRect, s: f32) -> Vec<u8> {
     let h = (45.0 * s).round() as u32;
     (r.y..(r.y + h).min(frame.height))
@@ -600,26 +616,7 @@ impl Selector {
         if self.pair.as_ref().is_some_and(|pair| pair.scope != scope || pair.source != inv.rect) {
             self.pair = None;
         }
-        let gx = inv.rect.x + (7.0 * s).round() as u32;
-        let gy = inv.rect.y + (47.0 * s).round() as u32;
-        let pitch = 36.0 * s;
-        let (dx, dy) = (px - gx as i32, py - gy as i32);
-        let valid = dx >= 0
-            && dy >= 0
-            && (dx as f32) < pitch * 5.0
-            && (dy as f32) < pitch * 6.0
-            && (dx as f32) % pitch < 32.0 * s
-            && (dy as f32) % pitch < 32.0 * s;
-        let slot = if valid {
-            Some(BoxRect {
-                x: gx + ((dx as f32 / pitch).floor() * pitch).round() as u32,
-                y: gy + ((dy as f32 / pitch).floor() * pitch).round() as u32,
-                w: (32.0 * s).round() as u32,
-                h: (32.0 * s).round() as u32,
-            })
-        } else {
-            None
-        };
+        let slot = inventory_slot(inv.rect, s, px, py);
         let context = format!(
             "{}:{}:{}:{}:{}:{}:{}:{}:{}",
             origin.x,
@@ -979,6 +976,29 @@ mod tests {
         assert_eq!(current.metadata["cursor"]["width"], 32);
         assert_eq!(current.metadata["cursor"]["height"], 37);
         assert_eq!(current.metadata["cursor"]["y"], capture.pointer.y - 7);
+    }
+
+    #[test]
+    fn inventory_rows_use_their_own_pitch_and_reject_gutters() {
+        for scale in INVENTORY_SCALES {
+            let px = |logical: u32| (logical as f32 * scale).round() as u32;
+            let source = BoxRect { x: 83, y: 57, w: px(207), h: px(285) };
+            for row in [48, 82, 116, 150, 184, 218] {
+                for col in [7, 43, 79, 115, 151] {
+                    let left = source.x + px(col);
+                    let top = source.y + px(row);
+                    let right = source.x + px(col + 32);
+                    let bottom = source.y + px(row + 32);
+                    let expected = BoxRect { x: left, y: top, w: right-left, h: bottom-top };
+                    let at = |x,y| inventory_slot(source,scale,x as i32,y as i32);
+                    assert_eq!(at(left,top),Some(expected));
+                    assert_eq!(at(right-1,bottom-1),Some(expected));
+                    assert_eq!(at(left,bottom),None);
+                    assert_eq!(at(right,top),None);
+                    assert_eq!(at(left,top-1),None);
+                }
+            }
+        }
     }
 
     #[test]

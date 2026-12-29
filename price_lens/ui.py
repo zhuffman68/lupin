@@ -363,22 +363,14 @@ class LensWindow(QMainWindow):
         self.recent_items.bind_page(self.scroll)
         self.exp_panel = ExperiencePanel(data_directory()/"exp-sessions.sqlite", parent=self, pickup_media=self.image_cache)
         self.exp_panel.journal_store=self.reference.store
+        self.exp_panel.market_quote=self.service.cached
+        self.exp_panel.overlay_pace=self.settings.value('tracking-overlay-pace','recent')
         if hasattr(self.reader,'metrics'):self.exp_panel.metrics=self.reader.metrics
         if hasattr(self.reader,'pickup_status'):self.reader.pickup_status.connect(self.exp_panel.set_pickup_issue)
         self.exp_panel.tracking_epoch_changed.connect(lambda epoch:setattr(self.reader,'tracking_epoch',epoch))
         self.reader.tracking_epoch=self.exp_panel.tracking_epoch
         self.exp_panel.enabled_changed.connect(self.set_exp_enabled)
         self.exp_panel.changed.connect(self.on_experience_changed)
-        self.exp_panel.overlay_changed.connect(self.set_exp_overlay)
-        self.exp_panel.meso_overlay_changed.connect(self.set_meso_overlay)
-        self.exp_panel.overlay_check.blockSignals(True)
-        self.exp_panel.overlay_check.setChecked(self.exp_overlay)
-        self.exp_panel.overlay_check.blockSignals(False)
-        self.exp_panel.meso_overlay_check.blockSignals(True)
-        self.exp_panel.meso_overlay_check.setChecked(self.meso_overlay)
-        self.exp_panel.meso_overlay_check.blockSignals(False)
-        self.exp_panel.pickup_overlay_check.setChecked(self.pickup_overlay)
-        self.exp_panel.pickup_overlay_changed.connect(self.set_pickup_overlay)
         self.tabs = AnimatedTabs()
         self.prices_page = QWidget()
         self.prices_page.setProperty('motionLayoutBoundary',True)
@@ -444,6 +436,7 @@ class LensWindow(QMainWindow):
         self.exp_scroll.setWidgetResizable(True)
         self.exp_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.exp_scroll.setWidget(self.exp_panel)
+        self.exp_panel.views.bind_viewport(self.exp_scroll.viewport())
         self.exp_tab_index = self.tabs.addTab(self.exp_scroll, "Training")
         self.exp_panel.set_presentation_active(False)
         self.database_panel=DatabasePanel(self.reference,data_directory()/'reference-images-v1',self,media=self.image_cache)
@@ -982,25 +975,24 @@ class LensWindow(QMainWindow):
     def set_exp_overlay(self, enabled):
         self.exp_overlay = enabled
         self.settings.setValue("exp-overlay", enabled)
-        for widget in (self.exp_panel.overlay_check,getattr(self,'exp_overlay_check',None)):
-            if widget is not None:
-                widget.blockSignals(True);widget.setChecked(enabled);widget.blockSignals(False)
+        widget=getattr(self,'exp_overlay_check',None)
+        if widget is not None:
+            with QSignalBlocker(widget):widget.setChecked(enabled)
         self.render()
 
     def set_meso_overlay(self,enabled):
         self.meso_overlay=enabled;self.settings.setValue('meso-overlay',enabled)
-        for widget in (self.exp_panel.meso_overlay_check,getattr(self,'meso_overlay_check',None)):
-            if widget is not None:
-                widget.blockSignals(True);widget.setChecked(enabled);widget.blockSignals(False)
+        widget=getattr(self,'meso_overlay_check',None)
+        if widget is not None:
+            with QSignalBlocker(widget):widget.setChecked(enabled)
         self.render()
 
     def set_pickup_overlay(self, enabled):
         self.pickup_overlay = enabled
         self.settings.setValue('pickup-overlay', enabled)
-        for widget in (self.exp_panel.pickup_overlay_check, getattr(self, 'pickup_overlay_check', None)):
-            if widget is not None:
-                with QSignalBlocker(widget):
-                    widget.setChecked(enabled)
+        widget=getattr(self,'pickup_overlay_check',None)
+        if widget is not None:
+            with QSignalBlocker(widget):widget.setChecked(enabled)
         self.render()
 
     def on_pickup_overlay_image(self):
@@ -1015,6 +1007,11 @@ class LensWindow(QMainWindow):
     def on_experience_changed(self):
         self.sync_tracking_reader()
         self.draw_labels(time.time(), time.time()-self.last_screen > 3)
+
+    def set_overlay_pace(self, mode):
+        self.exp_panel.overlay_pace=mode
+        self.settings.setValue('tracking-overlay-pace',mode)
+        self.on_experience_changed()
 
     def set_exp_display(self, mode):
         self.exp_display = mode
@@ -2093,6 +2090,7 @@ class LensWindow(QMainWindow):
             generation=(snapshot.meta or {}).get('checked_at') if snapshot else None
             if self.catalog and generation is not None and generation!=self.quote_generation:
                 self.quote_generation=generation
+                self.exp_panel.views.reprice()
                 selected=self.search_panel.selected
                 identities=set(self.quotes)
                 identities.update(item.game_id for row in self.rows+([self.tooltip_result] if self.tooltip_result else [])

@@ -137,6 +137,7 @@ class AnnotationWindow(QWidget):
                 if supplied.get('kind') == 'tracking':
                     row['raw_gain'] = supplied.get('raw_gain', '')
                     row['raw_hour'] = supplied.get('raw_hour', '')
+                    row['average'] = supplied.get('average')
                 # This is a verified add-item form, not an ordinary native
                 # description. Omission must clear it on reused shop rows.
                 row['shop_entry']=supplied.get('shop_entry')
@@ -448,6 +449,14 @@ class AnnotationWindow(QWidget):
         animation.finished.connect(lambda:row.update(_text_fade=None))
         animation.start()
 
+    def update_moving_overlap(self, row):
+        if row.get("kind") != "shop" or not row.get("shop_entry") or row.get("_fading_out"):
+            return
+        target = self.shop_entry_alpha(row)
+        if row.get("_target_alpha") != target:
+            row["_target_alpha"] = target
+            self.fade(row, target)
+
     def animate_position(self, row, start, target):
         old = row.get("_move")
         if old is not None:
@@ -467,11 +476,13 @@ class AnnotationWindow(QWidget):
         def changed(value):
             before = self.label_rect(row, QCursor.pos())
             row["_draw_pos"] = value
+            self.update_moving_overlap(row)
             self.invalidate_row(row, before)
 
         def finished():
             if row.get("_move") is animation:
                 row["_move"] = None
+                self.update_moving_overlap(row)
                 if not any(active.get('_move') for active in self.rows):
                     self.report_layout()
             animation.deleteLater()
@@ -655,7 +666,11 @@ class AnnotationWindow(QWidget):
         gain=metrics[0].removesuffix('%')
         basis=row.get('compact_note') or row.get('basis','')
         header=' · '.join(filter(None,(basis.replace('EXP unreadable','Unreadable'),row.get('raw_gain',''))))
-        return dict(gain=gain,unit=unit,minute=metrics[1]+'/min',hour=metrics[2]+'/hr',
+        minute,hour=metrics[1]+'/min',metrics[2]+'/hr'
+        if row.get('average') is not None:
+            minute='5m '+metrics[2].removesuffix(' EXP')
+            hour='Avg '+row['average']
+        return dict(gain=gain,unit=unit,minute=minute,hour=hour,
                     detail=row.get('footer',''),basis=basis,header=header,context=row.get('clock',''),
                     raw_hour=row.get('raw_hour',''))
 

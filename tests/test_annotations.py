@@ -234,6 +234,18 @@ class AnnotationMotionTests(unittest.TestCase):
         QTest.qWait(150);self.assertEqual(active['_alpha'],1)
         self.assertFalse(self.window.retiring)
 
+    def test_moving_labels_recheck_overlap_without_another_command(self):
+        from PySide6.QtTest import QTest
+        shop=dict(x=30,y=90,name='Hat',key='shop:1:1',kind='shop',text='FM 1,000',
+                  animate_move=True,shop_entry=[420,60,232,139])
+        for x,opacity in ((30,1.0),(410,.35),(30,1.0)):
+            self.window.read_command(json.dumps({**self.command,'rows':[{**shop,'x':x}]}))
+            row=self.window.rows[0]
+            QTest.qWait(270)
+            self.assertEqual(row['_target_alpha'],opacity)
+            self.assertEqual(row['_alpha'],opacity)
+            self.assertEqual(row['_alpha'],self.window.shop_entry_alpha(row))
+
     def test_invalid_add_item_geometry_cannot_dim_a_shop_label(self):
         shop=dict(x=120,y=90,name='Hat',key='shop:1:1',kind='shop',text='FM 1,000')
         for form in (None,[],[100,80,-1,50],[100,80,200,0],[100,80,'200',50]):

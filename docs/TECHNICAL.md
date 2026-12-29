@@ -107,10 +107,47 @@ price validity. Private caches and fetched images are not packaged.
 
 ## Tracking
 
-**History → Compare maps** groups measured runs by character, level and map.
-It uses the median of each run’s rate and shows the number of runs and
-total measured time. Hover a session to see its eligibility. Legacy wallet
-changes never enter the pickup rate.
+The Training dashboard shows session gain, average per hour and recent
+pace per hour together. Average uses the entire run and Recent uses up to
+five measured minutes. Edit the map label or notes directly beside the
+character. Hover ETA to compare the recent estimate with the session
+estimate and projected level-up time. **Settings → Tracking** controls
+all three in-game overlays independently. Select five-minute rates, session
+rates or both hourly rates. In Both, 5m and Avg share the usual space
+and an arrow compares recent pace with the average. Per-minute rates
+remain on the single-basis overlays.
+
+The dashboard graph follows the live run or up to ten recent saved runs
+when idle. Choose EXP, EXP %, Meso or Items, then Per hour or Total.
+Select a specific receipt in Items to isolate its curve. Hover or use the
+arrow keys to inspect points. A dashed line marks the average on hourly
+graphs. Vertical markers indicate map and level changes. Best 5m is the
+highest hourly pace sustained over a measured five-minute window.
+
+Expand **Loot value and target** to choose an item by name and a goal.
+The time estimate uses confirmed pickups since Start. **View all** on
+the Items card opens the same inline section.
+
+Loot estimates use current local prices, including for old runs. Choose
+Market or NPC to see alternative sale estimates. The pickup list shows stack
+values. Direct meso gains stay separate. Combined per hour includes direct
+mesos and the priced portion of loot before expenses. Unresolved, cash and
+per-set items are excluded. Market estimates require a fresh matching
+unscrolled reference. NPC estimates use the catalog sell-back field.
+
+**Training history** groups map segments for new runs and keeps older records
+separate. Choose a character and local calendar period. Select **Trends** to graph
+runs from oldest to newest. Hourly summaries divide total gain by total
+measured time for each metric. Open a run for a graph or select an
+individual map within it. Older runs have totals only. CSV still exports
+all saved segments and excludes timeline data.
+
+**Compare maps** ranks median hourly rates by character, level and map.
+A named segment needs five measured minutes and at least 90% measured
+time. Older records without an active clock require uninterrupted readings.
+A level change excludes the segment. Meso comparisons require five minutes
+on the pickup clock and exclude legacy wallet changes. Select a map for
+the qualifying runs, median, best rate and common pickups.
 
 EXP/meso tracking starts stopped on every launch. Start explicitly enables it;
 Pause holds the session and its displayed pace; Stop and save ends it. Starting a
@@ -150,25 +187,24 @@ how many drops were missed.
 A separate lightweight worker reads only the pickup crop, so shop OCR cannot
 hold up its queue. Per-line position and visual evidence follow scrolling and
 fading. EXP and party messages also anchor the log. The **Items** panel shows
-the session's unit total and latest pickup. **View pickups** opens an alphabetical
+the session's unit total and latest pickup. **View all** reveals an alphabetical
 breakdown by name, inventory category and quantity. It keeps ambiguous clipped
-names as displayed. In History,
-select a saved map segment and choose **Items picked up** to see that segment's
-breakdown. CSV includes the total and the item list in the segment's row. Each
+names as displayed. Expand Training history and select a run or map
+segment to see the corresponding breakdown below the list. CSV includes the total and the item list in the segment's row. Each
 breakdown can list up to 512 different name/category pairs, and the total
 includes any extra units. The receipt supplies the item, category and quantity.
 Both the work queue and arrival history are bounded, and Stop releases the worker.
 
 EXP and MESO have separate visibility checkboxes. Their compact overlays stack
 beside the bottom-left HUD, narrowing before using the above-HUD fallback. Native
-locator pixels stay clear. The page states the five-minute rate basis once;
-paused, warmup, checking and hidden states remain distinct from accepted values.
+locator pixels stay clear. Hover Recent for its five-minute basis.
+Paused, warmup, checking and hidden states remain distinct from accepted values.
 The EXP overlay shows ETA below the cumulative gain and adds raw EXP per hour
 in Percent and Both modes. The meso overlay shows Paused immediately and Log
 covered after one second of obstruction. The Training tab carries pickup
 reader diagnostics.
 
-The optional item overlay and local **History → Drop journal** use the
+The optional item overlay and local **Training history → Drop journal** use the
 same confirmed receipts. A suggested source is not evidence of a kill
 or a drop probability. **Connection details** can retain a short pickup
 replay in memory when explicitly enabled. Only **Save locally** exports

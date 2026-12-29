@@ -45,6 +45,14 @@ def _exposed_form_structure(image,rect,exclude):
     return True
 
 
+def _field_paper(colors, index):
+    white=(colors.min(axis=2)>=220)&(colors.max(axis=2)-colors.min(axis=2)<45)
+    if index!=2:return white
+    # With "Sell in bundle" unchecked, the last field is disabled.
+    disabled=np.all(np.abs(colors-(201,207,212))<=9,axis=2)
+    return white|disabled
+
+
 def _form_controls(image,rect,exclude,inputs,buttons):
     if any(cue is False for cue in buttons):return False
     if not any(cue is True for cue in inputs) and not all(cue is None for cue in inputs):return False
@@ -54,15 +62,25 @@ def _form_controls(image,rect,exclude,inputs,buttons):
     return _exposed_form_structure(image,rect,exclude)
 
 
-def _search_area(image,shop):
+def _search_area(image,shop,exclude=()):
     scale=max(.65,min(2.1,shop.width()/199))
     # A form may touch the far end of a 350-pixel label, or just its first/last
     # row. Include the complete form beyond that intersection to read controls.
-    roi=shop.adjusted(-round(20*scale),-round(160*scale),round(606*scale),round(160*scale)).intersected(image.rect())
+    roi=shop.adjusted(-round(20*scale),-round(160*scale),round(606*scale),round(160*scale))
+    # The canvas clamps prices at the right edge. A label can end up
+    # left of its shop, especially at reduced game scales. Include one
+    # form either side of the actual price column, still local to the list.
+    for box in exclude:
+        if (box.bottom()<shop.top() or box.top()>shop.bottom()
+                or box.left()>shop.right()+round(80*scale)
+                or box.right()<shop.right()-round(30*scale)):continue
+        roi.setLeft(min(roi.left(),max(shop.right()-round(720*scale),box.left()-round(232*scale))))
+        roi.setRight(max(roi.right(),min(shop.right()+round(850*scale),box.right()+round(232*scale))))
+    roi=roi.intersected(image.rect())
     return roi if not roi.isEmpty() and roi.width()*roi.height()<=2_500_000 else None
 
 
-def price_entry_dialog(image,shop,exclude=(),*,recover_fragments=False):
+def price_entry_dialog(image,shop,exclude=(),*,recover_fragments=False,search_labels=()):
     """Require native form structure and exposed controls or proven own occlusion.
 
     All evidence comes from exposed pixels beside an independently known shop.
@@ -70,7 +88,7 @@ def price_entry_dialog(image,shop,exclude=(),*,recover_fragments=False):
     """
     if image is None or image.isNull() or not isinstance(shop,QRect) or shop.isEmpty():return None
     scale=max(.65,min(2.1,shop.width()/199))
-    roi=_search_area(image,shop)
+    roi=_search_area(image,shop,exclude or search_labels)
     if roi is None:return None
     patch=image.copy(roi).convertToFormat(QImage.Format.Format_RGBA8888)
     rgb=np.frombuffer(patch.constBits(),dtype=np.uint8).reshape(patch.height(),patch.bytesPerLine())
@@ -111,21 +129,120 @@ def price_entry_dialog(image,shop,exclude=(),*,recover_fragments=False):
             if third is None:continue
             rect=QRect(roi.x()+left-round(6*s),roi.y()+top-round(27*s),round(232*s),round(139*s))
             if not image.rect().contains(rect):continue
+            # Do not anchor the frame to the edge of a mask cutting through
+            # its pink column. Recover the true origin from the exposed side.
+            if exclude and left and not visible[top:first[3]+1,left-1].any():continue
             def at(x,y,w,h):return QRect(rect.x()+round(x*s),rect.y()+round(y*s),round(w*s),round(h*s))
             if not evidence(at(5,4,220,13),neutral,minimum=round(30*s*s),fraction=.6):continue
-            inputs=[evidence(at(118,29+20*i,104,12),neutral,minimum=round(30*s*s),fraction=.75,control=True) for i in range(3)]
+            inputs=[evidence(at(118,29+20*i,104,12),lambda a:_field_paper(a,i),minimum=round(30*s*s),fraction=.75,control=True) for i in range(3)]
             buttons=[evidence(at(x,118,40,12),orange,minimum=round(20*s*s),fraction=.35,control=True) for x in (132,182)]
             if not _form_controls(image,rect,exclude,inputs,buttons):continue
             if not evidence(rect.adjusted(round(4*s),round(4*s),-round(4*s),-round(4*s)),
                             lambda colors:(colors.max(axis=2)>=190)&(colors.max(axis=2)-colors.min(axis=2)<90),
                             minimum=round(180*s*s),fraction=.6):continue
             return rect
+    if exclude and not visible.all():
+        # The form can open under several prices at once. Neither the shop
+        # origin nor a previous sighting gives its position on this frame.
+        found=_exposed_side(image,shop,exclude,roi,rgb,visible,pink)
+        if found is not None:return found
     if recover_fragments and exclude:
         return _form_from_footer(image,shop,exclude,None,raster=(roi,rgb,visible,pink))
     return None
 
 
-def _native_form_rails(rgb,visible,rect):
+def _exposed_side(image,shop,exclude,roi,rgb,visible,pink):
+    """Find a native column beside the label stack, never through our pixels."""
+    scale=max(.65,min(2.1,shop.width()/199))
+    w,h=round(232*scale),round(139*scale)
+    pitch=round(20*scale)
+    if roi.width()<w or roi.height()<h:return None
+    # Each field ends with a black vertical stroke, white paper to its
+    # left and lighter trim to its right. Sample the same exposed edge on
+    # all three fields before examining any individual proposed rectangle.
+    gap=max(1,round(2*scale))
+    edge=((rgb[:,gap:-gap,1]<65)&(rgb[:,:-2*gap,1]>=196)&(rgb[:,2*gap:,1]>140)
+          &visible[:,gap:-gap]&visible[:,:-2*gap]&visible[:,2*gap:])
+    repeated=edge[:-2*pitch]&edge[pitch:-pitch]&edge[2*pitch:]
+    columns=np.flatnonzero(repeated.sum(0)>=max(5,round(9*scale)))
+    # Bound refinements even on a noisy background.
+    budget=8
+    for column in columns[:12]:
+        for top,end in _runs(np.flatnonzero(repeated[:,column]),gap=1)[:6]:
+            if not 8*scale<=end-top+1<=19*scale:continue
+            if budget<=0:break
+            budget-=1
+            left=column+gap-round(224*scale)
+            y=top-round(28*scale)
+            for dx in (0,-1,1,-2,2):
+                for dy in (0,-1,1,-2,2):
+                    rect=QRect(left+dx,y+dy,w,h)
+                    if not _native_form_rails(rgb,visible,rect,outlined=True):continue
+                    candidate=rect.translated(roi.topLeft())
+                    if _known_form_present(image,candidate,exclude,allow_hidden_labels=True,outlined=True):
+                        return candidate
+
+    # For a stack over the fields, the exposed ends of all three pink
+    # strips may be narrower than an ordinary label. Require the caption,
+    # connected frame, and noncontradictory controls as independent proof.
+    aligned=pink[:-2*pitch]&pink[pitch:-pitch]&pink[2*pitch:]
+    bands=_runs(np.flatnonzero(aligned.sum(1)>=max(6,round(8*scale))),gap=round(8*scale))
+    budget=8
+    for top,end in bands[:8]:
+        if not 7*scale<=end-top+1<=20*scale:continue
+        runs=_runs(np.flatnonzero(aligned[top:end+1].sum(0)>=(end-top+1)*.22),gap=round(3*scale))
+        for start,stop in runs[:8]:
+            if not 12*scale<=stop-start+1<=114*scale:continue
+            if budget<=0:return None
+            budget-=1
+            x=start-round(6*scale);y=top-round(28*scale)
+            for dx,dy in ((0,0),(-1,0),(1,0),(0,-1),(0,1),(-1,-1),(1,-1),(-1,1),(1,1)):
+                rect=QRect(x+dx,y+dy,w,h).translated(roi.topLeft())
+                if not roi.contains(rect):continue
+                if (_exposed_form_structure(image,rect,exclude)
+                        and _known_form_present(image,rect,exclude,require_caption_ink=True)):
+                    return rect
+    return None
+
+
+def _outlined_inputs(rgb,visible,rect):
+    """A footer or three plain white blocks cannot replace hidden labels."""
+    scale=rect.width()/232
+    x=rect.x()+round(222*scale)
+    width=max(8,round(12*scale))
+    for i in range(3):
+        y=rect.y()+round((27+20*i)*scale)
+        lines=slice(y-1,y+max(2,round(2*scale)))
+        region=lines,slice(x-width,x)
+        if not ((visible[region]&(rgb[region].max(2)<80)).sum(1)>=width*.8).any():return False
+    return True
+
+
+def _field_corners(rgb,visible,scale):
+    """Check the exposed ends of all three boxes under wide price labels.
+
+    The caller separately verifies both footer buttons and both rails.
+    Each corner needs a black cap, light interior and a vertical boundary
+    against the form paper. Every sampled pixel must be outside our labels.
+    """
+    x=round(224*scale)
+    depth=max(3,round(4*scale))
+    for i in range(3):
+        y=round((27+20*i)*scale)
+        strip=slice(x-depth-1,x-1)
+        for pos in (y,round((43+20*i)*scale)):
+            band=slice(pos-1,pos+max(2,round(2*scale)))
+            ink=(rgb[band,strip].max(2)<75)&visible[band,strip]
+            if not ink.all(1).any():return False
+        middle=slice(y+round(3*scale),y+round(13*scale))
+        if not visible[middle,strip].all() or not _field_paper(rgb[middle,strip],i).all():return False
+        outer=x+round(2*scale)
+        if not (visible[middle,x]&visible[middle,outer]
+                &(rgb[middle,x].max(1)<75)&(rgb[middle,outer].min(1)>195)).all():return False
+    return True
+
+
+def _native_form_rails(rgb,visible,rect,*,outlined=False):
     """Expose both measured dark/white/dark rails; owned paint is never proof."""
     s=rect.width()/232
     if (not QRect(0,0,rgb.shape[1],rgb.shape[0]).contains(rect)
@@ -140,8 +257,8 @@ def _native_form_rails(rgb,visible,rect):
     bottom=[rect.bottom()-offset for offset in offsets]
     ys=np.arange(rect.top()+round(18*s),rect.bottom()-round(6*s))
     xs=np.arange(rect.left()+round(6*s),rect.right()-round(6*s))
-    for colors,shown in ((rgb[ys[:,None],right],visible[ys[:,None],right]),
-                         (rgb[bottom,xs[:,None]],visible[bottom,xs[:,None]])):
+    for vertical,colors,shown in ((True,rgb[ys[:,None],right],visible[ys[:,None],right]),
+                                  (False,rgb[bottom,xs[:,None]],visible[bottom,xs[:,None]])):
         known=shown.all(axis=1)
         if int(known.sum())<minimum:return False
         middle=colors[:,2,:];a=np.minimum(colors[:,0,:].max(1),colors[:,1,:].max(1));b=colors[:,3,:]
@@ -150,11 +267,20 @@ def _native_form_rails(rgb,visible,rect):
         # Downsampling the three native strokes below 1x can omit the inner
         # dark pixel. The outer white/dark edge must still survive on both rails.
         if s>=1:contrast&=middle.max(1)-a>=35
-        if int((white&contrast&known).sum())<int(known.sum())*.7:return False
+        if int((white&contrast&known).sum())>=int(known.sum())*.7:continue
+        if not outlined or s>=1:return False
+        # At 75% nearest-neighbour sampling can drop the white stroke.
+        # Require the specific remaining paper/double rail and footer bevel.
+        high=colors.max(2);low=colors.min(2)
+        if vertical:
+            pair=(low[:,1]>=205)&(high[:,2]<170)&(high[:,3]<170)
+        else:
+            pair=(high[:,1]<170)&(low[:,2]>=180)&(high[:,3]<170)
+        if (pair&known).sum()<known.sum()*.7:return False
     return True
 
 
-def _known_form_present(image,rect,exclude,*,allow_hidden_labels=False,complete_controls=False,require_caption_ink=False):
+def _known_form_present(image,rect,exclude,*,allow_hidden_labels=False,complete_controls=False,require_caption_ink=False,outlined=False,partial=False):
     """Recheck a measured form when a cursor fragments one label's colour run."""
     if image is None or image.isNull() or not image.rect().contains(rect):return False
     s=rect.width()/232
@@ -169,7 +295,7 @@ def _known_form_present(image,rect,exclude,*,allow_hidden_labels=False,complete_
     def check(x,y,w,h,predicate,fraction,control=False):
         yy=slice(round(y*s),round((y+h)*s));xx=slice(round(x*s),round((x+w)*s))
         exposed=visible[yy,xx];colors=rgb[yy,xx];count=int(exposed.sum())
-        if control and count<max(12,round(20*s*s),exposed.size*.2):return None
+        if control and count<max(12,round(20*s*s),exposed.size*(.08 if outlined else .2)):return None
         return count>=max(12,round(20*s*s)) and int((predicate(colors)&exposed).sum())>=count*fraction
     pink=lambda a:(a[:,:,0]>=150)&(a[:,:,0]-a[:,:,1]>=35)&(a[:,:,2]-a[:,:,1]>=15)&(a[:,:,2]<=220)
     white=lambda a:(a.min(axis=2)>=220)&(a.max(axis=2)-a.min(axis=2)<45)
@@ -177,22 +303,40 @@ def _known_form_present(image,rect,exclude,*,allow_hidden_labels=False,complete_
     caption=check(5,4,220,13,white,.6)
     if require_caption_ink and (not check(6,5,79,13,white,.55)
             or not check(6,5,79,13,lambda rgb:rgb.max(2)<150,.025)):return False
-    inputs=[check(118,29+20*i,104,12,white,.75,control=True) for i in range(3)]
+    inputs=[check(118,29+20*i,104,12,lambda a:_field_paper(a,i),.75,control=True) for i in range(3)]
     buttons=[check(x,118,40,12,orange,.35,control=True) for x in (132,182)]
     labels=[check(6,27+20*i,108,16,pink,.25,control=allow_hidden_labels) for i in range(3)]
+    if partial:
+        # Only a short interruption at an already verified location. Covered
+        # controls may be unknown. Missing or conflicting pixels never count.
+        return (not visible.all() and not any(v is False for v in (*labels,*inputs,*buttons))
+                and any(labels) and sum(v is True for v in inputs)>=2 and any(buttons)
+                and _native_form_rails(rgb,visible,QRect(0,0,rect.width(),rect.height())))
     if complete_controls:
         return bool(caption and all(value is True for value in (*labels,*inputs,*buttons)))
     if caption and all(value is True for value in labels):
         if _form_controls(image,rect,exclude,inputs,buttons):return True
         if not allow_hidden_labels:return False
     if not allow_hidden_labels or any(value is False for value in labels):return False
+    bounds=QRect(0,0,rect.width(),rect.height())
+    if (None in inputs and not any(v is False for v in inputs) and all(buttons)
+            and _field_corners(rgb,visible,s)
+            and _native_form_rails(rgb,visible,bounds,outlined=True)):
+        return True
+    if outlined and not _outlined_inputs(rgb,visible,bounds):return False
+    if not outlined and not any(value is False for value in inputs) and None in inputs:
+        # The remaining strip of a known field may be under 20% wide. Recheck
+        # its outlines locally before paying for another whole-shop search.
+        if _outlined_inputs(rgb,visible,bounds):
+            outlined=True
+            inputs=[check(118,29+20*i,104,12,lambda a:_field_paper(a,i),.75,control=True) for i in range(3)]
     # Relocation of an already verified form may hide every magenta label.
     # Three exposed input fields, an exposed footer button and both exact
     # native rails provide independent current geometry. Contradictory visible
     # controls still veto it; no entirely covered surface can establish a form.
     return (all(value is True for value in inputs) and any(value is True for value in buttons)
             and not any(value is False for value in buttons)
-            and _native_form_rails(rgb,visible,QRect(0,0,rect.width(),rect.height())))
+            and _native_form_rails(rgb,visible,bounds,outlined=outlined))
 
 
 def _intact_form_at(image,rect):
@@ -209,8 +353,8 @@ def _intact_form_at(image,rect):
     return _native_form_rails(rgb,np.ones(rgb.shape[:2],dtype=bool),QRect(0,0,rect.width(),rect.height()))
 
 
-def _intact_form(image,shop):
-    rect=price_entry_dialog(image,shop)
+def _intact_form(image,shop,exclude=()):
+    rect=price_entry_dialog(image,shop,search_labels=exclude)
     if rect is None:return None
     area=rect.adjusted(-3,-3,3,3).intersected(image.rect())
     patch=image.copy(area).convertToFormat(QImage.Format.Format_RGBA8888)
@@ -231,7 +375,7 @@ def _form_from_footer(image,shop,exclude,reference,*,raster=None):
     """Locate the form from physical rails when label fragments cannot place it."""
     if raster is not None:roi,rgb,visible,pink=raster
     else:
-        roi=_search_area(image,shop)
+        roi=_search_area(image,shop,exclude)
         if roi is None:return None
         patch=image.copy(roi).convertToFormat(QImage.Format.Format_RGBA8888)
         data=np.frombuffer(patch.constBits(),np.uint8).reshape(patch.height(),patch.bytesPerLine())
@@ -285,13 +429,16 @@ class ShopPriceEntry:
     _memo_key: tuple | None = field(default=None,init=False,repr=False)
     _memo_rect: QRect | None = field(default=None,init=False,repr=False)
     _last_form: QRect | None = field(default=None,init=False,repr=False)
+    _confirmed_at: float | None = field(default=None,init=False,repr=False)
 
     @property
     def blocking(self):return self.rectangle is not None or self.closed_at is not None
 
-    def clear(self):self.rectangle=None;self.closed_at=None;self._memo_key=None;self._memo_rect=None;self._last_form=None
+    def clear(self):
+        self.rectangle=self.closed_at=self._memo_key=self._memo_rect=None
+        self._last_form=self._confirmed_at=None
 
-    def peek(self,image,shop,exclude=(),*,pointer=None):
+    def peek(self,image,shop,exclude=(),*,pointer=None,now=None):
         """Share one immutable frame's geometry with capture before UI delivery."""
         if image is None or image.isNull() or not isinstance(shop,QRect) or shop.isEmpty():return None
         cursor=cursor_rectangle(pointer,shop.width()/199)
@@ -303,17 +450,28 @@ class ShopPriceEntry:
                 and (_known_form_present(image,previous,known_exclude,allow_hidden_labels=True)
                      or _intact_form_at(image,previous))
                 else price_entry_dialog(image,shop,exclude,recover_fragments=self._last_form is None))
-            if self._memo_rect is None and exclude:self._memo_rect=_intact_form(image,shop)
+            if self._memo_rect is None and exclude:self._memo_rect=_intact_form(image,shop,exclude)
             if self._memo_rect is None and self._last_form is not None:
                 self._memo_rect=_form_from_footer(image,shop,exclude,self._last_form)
             self._memo_key=key
-        return QRect(self._memo_rect) if self._memo_rect is not None else None
+        if self._memo_rect is not None:return QRect(self._memo_rect)
+        if (self.rectangle is not None and self._confirmed_at is not None and known_exclude
+                and 0<=(time.monotonic() if now is None else now)-self._confirmed_at<=.20
+                and _known_form_present(image,self.rectangle,known_exclude,allow_hidden_labels=True,partial=True)):
+            return QRect(self.rectangle)
+        return None
 
     def observe(self,image,shop,exclude=(),*,now=None,pointer=None):
         before=self.blocking;previous=self.rectangle
-        self.rectangle=self.peek(image,shop,exclude,pointer=pointer)
-        if self.rectangle is not None:self.closed_at=None;self._last_form=QRect(self.rectangle)
-        elif previous is not None:self.closed_at=time.monotonic() if now is None else now
+        if now is None:now=time.monotonic()
+        self.rectangle=self.peek(image,shop,exclude,pointer=pointer,now=now)
+        if self.rectangle is not None:
+            self.closed_at=None
+            self._last_form=QRect(self.rectangle)
+            if self._memo_rect is not None:self._confirmed_at=now
+        elif previous is not None:
+            self.closed_at=now
+            self._confirmed_at=None
         return before!=self.blocking or previous!=self.rectangle
 
     def accept(self,started_at,*,verified=False,closed=False):

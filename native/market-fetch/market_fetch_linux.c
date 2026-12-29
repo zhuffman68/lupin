@@ -164,7 +164,10 @@ int main(int argc, char **argv) {
     if (seller) listing_query=g_strconcat("window.__lupinRooms='",rooms ? rooms : "",
                                        "';window.__lupinItem='",listing_item,"';JSON.stringify(",SHOP_HEAD,seller,SHOP_TAIL,")",NULL);
     else if (listing_item) listing_query=g_strconcat(progressive?"window.__lupinProgressive=true;JSON.stringify(":"JSON.stringify(",LISTING_SCRIPT_HEAD,listing_item,LISTING_SCRIPT_TAIL,")",NULL);
-    (void)setpriority(PRIO_PROCESS, 0, 10);
+    /* Interactive tables share a fixed deadline with WebKit's worker
+     * processes. Keep them below normal priority even on a busy desktop,
+     * but reserve the lowest priority for bulk market refreshes. */
+    (void)setpriority(PRIO_PROCESS, 0, listing_item ? 4 : 10);
     if (!gtk_init_check(NULL, NULL)) {
         fputs("A desktop connection is required for the market reader.\n", stderr);
         return 11;
@@ -195,7 +198,7 @@ int main(int argc, char **argv) {
     g_unix_signal_add(SIGINT, cancelled, NULL);
     if (keep_item) g_unix_fd_add(STDIN_FILENO,G_IO_IN|G_IO_HUP|G_IO_ERR,next_shop,NULL);
     g_timeout_add(keep_item ? 100 : 200, poll_document, NULL);
-    deadline=g_timeout_add(listing_item && !seller ? 30000 : 20000, timed_out, NULL);
+    deadline=g_timeout_add(listing_item && !seller ? 60000 : 20000, timed_out, NULL);
     if (self_test) webkit_web_view_load_html(view, seller ? SHOP_SELF_TEST : listing_item ? LISTING_SELF_TEST : SELF_TEST, "about:blank");
     else if (listing_query) {
         gchar *key = g_uri_escape_string(listing_item, NULL, FALSE);

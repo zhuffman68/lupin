@@ -66,6 +66,22 @@ class InventoryPixelsTests(unittest.TestCase):
         self.assertFalse(same_header(before,shifted,0))
         self.assertFalse(same_header(before,np.full_like(before,255),0))
 
+    def test_near_white_edge_rounding_on_selected_and_inactive_tabs(self):
+        base=header(tab=1)
+        for tab in range(6):
+            rect=tab_bounds(207,45,tab).adjusted(1,1,-1,-1)
+            key=np.s_[rect.top():rect.bottom()+1,rect.left():rect.right()+1]
+            if tab!=1:base[key]=172
+            x,y=rect.left()+10,rect.top()+8
+            for i,shade in enumerate((18,29,43)):
+                base[y,x+i]=255-shade
+            bright=base.copy()
+            bright[key]=np.rint(255-(255-base[key].astype(float))*.08)
+            self.assertTrue(same_header(base,bright,1),tab)
+            self.assertTrue(same_header(bright,base,1),tab)
+            bright[y,x]=255
+            self.assertFalse(same_header(base,bright,1),tab)
+
     def test_inactive_flash_keeps_the_selected_tab_and_the_inactive_letters(self):
         for width in (155,207,259,311,414):
             before=header(width,1);rect=tab_bounds(width,before.shape[0],4).adjusted(1,1,-1,-1)
@@ -86,6 +102,20 @@ class InventoryPixelsTests(unittest.TestCase):
         rgba[0,:,:3]=(255,153,0);rgba[-1,:,:3]=(255,153,0)
         rgba[:,0,:3]=(255,153,0);rgba[:,-1,:3]=(255,153,0)
         return rgba
+
+    def test_stack_digits_at_the_very_left_edge_of_a_highlighted_potion(self):
+        plain=self.cell();plain[:,0,:3]=(206,201,190)
+        plain[20:23,0,:3]=0
+        lit=plain.copy();lit[:,0,:3]=(255,170,0)
+        shown=QRegion(QRect(0,0,32,32)).subtracted(QRegion(QRect(8,7,32,37)))
+        def match(a,b):
+            return same_cell(a.tobytes(),b.tobytes(),32,32,shown,1)
+        self.assertTrue(match(plain,lit));self.assertTrue(match(lit,plain))
+        for y,x,color in ((5,0,(0,0,0)),(20,1,(0,0,0)),(21,0,(245,10,80))):
+            bad=plain.copy();bad[y,x,:3]=color
+            self.assertFalse(match(bad,lit))
+        broken=lit.copy();broken[25,0]=plain[25,0]
+        self.assertFalse(match(plain,broken))
 
     def test_gold_rim_pulses_but_exposed_icon_and_non_gold_rim_stay_exact(self):
         old=self.cell();new=old.copy()

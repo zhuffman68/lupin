@@ -13,12 +13,12 @@ Requires Windows 10/11 x64, about **3 GB free space** during installation, and i
 ## Using Lupin
 
 - **Prices** compares listings, searches items and shows last reported shop positions in **Where seen**. Star an item to watch for it. **Top Movers** and **History** use the shared daily archive.
-- **Training** tracks EXP, mesos and item pickups. Keep the status bar and lower-right pickup messages visible. EXP pace needs 30 seconds of clear readings. Meso pace needs ten seconds. Brief pickups can be missed. Turn on **Show item overlay** to see the latest pickup.
+- **Training** tracks EXP, mesos and item pickups. Keep the status bar and lower-right messages visible. Review the graph and expand loot, history or map comparisons on the same page. Set overlay rates in **Settings → Tracking**.
 - **Database** includes item sources, monster drops, maps, quests and skills. For extra community reports, review the optional workbook under **Settings → Updates → Drop reports**.
 
-## Updating to 1.0.12
+## Updating to 1.0.13
 
-Use **Settings → Updates → Check now** to download and install the update. After restarting, choose **Start reading** to reconnect your display. [See the changes in 1.0.12](docs/PATCH_1.0.12.md). The weekly usage count is on by default and sends only a week and a rotating code after a verified live read. Turn it off under **Settings → General → Privacy**. [Usage details](docs/USAGE_COUNT.md)
+Use **Settings → Updates → Check now** to download and install the update. After restarting, choose **Start reading** to reconnect your display. [See the changes in 1.0.13](docs/PATCH_1.0.13.md). The weekly usage count is on by default and sends only a week and a rotating code after a verified live read. Turn it off under **Settings → General → Privacy**. [Usage details](docs/USAGE_COUNT.md)
 
 The panel resizes and remembers its size; maximizing is disabled. Minimize sends it to the tray by default. Click its icon to restore, or right-click for controls. Close or Quit ends reading and sharing.
 

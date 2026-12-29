@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 
 from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSortFilterProxyModel
-from PySide6.QtWidgets import (QDialog, QHeaderView, QLabel, QLineEdit, QTableView,
+from PySide6.QtWidgets import (QWidget, QHeaderView, QLabel, QLineEdit, QTableView,
                                QVBoxLayout, QAbstractItemView)
 
 from .background_job import LatestJob
@@ -119,20 +119,22 @@ class JournalModel(QAbstractTableModel):
                                                Qt.ItemDataRole.UserRole):return None
         row=self.rows[index.row()]
         value=(row.name,row.map_name,row.quantity,row.runs,row.last,row.candidate)[index.column()]
+        if role==Qt.ItemDataRole.ToolTipRole:
+            when=datetime.fromtimestamp(row.last).strftime('%b %d, %Y')
+            return f'{row.name} · {row.map_name}\n{row.runs} runs · {when}\n{row.candidate}'
         if role==Qt.ItemDataRole.UserRole:return value
         if index.column()==4:return datetime.fromtimestamp(value).strftime('%b %d, %Y')
         return f'{value:,}' if type(value) is int else value
 
 
-class DropJournal(QDialog):
+class DropJournal(QWidget):
     def __init__(self,parent):
         super().__init__(parent)
-        self.setWindowTitle('Personal drop journal')
-        self.resize(790,440)
         layout=QVBoxLayout(self)
-        help_text=QLabel('Possible means one listed spawn. On mixed maps, Listed shows monsters already '
-                         'reported to drop the item. Neither proves where your pickup came from. '
-                         'Map labels can be edited. This journal stays local.')
+        layout.setContentsMargins(0,0,0,0)
+        help_text=QLabel('Hover a pickup for dates, run counts and possible sources.')
+        help_text.setToolTip('Possible means a single spawn. Listed means a known source on a mixed map. '
+                             'Neither confirms which monster dropped the item.')
         help_text.setWordWrap(True)
         layout.addWidget(help_text)
         self.query=QLineEdit()
@@ -165,18 +167,27 @@ class DropJournal(QDialog):
         layout.addWidget(self.note)
         self.job=LatestJob('lupin-drop-journal',self)
         self.job.completed.connect(self.show_rows)
-        self.finished.connect(self.job.cancel)
+        from .training_inline import InlineRows
+        for col in (3,4,5):self.table.hideColumn(col)
+        self.table.horizontalHeader().setStretchLastSection(False)
+        for col in (0,1):self.table.horizontalHeader().setSectionResizeMode(col,QHeaderView.ResizeMode.Stretch)
+        self.pages=InlineRows(self.table,layout)
+        self.query.textChanged.connect(lambda *_:self.pages.display())
 
     def present(self,history,store):
         self.note.setText('Reading saved pickups…')
         self.model.replace([])
         self.query.clear()
         self.job.submit(lambda token:journal_rows(history,store,token.check))
-        self.open()
+        self.show()
 
     def show_rows(self,result):
         rows=result.value or []
         self.model.replace(rows)
+        self.pages.display()
+        from .training_inline import scroll_to
+        from PySide6.QtCore import QTimer
+        if self.isVisible():QTimer.singleShot(25,self,lambda:scroll_to(self))
         self.note.setText('Could not read saved pickups.' if result.error else
                           f'{sum(r.quantity for r in rows):,} items picked up · {len(rows):,} item and map pairs'
                           if rows else 'Save a training run with item pickups to see them here.')

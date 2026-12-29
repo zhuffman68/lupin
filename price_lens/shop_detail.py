@@ -67,27 +67,40 @@ class SellerReport:
 def _decode_pin(data, room, rooms=None):
     if not isinstance(data, dict) or not room or data.get('id') != 80002000 + room:
         return None
-    x, y, jpeg = (data.get(key) for key in ('x', 'y', 'jpeg'))
+    x, y = data.get('x'), data.get('y')
+    sources = [k for k in ('jpeg', 'webp') if k in data]
     if not all(type(n) in (int, float) and 0 <= n <= 1 for n in (x, y)):
         return None
     if data.get('cached') is True:
-        image = rooms.get(room) if rooms and jpeg is None else None
+        image = rooms.get(room) if rooms and not sources else None
         return (image, x, y) if image is not None and not image.isNull() else None
-    if not isinstance(jpeg, str) or not 0 < len(jpeg) <= 699052:
+    if len(sources) != 1:
+        return None
+    kind = sources[0]
+    encoded = data[kind]
+    if not isinstance(encoded, str) or not 0 < len(encoded) <= 699052:
         return None
     try:
-        raw = base64.b64decode(jpeg, validate=True)
+        raw = base64.b64decode(encoded, validate=True)
     except ValueError:
         return None
-    if len(raw) > 524288 or not raw.startswith(b'\xff\xd8'):
+    if len(raw) > 524288:
+        return None
+    if kind == 'webp':
+        if (raw[:4] != b'RIFF' or raw[8:12] != b'WEBP'
+                or int.from_bytes(raw[4:8], 'little') != len(raw)-8):
+            return None
+    elif not raw.startswith(b'\xff\xd8'):
         return None
     buffer = QBuffer()
     buffer.setData(raw)
     buffer.open(QIODevice.OpenModeFlag.ReadOnly)
-    decoder = QImageReader(buffer, b'jpeg')
+    decoder = QImageReader(buffer, kind.encode('ascii'))
     decoder.setAutoDetectImageFormat(False)
     size = decoder.size()
     if size.width() < 32 or size.height() < 24 or size.width()*size.height() > 8_000_000:
+        return None
+    if kind == 'webp' and decoder.imageCount() != 1:
         return None
     if size.width() > 768 or size.height() > 448:
         decoder.setScaledSize(size.scaled(QSize(768,448), Qt.AspectRatioMode.KeepAspectRatio))

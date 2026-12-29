@@ -162,7 +162,7 @@ class DropTests(unittest.TestCase):
         self.wait_for(lambda:dialog.proxy.rowCount()==1)
         dialog.query.setText('Other')
         self.assertEqual(dialog.proxy.rowCount(),0)
-        dialog.reject()
+        dialog.close()
 
     def test_mixed_journal_lists_existing_evidence_only(self):
         docs=documents()

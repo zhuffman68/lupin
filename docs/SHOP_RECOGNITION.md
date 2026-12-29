@@ -176,16 +176,50 @@ turn a covered inventory cell into its source or reopen generic-title fallback.
 Cap discovery checks a bounded set of alternatives when an earlier horizontal
 stroke fails the complete-frame checks.
 
-The add-item form is independent presentation state. Only overlapping shop
-labels fade, while observations/history remain intact. If Lupin's labels clip
-the magenta strips at first opening, exposed footer buttons and both physical
-rails can locate the form. Confirmation still requires caption ink on the
-native heading, all three magenta fragments, every entry field and both
-footer controls. A previously verified
-form can mask the bounded current cursor over its controls, with independent
-current frame/control evidence; initial acquisition cannot use this mask.
-Exposed contradictions or disappearance release the form. Stale recognition
-replies cannot confirm that a closed form is still open.
+### Inventory next to shops
+
+The reader locates the hovered slot using the tab header, a 36-pixel column
+pitch and a 34-pixel row pitch at native size. Both axes exclude the gap.
+Near-white tab changes account for rounding. The selected tab, control
+pixels, exposed item interior and primary title still have to agree. At 1×,
+a captured hand can lag its reported position by a few pixels. Rechecking
+the cell with both independently verified hand locations can preserve the
+card during that motion. It cannot transfer the price between slots.
+
+### Add Item and moved shops
+
+A shop can move independently of its **To Sell** dialog. Search near the
+current shop and its measured label column, including labels shifted left
+at the screen edge. Ignore Lupin's paint when checking form structure.
+A price label cutting off the start of a pink strip cannot provide its origin.
+
+- With three complete bands, verify the exposed paper, fields and footer.
+  When controls are covered, require native caption ink and connected frame
+  strokes. Three narrow left fragments also need this independent proof.
+- When prices hide the heading and pink column, look for three outlined
+  input fields at 20-pixel spacing adjusted for scale. Check the vertical
+  ends, dark top edges, light interiors, exposed orange footer and both
+  right and bottom rails. At reduced scale the white rail can be lost.
+  Only the outlined-field path accepts the remaining paired edge and bevel.
+- **Sell in bundle** changes the third entry field between white and
+  disabled gray. Wide labels may leave only a few pixels of each field.
+  For these narrow strips verify both end corners, the interior and outer
+  trim on every field, both footer buttons and both physical rails.
+- A partial pink column can also be located from exposed footer controls
+  and both rails. First detection through this path requires heading ink,
+  all three pink fragments, all three fields and both buttons. An already
+  verified form can move using the three fields, a button and both rails.
+- If capture omits our labels, a complete native control grid and both
+  physical rails can override the reported masks. A wholly hidden dialog
+  with no independent cues stays unconfirmed.
+
+Only a previously verified form can ignore cursor pixels. For up to 200 ms
+after confirmation, an obstruction at the same location can leave one
+pink strip, two fields, a footer button and both frame rails visible.
+Missing structure or contradictory controls end this hold immediately.
+A fresh shop read is required after closure. Changes in label position
+recalculate the fade throughout motion and at rest. Only overlapping shop
+labels dim. The original observations, history and other cards are unchanged.
 
 The native reader can recognize text in an NPC list because the palettes are
 shared. A name-only reader result is not an exemption from NPC filtering.

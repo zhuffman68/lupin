@@ -79,7 +79,7 @@ class TrackingRecognitionUiTests(unittest.TestCase):
         w.on_exp_hotkey()
         self.exp(pickupsRead=True, pickups=packet())
         self.assertIsNone(shown())
-        w.exp_panel.pickup_overlay_check.setChecked(True)
+        w.pickup_overlay_check.setChecked(True)
         self.assertEqual(shown()['text'], '0')
         receipt = packet(loot('Blue Potion', 2, category='use'))
         self.frame(seconds=.2)

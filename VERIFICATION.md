@@ -1,5 +1,182 @@
 # Lupin verification
 
+## Release 1.0.13 and Database tile alignment — December 29, 2026
+
+At a Database width of 492 pixels the last Equipment tile started at
+x=319 instead of x=242. A replay using a private copy of the local catalog
+confirmed the corrected origin and the right edge inside the viewport.
+All 15 populated category menus across Items, Skills, Maps and Quests
+passed at widths 428, 492 and 524, covering 258 tile placements. The
+regression test additionally checks 30 grid changes across category and
+drop lists, including the clickable area of the last tile after scrolling.
+
+Both native readers and market helpers rebuilt. All 107 optimized Linux
+reader tests and the isolated X11 shortcut test passed. The three 1.0.12
+upgrade packages matched the signed manifest. See the [final installer
+checks](https://github.com/zhuffman68/lupin/releases/download/v1.0.13/VERIFICATION-1.0.13.md)
+and [build information](https://github.com/zhuffman68/lupin/releases/download/v1.0.13/BUILDINFO-1.0.13.json)
+for the release commit and platform limits.
+
+## Where seen shop positions — December 29, 2026
+
+The earlier helper reached the correct public shop from Animal Fur Bundle
+but failed to match its new seller heading. The new card also supplied a
+small WebP map. The updated Where seen panel opened the same listing in
+an isolated Linux web view and displayed the marker for FM 2, channel 10
+at 84.9% across and 71.9% down. The 2.79-second check used a temporary copy
+of the cached listing and a fresh seller lookup. This verifies the reported
+pin, not current stock or in-game availability.
+
+Both native readers built. All 87 focused checks and 82 staged Linux
+runtime checks passed. Independent local WebKit fixtures verified both
+header formats, rejecting conflicting names, duplicate names, wrong-room
+images and foreign origins. Native Windows WebView2 remains unverified.
+
+## Single Training dashboard — December 27, 2026
+
+The dashboard suite ran in three isolated groups, 549, 547 and 611 cases,
+with three platform skips and no failures. Final targeted checks covered 132
+tests and 74 ran with the bundled Linux runtime. The targeted runs include
+the additional inline paging regression. The prior multi-page layout is
+superseded by the dashboard.
+
+With a copied history database and simulated readings, the collapsed
+dashboard fit 460 × 840, 524 × 976 and 460 × 1048 with no scrollbars.
+The main graph retained its height through rapid toggles, pickup paging,
+saved-run selection and collapse. The 68-entry journal and pickup and
+session tables had no inner scroll range. These are offscreen checks.
+Native Windows and live training on the new layout remain untested.
+
+The Linux preview opened on Training at (3302, 32) on DP-2, 524 × 976.
+KWin verified the same bounds before and after reload. Qt confirmed 46
+history records, the graph visible, both scroll ranges zero, Training
+stopped and the same screen share connected and paused.
+
+## Training statistics preview — December 27, 2026
+
+The full suite rerun passed in three isolated groups (1,707 tests,
+three platform skips). The earlier run loaded pre-fix code for the two
+new session tests. After simplifying all three pages, the focused Training,
+overlay, settings and layout checks passed 106 tests.
+The staged preview passed 73 tests with the bundled Linux runtime. Animated
+offscreen renders used a copied history database and a simulated training
+run. Tracking, Statistics, item filters, history, map comparison and saved
+details fit the 524 × 976 desktop window. Tracking and item statistics
+also fit at 460 × 840 with no outer scrollbar. A fixture with 219 units
+priced at 90 in the simulated market yielded 19,710. Using the local NPC
+sell-back of 31 instead yielded 6,789. Neither changed cash pickups.
+
+Synthetic one-, four- and eight-hour timeline blobs occupied 6,535, 27,193
+and 28,425 bytes respectively, excluding SQLite overhead and the summaries.
+The eight-hour test exercised compaction and retained all cumulative EXP,
+mesos and item counts. Real storage depends on activity and drop diversity.
+
+The handoff saved the prior run on close. All 45 previous segment records
+matched a pre-launch backup byte for byte. The preview loaded 46 segments.
+KWin confirmed 524 × 976 at (3302, 32) on DP-2. The paused screen-sharing
+socket stayed connected. Fresh gameplay data and native Windows presentation
+remain unverified.
+
+## Where seen preview handoff — December 26, 2026
+
+KWin verified the same 524 × 976 window at (3316, 32) on DP-2 after
+reload. The capture helper and socket survived. Qt reported a visible
+window connected to the paused stream. The preview loaded the 10-second
+initial, 15-second progress and 60-second total listing limits. The staged
+Python sources, market helper and native reader matched the checkout
+and tested binaries.
+
+## Where seen completion — December 26, 2026
+
+Six recent failures had 269–309 verified offers before the ten-second
+stall limit. A Cursed Doll check showed 309 offers and ten remaining.
+The final page had 319 seller rows and one prompt under a badge of 320.
+A separate load showed 319 under a badge of 319. The badge could also
+change during loading. Relying on a fixed one-row adjustment was unsafe.
+
+Offline WebKit tests used a 319-offer table. The final reader preserved
+all sellers in order with badges of 319, 320 and 321. A missing offer and
+an unfamiliar extra row both failed the lower-count fallback. Two
+shared-script tests and 86 market, progress, position and animation tests
+passed on an isolated Linux display. Both native helpers built. Native
+Windows WebView2 execution was not tested.
+
+Under high CPU contention a separate trial hit the 30-second ceiling
+after 230 verified offers. With the extended progress budget a live
+Cursed Doll panel showed 30 offers at 4.93 seconds and finished at
+34.06 seconds. All 309 offers in that later result survived validation
+and a temporary cache reload. The response included 30 days of history.
+These were separate market checks. They do not establish a speedup or
+guarantee that the provider will respond before every deadline.
+
+## Inventory and shop preview launch — December 24, 2026
+
+The staged Python files and native reader matched the checkout. Qt reported
+a visible, idle window with no existing sharing session. KWin confirmed
+524 × 976 at (3301, 32) on DP-2. This check covered launch and placement only.
+
+
+## Inventory spacing and disabled bundle field — December 22, 2026
+
+The earlier moved-shop sweep did not cover the captured case of two long
+prices over the white fields and a disabled gray third field. In a replay
+with the captured label widths, the form measured 232 × 139 at (572, 316).
+The actual annotation painter held four prices at 100%, 35%, 35% and 35%
+across four frames. Moving the dialog away restored all four to 100%.
+The test used saved game pixels, reconstructed masks and a local catalog.
+
+The captured inventory has steps of 36 pixels horizontally and 34 vertically.
+The earlier square grid drifted by nine pixels at the bottom. Near-white
+simulations on all six actual tab images reproduced a quantization rejection.
+In a generated two-phase check using the saved header, potion icon and
+native rim samples, all 30 cells had aligned bounds and 60/60 transitions
+retained Red Potion. A separate offscreen replay of 144 archived Axe Pole
+Arm placements showed 144 correct cards and no wrong identities. The
+placement replay used controlled market responses. Some pairs of frames
+during cursor motion still fail the cell or panel checks. The replay does
+not establish uninterrupted pricing during live gameplay.
+
+107 Rust tests passed. The full Linux Python run completed 1,697 tests
+with three platform skips and no failures. After the final stack-digit
+adjustment, 290 focused tests passed including the extra quantity test.
+The preview passed the offline OCR and independent overlay self-test.
+Fresh live inventory flashes and native Windows remain unverified.
+
+## Moved shop and Add Item — December 22, 2026
+
+The full Linux run completed 1,694 tests with three platform skips and
+no failures. The final focused run passed 213 tests for the form, annotation canvas, capture
+requests and UI context. This includes a 200-case generated placement test
+at 75%, 100%, 125%, 150% and 200% scale, right-edge clamping, controls
+with missing borders, immediate closure during a 200 ms partial hold and
+an animated price crossing the form in both directions without another
+drawing command.
+
+In a separate local exercise, Lupin rendered six price labels over a
+saved native To Sell crop. A correct placement needed a combined horizontal
+and vertical origin error of at most five pixels. The test varied the shop
+position and the scale of the game while keeping label size fixed.
+
+| Scale | Positions | 1.0.12 correct | Preview correct |
+| --- | ---: | ---: | ---: |
+| 75% | 150 | 54 | 110 |
+| 100% | 150 | 78 | 140 |
+| 125% | 140 | 85 | 140 |
+| 150% | 130 | 91 | 130 |
+| 200% | 110 | 93 | 110 |
+| Total | 680 | 401 | 630 |
+
+The remaining 50 cases had labels spanning nearly the entire width of
+the form. The preview returned no misplaced rectangles. None of 68
+matching controls with the form removed triggered detection. Replaying
+93 archived frames returned 79 detections, retaining all 61 prior
+detections. The sample includes frames with no shop form or a form
+clipped by the saved crop. It is not a live recognition rate.
+
+The staged Linux preview passed its offline self-test including the
+native reader and independent overlay. All GUI tests used private displays.
+Live shop behavior and Windows capture still need confirmation.
+
 ## Release 1.0.12 — December 22, 2026
 
 Rebuilt the Linux and Windows readers and market helpers. The optimized

@@ -178,6 +178,11 @@ class ReferenceList(QListWidget):
             if self.tiles:
                 item.setTextAlignment(Qt.AlignmentFlag.AlignLeft);item.setSizeHint(QSize(max(110,self.gridSize().width()-10),86 if self.drop_tiles else 76))
             else:item.setSizeHint(QSize(0,64 if record.get('detail') else 54 if record.get('subtitle') else 42))
+        # IconMode can cache the last tile's provisional text width during
+        # insertion. Resolve all positions after the size hints are final,
+        # before scroll restoration, thumbnail demand or a slide snapshot.
+        if self.tiles and structure!=self.current_structure:
+            self.doItemsLayout()
         self.records=records;self.current_structure=structure;self.blockSignals(False);self.viewport_changed.emit()
 
     def nearby_urls(self):

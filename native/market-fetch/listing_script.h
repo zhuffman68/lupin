@@ -37,6 +37,23 @@
 "return displayed>0&&Math.abs(displayed-value)<=0.5?displayed:null;" \
 "};"
 
+/* The tab badge can exceed the offer count after the live rows merge.
+ * Use the site's own remaining count. Require two growing, agreeing
+ * prefixes before accepting a lower final count. Never guess the gap. */
+#define LISTING_COUNT_SCRIPT \
+"const offerCount=(job,total,n,partial,remaining,recognized)=>{" \
+"const previous=job.count;" \
+"if(!partial){" \
+"if(n===total)return n;" \
+"return recognized&&previous&&previous.confirmed&&previous.total===total&&" \
+"previous.expected===n&&n>previous.rows?n:null;}" \
+"if(!recognized||!Number.isSafeInteger(remaining)||remaining<1||n<1||n+remaining>total){" \
+"job.count=null;return total;}" \
+"const expected=n+remaining;" \
+"const agrees=previous&&previous.total===total&&previous.expected===expected;" \
+"job.count={total,expected,rows:n,confirmed:!!agrees&&(n>previous.rows||(n===previous.rows&&previous.confirmed))};" \
+"return expected;};"
+
 #include "shop_script.h"
 
 #define LISTING_SCRIPT_HEAD "(()=>{const id='"
@@ -45,11 +62,12 @@
  * Never open a shop, follow row links, report a listing or submit a form.
  * Once the item model resolves, advance on the native 200 ms polls.
  * Hidden-page JS timers can stall for seconds between preview and final.
- * Spread Show more across up to twelve polls for typical 40-row pages.
- * Only a measured increase in row count renews the ten-second stall limit.
- * The native 30-second deadline applies to the entire lookup. */
+ * Combine local page expansions to limit redraws in busy web views.
+ * New verified rows get a 15-second stall budget after initial discovery.
+ * The native 60-second deadline applies to the entire lookup. */
 #define LISTING_SCRIPT_TAIL "';" \
 SALE_HISTORY_SCRIPT \
+LISTING_COUNT_SCRIPT \
 "if(location.origin!=='https://meso.watch'&&location.href!=='about:blank')return null;" \
 "const market=window.MarketData;" \
 "if(!market?.doc||typeof market.loadItem!=='function')return null;" \
@@ -106,7 +124,7 @@ LISTING_PRICE_SCRIPT \
 "picked:!!row.querySelector('.ch-picked'),manual:!!row.querySelector('.own-only-mark,.self-chip')," \
 "status:gone?'gone':row.querySelector('.sold-chip')?'likely':row.querySelector('.gone-chip')?'reported':''};" \
 "};" \
-"const getTable=(first=false)=>{" \
+"const readPage=()=>{" \
 "const body=document.querySelector('#detail-body');" \
 "const tab=body?.querySelector('button[type=\"button\"][data-detail-view=\"buying\"]');" \
 "if(!tab)return null;" \
@@ -115,37 +133,53 @@ LISTING_PRICE_SCRIPT \
 "const total=readCount(label);" \
 "if(!label||!Number.isInteger(total)||total<0)return null;" \
 "if(total>8192)throw Error();" \
-"let table=body.querySelector('table.sp3-wtb');" \
+"const table=body.querySelector('table.sp3-wtb');" \
 "if(!table||!table.querySelector('.sp3-sorted[data-sp3-sort=\"new\"]')||table.querySelector('.sp3-sk-tr,.loading-note'))return null;" \
 "if(!total&&!table.querySelector('.sp3-empty-row'))return null;" \
-"const more='button[type=\"button\"][data-sp3-more]';" \
+"const more=body.querySelector('button[type=\"button\"][data-sp3-more]');" \
+"const all=[...table.querySelectorAll('tbody tr')];" \
+"const rows=all.filter(row=>row.querySelector('.sp3-col-shop'));" \
+"const extra=all.length===rows.length+1?all.find(row=>!row.querySelector('.sp3-col-shop')):null;" \
+"const recognized=all.length===rows.length||(extra&&extra.matches('tr.sp3-rec-row')&&" \
+"!!extra.querySelector('.sp3-rec-inner .list-shop-btn')&&" \
+"!extra.matches('[data-sv]')&&!extra.querySelector('[data-lr-flag],.sp3-seller-name,.sp3-price-top,.buy-where'));" \
+"const left=more?number(more.textContent||'',/[(]([0-9]+|[0-9]{1,3}(?:,[0-9]{3})+) remaining[)]/i):null;" \
+"const expected=offerCount(job,total,rows.length,!!more,left,recognized);" \
+"return {total,more,rows,expected};};" \
+"const getTable=(first=false)=>{" \
+"let page=readPage();" \
+"if(!page||(first&&!page.more))return null;" \
 "if(!first){" \
-"let remaining=Math.max(1,Math.ceil(total/480));" \
-"while(body.querySelector(more)&&remaining-->0){" \
-"const count=table.rows.length;" \
-"body.querySelector(more).click();" \
-"table=body.querySelector('table.sp3-wtb');" \
-"if(!table||table.rows.length<=count)throw Error();" \
+"const started=performance.now();" \
+"let steps=Math.max(Math.ceil(page.total/480),Math.min(4,Math.ceil(page.total/100)));" \
+"while(page.more&&steps-->0){" \
+"const previous=page.rows.length;" \
+"page.more.click();" \
+"page=readPage();" \
+"if(!page||page.rows.length<=previous)throw Error();" \
 "lastProgress=performance.now();" \
-"}" \
-"}" \
-"const partial=!!body.querySelector(more);" \
-"if(first&&!partial)return null;" \
-"if(partial&&!window.__lupinProgressive)return null;" \
-"const rows=[...table.querySelectorAll('tbody tr')].filter(row=>row.querySelector('.sp3-col-shop'));" \
-"if(partial?(rows.length<=job.sent||rows.length>=total):rows.length!==total)return null;" \
+"if(lastProgress-started>=2000)break;" \
+"}}" \
+"const {rows,more,expected}=page;" \
+"const partial=!!more;" \
+"if(partial&&(!window.__lupinProgressive||rows.length<=job.sent||rows.length>=expected))return null;" \
+"if(expected===null){" \
+"if(!rows.length||!job.sent)return null;" \
+"if(!job.mismatch)job.mismatch=performance.now();" \
+"if(performance.now()-job.mismatch<750)return null;" \
+"throw Error();}" \
 "issue='row';" \
 "const batch={listingMode:'where-to-buy-v1',listingCount:rows.length,listings:rows.map(selectRow)};" \
 "if(!partial)return batch;" \
 "job.sent=rows.length;" \
-"return {preview:{...data,history:undefined,...batch,expectedCount:total}};" \
+"return {preview:{...data,history:undefined,...batch,expectedCount:expected}};" \
 "};" \
 "const start=performance.now();" \
 "let lastProgress=start,retryAt=0;" \
 "const fail=()=>job.result={...data,listingError:'table',listingReason:issue};" \
 "job.read=()=>{" \
 "const now=performance.now();" \
-"if(now-lastProgress>=10000)return fail();" \
+"if(now-lastProgress>=(job.sent?15000:10000))return fail();" \
 "if(now<retryAt)return null;" \
 "const loaded=performance.getEntriesByType('resource').some(r=>r.name.includes('/live-item/')&&decodeURIComponent(r.name).includes('/'+id+'.json')&&now-r.responseEnd>=180);" \
 "if(!loaded&&location.href!=='about:blank'&&now-start<3500)return null;" \

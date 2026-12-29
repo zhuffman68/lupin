@@ -27,7 +27,10 @@ def _white_pulse(old,new,active,fringe):
     ma,mb=a.max(2),b.max(2)
     lo,hi=np.minimum(ma,mb),np.maximum(ma,mb)
     limit=np.where(lo<=30,14,8)
-    if np.any(np.where(lo==0,hi>2,hi>limit*lo)):return False
+    # Bright antialiased tab edges can round down by half a channel
+    # level. At peak white a 29-level edge becomes 2, not 2.32.
+    rounding=np.where(lo<=30,limit//2,0)
+    if np.any(np.where(lo==0,hi>2,hi>limit*lo+rounding)):return False
     edge=fringe+1
     changed=np.any(np.abs(a*mb[:,:,None]-b*ma[:,:,None])>3*(ma+mb)[:,:,None],axis=2)
     if changed.any():
@@ -213,6 +216,38 @@ def same_cell(before,after,width,height,visible,scale):
                  (tint_anchor,tint_pair,None),
                  (lighter&(blue_delta>=5),lighter,lighter),
                  (stronger&(blue_delta<=-5),stronger,stronger))
+    if width==height==32 and scale==1:
+        # Stack digits can touch the very left edge. Only accept their
+        # black outline disappearing under a continuous native gold line
+        # when the rest of that line is proved against the bare cell.
+        for plain,lit,bare in ((old,new_gold,old_bare),(new,old_gold,new_bare)):
+            showing=exposed[:,0]
+            matched=showing&bare[:,0]&lit[:,0]
+            if matched.sum()<max(8,.8*showing.sum()):continue
+            digit=showing&lit[:,0]&(plain[:,0,:3]==0).all(1)
+            digit[:height//2]=False
+            if 0<digit.sum()<=4 and (matched|digit).sum()==showing.sum():
+                allowed[:,0]|=digit
+    if .74<=scale<=.76:
+        # At 75%, the entire top bevel may contribute only one quarter
+        # of a pixel over the light paper. Undo that shared blend before
+        # checking the native gold ramp. Never extend it into the icon.
+        paper=np.array(CELL_BEVEL[-1],dtype=np.int16)
+        def unblend(row):
+            return (row[:,:3].astype(np.int16)*4-3*paper)
+        a,b=unblend(old[0]),unblend(new[0])
+        def bevel(values):
+            red,green,blue=values.T
+            # Quantization of the blended sample contributes up to two
+            # levels on top of the ordinary four-level raster tolerance.
+            mix=1-blue/190
+            return ((blue>=-4)&(blue<=194)&(np.abs(red-(206+49*mix))<=6)
+                    &(green>=201-65*mix-6)&(green<=201+20*mix+6))
+        anchors=bevel(a)&bevel(b)&exposed[0]
+        for sign in (-1,1):
+            line=anchors&(sign*blue_delta[0]>=2)
+            if line.sum()>=max(8,.8*exposed[0].sum()):
+                allowed[0]|=line
     minimum=max(8,ceil(8*scale))
     for axis in (0,1):
         for reverse in (False,True):

@@ -100,15 +100,15 @@ class LupinUiTests(unittest.TestCase):
     def test_tracking_overlay_controls_are_independent_and_sync_with_settings(self):
         w=self.window;w.on_exp_hotkey()
         w.on_experience({'atMs':int(time.monotonic()*1000),'experience':payload(2000)})
-        w.exp_panel.overlay_check.setChecked(False)
+        w.exp_overlay_check.setChecked(False)
         self.assertFalse(w.exp_overlay);self.assertFalse(w.exp_overlay_check.isChecked())
         self.assertTrue(w.meso_overlay);self.assertTrue(w.meso_overlay_check.isChecked())
         self.assertTrue(w.settings.values['meso-overlay'],'The inherited preference must survive an EXP-only change and restart')
         self.assertEqual([r['key'] for r in w.overlay.rows],['meso-gain'])
         w.meso_overlay_check.setChecked(False)
-        self.assertFalse(w.exp_panel.meso_overlay_check.isChecked());self.assertEqual(w.overlay.rows,[])
+        self.assertFalse(w.meso_overlay);self.assertEqual(w.overlay.rows,[])
         w.exp_overlay_check.setChecked(True)
-        self.assertTrue(w.exp_panel.overlay_check.isChecked());self.assertFalse(w.meso_overlay)
+        self.assertTrue(w.exp_overlay);self.assertFalse(w.meso_overlay)
         self.assertEqual([r['key'] for r in w.overlay.rows],['experience'])
         self.assertTrue(w.settings.values['exp-overlay']);self.assertFalse(w.settings.values['meso-overlay'])
 

@@ -21,10 +21,12 @@ def excluded(row, raw):
         return 'Character or map missing'
     if row['start_level'] != row['end_level']:
         return 'Level changed'
-    if row['gaps'] or raw and row.get('raw_exp_gaps'):
-        return 'Interrupted EXP readings'
-    if min(row['seconds'], measured_time(row, raw)) < 120:
-        return 'Less than two measured minutes'
+    measured=measured_time(row,raw)
+    if measured < 300:
+        return 'Less than five measured minutes'
+    active=row.get('session_seconds')
+    if (active and measured < .9*active) or (not active and (row['gaps'] or raw and row.get('raw_exp_gaps'))):
+        return 'Insufficient measured time'
     return ''
 
 
@@ -46,7 +48,7 @@ def compare_maps(rows, raw=False):
         rates=[row['exp' if raw else 'progress']*60/seconds for row,seconds in zip(group,times)]
         pickups=[row['mesos']*60/row['meso_seconds'] for row in group
                  if row.get('meso_basis')=='pickups' and row.get('mesos') is not None
-                 and (row.get('meso_seconds') or 0)>=120]
+                 and (row.get('meso_seconds') or 0)>=300]
         result.append(Comparison(*key,len(group),sum(times),median(rates),
                                  median(pickups) if pickups else None,len(pickups)))
     return sorted(result,key=lambda item:(item.character.casefold(),-item.level,

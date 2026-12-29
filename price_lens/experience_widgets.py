@@ -2,7 +2,7 @@
 from PySide6.QtCore import QSize,QTimer,Qt
 from PySide6.QtGui import QIcon,QImage
 from pathlib import Path
-from PySide6.QtWidgets import (QCheckBox,QComboBox,QDialog,QDialogButtonBox,QFrame,QGridLayout,QHBoxLayout,
+from PySide6.QtWidgets import (QFrame,QGridLayout,QHBoxLayout,
     QHeaderView,QLabel,QLineEdit,QPushButton,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget,QSizePolicy)
 from .domain import clipped_name
 from .motion import MotionLabel,RollingLabel,fade_away,reveal
@@ -10,8 +10,8 @@ from .reference_widgets import thumbnail
 from .thumbnails import ItemImage, ThumbnailReveals, placeholder_icon, source_url
 
 
-TRACKING_HEADING_HEIGHT = 20
-TRACKING_VALUE_HEIGHT = 32
+TRACKING_HEADING_HEIGHT = 19
+TRACKING_VALUE_HEIGHT = 31
 TRACKING_COLUMNS = (0, 2, 4)
 
 
@@ -107,7 +107,7 @@ class LatestPickup(QWidget):
         super().hideEvent(event)
 
 
-class PickupDetails(QDialog):
+class PickupDetails(QWidget):
     def __init__(self, parent, images, catalog_item, *, image_scope):
         super().__init__(parent)
         self.images = images
@@ -118,9 +118,8 @@ class PickupDetails(QDialog):
         self.image_timer = QTimer(self)
         self.image_timer.setSingleShot(True)
         self.image_timer.timeout.connect(self.refresh_images)
-        self.setWindowTitle('Items picked up')
-        self.resize(455, 330)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0,0,0,0)
         self.caption = label('', 'expMuted')
         layout.addWidget(self.caption)
         self.table = QTableWidget(0, 3, self)
@@ -137,9 +136,9 @@ class PickupDetails(QDialog):
         for column in (1, 2):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         layout.addWidget(self.table)
-        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        close.rejected.connect(self.reject)
-        layout.addWidget(close)
+        from .training_inline import InlineRows
+        self.pages=InlineRows(self.table,layout)
+        self.pages.changed=self.schedule_images
         self.rows = ()
         if self.images is not None:
             self.images.ready.connect(self.image_ready)
@@ -174,7 +173,22 @@ class PickupDetails(QDialog):
                         cell.setToolTip('Name shortened in the game log' if clipped_name(value) else value)
                     if column == 2:
                         cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.pages.display(self.pages.page)
         self.schedule_images()
+
+    def show_values(self, values, column):
+        label = 'Market' if column == 2 else 'NPC'
+        prices = {entry[0].identity:entry[column] for entry in values}
+        if self.table.columnCount()==3:
+            self.table.setColumnCount(4)
+            self.table.horizontalHeader().setSectionResizeMode(3,QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setHorizontalHeaderItem(3,QTableWidgetItem(label+' value'))
+        for i,receipt in enumerate(self.rows):
+            price=prices.get(receipt.identity)
+            cell=QTableWidgetItem('—' if price is None else f'{price:,}')
+            cell.setToolTip('Estimated value of the stack at current local prices')
+            cell.setTextAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
+            self.table.setItem(i,3,cell)
 
     def clear_icon(self, cell):
         cell.setData(Qt.ItemDataRole.UserRole, None)
@@ -245,8 +259,8 @@ def training_card(layout):
     card = QFrame()
     card.setObjectName('trainingCard')
     body = QVBoxLayout(card)
-    body.setContentsMargins(16, 9, 16, 10)
-    body.setSpacing(4)
+    body.setContentsMargins(14, 5, 14, 6)
+    body.setSpacing(1)
     layout.addWidget(card)
     return body
 
@@ -265,14 +279,14 @@ def metric_heading(title):
 def metric_grid(figures, *, latest=None):
     grid = QGridLayout()
     grid.setHorizontalSpacing(0)
-    grid.setVerticalSpacing(2)
+    grid.setVerticalSpacing(0)
     for column in TRACKING_COLUMNS:
         grid.setColumnStretch(column, 1)
     # Keep both gutters even when the receipt spans the rate columns.
     for gutter in (1, 3):
         grid.setColumnMinimumWidth(gutter, 14)
     captions = []
-    titles = ('Session gain', 'Per minute', 'Per hour') if latest is None else ('Session total',)
+    titles = ('Session gain', 'Average / hr', 'Recent / hr') if latest is None else ('Session total',)
     for column, title, figure in zip(TRACKING_COLUMNS, titles, figures):
         caption = label(title, 'expEyebrow')
         caption.setWordWrap(False)
@@ -289,7 +303,7 @@ def metric_grid(figures, *, latest=None):
     return grid, captions
 
 
-def build(panel, layout):
+def build(panel, outer):
     panel.setObjectName("experiencePage")
     panel.setStyleSheet("""
         QWidget#experiencePage { background: transparent; }
@@ -320,8 +334,10 @@ def build(panel, layout):
         QHeaderView::section { background: #273344; color: #aebbd0; border: none; padding: 8px 6px; font-size: 10px; }
         QTableWidget::item { padding: 6px; border-bottom: 1px solid #2d394b; }
     """)
-    layout.setContentsMargins(0, 5, 0, 0)
-    layout.setSpacing(6)
+    from .training_views import TrainingViews
+    layout=outer
+    layout.setContentsMargins(0,3,0,2)
+    layout.setSpacing(4)
     clock = QHBoxLayout()
     clock.setContentsMargins(16, 0, 16, 0)
     clock.setSpacing(10)
@@ -349,35 +365,36 @@ def build(panel, layout):
     layout.addLayout(clock)
 
     identity = QHBoxLayout()
-    identity.setContentsMargins(16, 0, 16, 0)
-    identity.setSpacing(7)
+    identity.setContentsMargins(12, 0, 12, 0)
+    identity.setSpacing(4)
     panel.character = label('', 'expIdentity')
     panel.character.setWordWrap(False)
     panel.character.setProperty('elideRight', True)
     panel.character.setMinimumWidth(0)
-    panel.character.setMaximumWidth(132)
+    panel.character.setMaximumWidth(88)
     panel.level_label = label('', 'expLevel')
     panel.level_label.setWordWrap(False)
     panel.level_label.setIndent(0)
     panel.level_label.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
     panel.level_label.setProperty('currencyIcon', False)
-    panel.map_label = label('', 'expMap')
-    panel.map_label.setWordWrap(False)
-    panel.map_label.setProperty('elideRight', True)
-    panel.map_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-    panel.map_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-    panel.history_button = QPushButton('History')
-    panel.history_button.setObjectName('trainingAction')
+    panel.map_input=QLineEdit()
+    panel.map_input.setMaxLength(160)
+    panel.map_input.setAccessibleName('Map label')
+    panel.map_input.setPlaceholderText('Map label')
+    panel.notes=QLineEdit()
+    panel.notes.setMaxLength(240)
+    panel.notes.setPlaceholderText('Add notes…')
+    panel.notes.setAccessibleName('Session notes')
+    panel.notes.setToolTip('Weapon, party, buffs or other notes')
+    for field in (panel.map_input,panel.notes):
+        field.setMinimumWidth(0)
+        field.setObjectName('inlineField')
+        field.textEdited.connect(panel.edit_context)
     identity.addWidget(panel.character)
     identity.addWidget(panel.level_label)
-    identity.addWidget(panel.map_label, 1)
-    identity.addWidget(panel.history_button)
+    identity.addWidget(panel.map_input,2)
+    identity.addWidget(panel.notes,1)
     layout.addLayout(identity)
-
-    panel.rates_note = label('Rates based on the last 5 minutes', 'expMuted')
-    panel.rates_note.setContentsMargins(16, 0, 16, 0)
-    panel.rates_note.setToolTip('Rates use up to five minutes of tracked time. Pauses and unreadable EXP intervals are excluded.')
-    layout.addWidget(panel.rates_note)
 
     exp_body = training_card(layout)
     exp_header, panel.exp_heading = metric_heading('EXP')
@@ -391,7 +408,7 @@ def build(panel, layout):
     exp_body.addLayout(exp_header)
     exp_values = [number('—', 'trainingExpValue') for _ in range(3)]
     panel.gain, panel.rate, panel.hour_rate = exp_values
-    grid, (_, panel.minute_caption, panel.hour_caption) = metric_grid(exp_values)
+    grid, (_, panel.average_caption, panel.hour_caption) = metric_grid(exp_values)
     panel.raw_figures = tuple(number('—', 'expMuted') for _ in range(3))
     for column, raw in zip(TRACKING_COLUMNS, panel.raw_figures):
         raw.setMinimumWidth(0)
@@ -407,15 +424,17 @@ def build(panel, layout):
     meso_values = [number('—', 'trainingMesoValue') for _ in range(3)]
     panel.meso_gain, panel.meso_rate, panel.meso_hour = meso_values
     grid, panel.meso_captions = metric_grid(meso_values)
-    for caption in panel.meso_captions[1:]:
-        caption.setToolTip('Meso pace uses up to five active minutes of confirmed pickups, with a ten-second minimum.')
+    for caption in (panel.average_caption,panel.meso_captions[1]):
+        caption.setToolTip('Hourly average since the start of this session.')
+    for caption in (panel.hour_caption,panel.meso_captions[2]):
+        caption.setToolTip('Rates based on the last 5 minutes')
     meso_body.addLayout(grid)
 
     items_body = training_card(layout)
     items_header, _ = metric_heading('ITEMS')
     panel.items_count = number('—', 'pickupFigure')
     panel.items_count.setAccessibleName('Confirmed items picked up')
-    panel.items_button = QPushButton('View pickups')
+    panel.items_button = QPushButton('View all')
     panel.items_button.setObjectName('trainingAction')
     panel.items_button.setProperty('cardAction', True)
     panel.items_button.setFixedHeight(TRACKING_HEADING_HEIGHT)
@@ -436,105 +455,4 @@ def build(panel, layout):
     panel.state.setSizePolicy(status_policy)
     layout.addWidget(panel.state)
 
-    options_row = QHBoxLayout()
-    options_row.setContentsMargins(16, 0, 16, 0)
-    options_row.setSpacing(16)
-    options_row.addWidget(label('Show in game', 'expMuted'))
-    panel.overlay_check = QCheckBox('EXP')
-    panel.overlay_check.setAccessibleName('Show EXP overlay')
-    panel.overlay_check.setToolTip('Show EXP gain, pace and level-up ETA at the bottom left of the game.')
-    panel.overlay_check.setChecked(True)
-    panel.overlay_check.toggled.connect(panel.overlay_changed.emit)
-    panel.meso_overlay_check = QCheckBox('Meso')
-    panel.meso_overlay_check.setAccessibleName('Show meso overlay')
-    panel.meso_overlay_check.setToolTip('Show meso pickups and rates at the bottom left of the game.')
-    panel.meso_overlay_check.setChecked(True)
-    panel.meso_overlay_check.toggled.connect(panel.meso_overlay_changed.emit)
-    panel.pickup_overlay_check = QCheckBox('Items')
-    panel.pickup_overlay_check.setAccessibleName('Show item overlay')
-    panel.pickup_overlay_check.setToolTip('Show the pickup total and latest item above the training overlays.')
-    panel.pickup_overlay_check.toggled.connect(panel.pickup_overlay_changed.emit)
-    for checkbox in (panel.overlay_check, panel.meso_overlay_check, panel.pickup_overlay_check):
-        options_row.addWidget(checkbox)
-    options_row.addStretch()
-    layout.addLayout(options_row)
-    context = QHBoxLayout()
-    context.setContentsMargins(16, 0, 16, 0)
-    context.setSpacing(10)
-    panel.map_input = QLineEdit()
-    panel.map_input.setMaxLength(160)
-    panel.map_input.setPlaceholderText("Use the detected map")
-    panel.map_input.setAccessibleName("Training map or session label")
-    panel.notes = QLineEdit()
-    panel.notes.setMaxLength(240)
-    panel.notes.setPlaceholderText('Weapon, party, buffs…')
-    for caption, field in (('Map label', panel.map_input), ('Notes', panel.notes)):
-        column = QVBoxLayout()
-        column.setSpacing(3)
-        column.addWidget(label(caption, 'expMuted'))
-        column.addWidget(field)
-        context.addLayout(column, 1)
-    layout.addLayout(context)
-    panel.map_input.textEdited.connect(panel.edit_context)
-    panel.notes.textEdited.connect(panel.edit_context)
-    panel.best = label('', 'expMuted')
-    panel.best.setWordWrap(False)
-    panel.best.setProperty('elideRight', True)
-    panel.best.setContentsMargins(16, 0, 16, 0)
-    panel.best.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-    layout.addWidget(panel.best)
-    layout.addStretch()
-
-    panel.history_dialog = QDialog(panel)
-    panel.history_dialog.setWindowTitle("Training history")
-    panel.history_dialog.resize(720,460)
-    history = QVBoxLayout(panel.history_dialog)
-    history.setContentsMargins(20,20,20,20)
-    history.setSpacing(12)
-    history.addWidget(label("Training history", "expIdentity"))
-    panel.history_hint = label('', 'expMuted')
-    panel.history_hint.setWordWrap(True)
-    history.addWidget(panel.history_hint)
-    filters = QHBoxLayout()
-    panel.filter = QComboBox()
-    panel.filter.currentIndexChanged.connect(panel.refresh_history)
-    filters.addWidget(panel.filter,1)
-    panel.compare_button = QPushButton('Compare maps')
-    panel.compare_button.setCheckable(True)
-    panel.compare_button.toggled.connect(panel.refresh_history)
-    filters.addWidget(panel.compare_button)
-    panel.history_items_button = QPushButton('Items picked up')
-    panel.history_items_button.setEnabled(False)
-    panel.history_items_button.clicked.connect(panel.open_saved_pickups)
-    filters.addWidget(panel.history_items_button)
-    panel.journal_button=QPushButton('Drop journal')
-    panel.journal_button.setEnabled(panel.history is not None)
-    panel.journal_button.clicked.connect(panel.open_journal)
-    filters.addWidget(panel.journal_button)
-    panel.export_button = QPushButton("Export CSV…")
-    panel.export_button.clicked.connect(panel.export)
-    filters.addWidget(panel.export_button)
-    history.addLayout(filters)
-    panel.table = QTableWidget(0,6)
-    history_headers(panel)
-    panel.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-    panel.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-    panel.table.itemSelectionChanged.connect(panel.update_history_item_button)
-    panel.table.setShowGrid(False)
-    panel.table.setAlternatingRowColors(True)
-    panel.table.verticalHeader().hide()
-    panel.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
-    for column in range(1,6):panel.table.horizontalHeader().setSectionResizeMode(column,QHeaderView.ResizeMode.ResizeToContents)
-    history.addWidget(panel.table,1)
-    close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-    close.rejected.connect(panel.history_dialog.reject)
-    history.addWidget(close)
-    panel.history_button.clicked.connect(panel.history_dialog.open)
-
-
-def history_headers(panel):
-    panel.table.setHorizontalHeaderLabels(['Map / date','Level','Time',
-        'EXP gain' if panel.display_mode=='raw' else 'Progress gain','Per minute','Picked up'])
-    header=panel.table.horizontalHeaderItem(5)
-    header.setIcon(QIcon(str(Path(__file__).parent/'resources/meso.svg')))
-    header.setToolTip('Meso pickups; older runs used wallet changes')
+    panel.views=TrainingViews(panel,layout)

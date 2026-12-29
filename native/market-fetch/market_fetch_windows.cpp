@@ -233,7 +233,7 @@ public:
             listing_query.assign(expression.begin(),expression.end());
             shop=true;progressive=false;waiting=false;used=0;started=GetTickCount64();
         }
-        if (GetTickCount64()-started> ((!shop && !listing_query.empty()) ? 30000ULL : 20000ULL)) { finish(20,"The market did not become ready before the deadline."); return; }
+        if (GetTickCount64()-started> ((!shop && !listing_query.empty()) ? 60000ULL : 20000ULL)) { finish(20,"The market did not become ready before the deadline."); return; }
         if (web) web->ExecuteScript(listing_query.empty() ? READ_DOCUMENT : listing_query.c_str(),nullptr);
     }
     HRESULT created_controller(HRESULT status, ICoreWebView2Controller *value) {

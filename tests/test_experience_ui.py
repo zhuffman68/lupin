@@ -72,7 +72,8 @@ class ExperienceUiTests(unittest.TestCase):
         self.assertTrue(self.panel.state.isHidden())
         self.panel.start_button.click();self.feed(2010,1)
         self.assertIsNotNone(self.panel.tracker.run)
-        self.assertEqual(self.panel.table.window(),self.panel.history_dialog)
+        self.assertEqual(self.panel.table.window(),self.panel.window())
+        self.assertTrue(self.panel.views.history.isAncestorOf(self.panel.table))
         self.assertEqual(self.panel.notes.window(),self.panel.window())
         self.assertEqual(self.panel.map_input.window(),self.panel.window())
         self.assertFalse(hasattr(self.panel,'options_button'))
@@ -98,6 +99,7 @@ class ExperienceUiTests(unittest.TestCase):
         self.assertEqual(panel.items_count.text(), '2')
         self.assertEqual(panel.latest_pickup.name.text(), 'Bronze Ore')
         self.assertEqual(panel.latest_pickup.quantity.text(), '×2')
+        panel.show();self.app.processEvents()
         panel.items_button.click()
         cell = panel.pickup_details.table.item(0, 0)
         self.assertEqual(cell.text(), 'Bronze Ore')
@@ -117,7 +119,8 @@ class ExperienceUiTests(unittest.TestCase):
         with patch('price_lens.thumbnails.time.monotonic',return_value=time.monotonic()+1):
             panel.pickup_details.artwork.advance()
         self.assertEqual(cell.icon().pixmap(22, 22).toImage().pixelColor(11, 11), QColor('#ab572d'))
-        panel.pickup_details.reject()
+        panel.views.loot_fold.button.click()
+        QTest.qWait(210)
         self.assertEqual(media.scopes['training-live-pickups'], ())
         panel.stop()
 
@@ -127,8 +130,9 @@ class ExperienceUiTests(unittest.TestCase):
         self.assertIsNotNone(history_cell)
         QTest.mouseClick(panel.table.viewport(), Qt.MouseButton.LeftButton,
                          pos=panel.table.visualItemRect(history_cell).center())
-        self.assertTrue(panel.history_items_button.isEnabled())
-        panel.history_items_button.click()
+        QTest.qWait(210)
+        self.assertTrue(panel.views.details.isVisible())
+        self.assertIs(panel.saved_pickup_details.window(),panel)
         self.app.processEvents()
         saved = panel.saved_pickup_details.table.item(0, 0)
         self.assertEqual(saved.text(), 'Bronze Ore')
@@ -138,7 +142,7 @@ class ExperienceUiTests(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(media.scopes['training-saved-pickups'], ())
         self.assertIsNone(saved.data(Qt.ItemDataRole.UserRole))
-        panel.saved_pickup_details.reject()
+        panel.history_button.click()
         path = Path(self.directory.name) / 'sessions.csv'
         panel.history.export(path)
         with path.open(encoding='utf-8-sig', newline='') as stream:
@@ -177,9 +181,9 @@ class ExperienceUiTests(unittest.TestCase):
         card.hide()
         self.assertEqual(media.scopes[scope], ())
 
-    def test_percent_is_default_with_minute_hour_and_eta(self):
+    def test_percent_is_default_with_average_recent_and_eta(self):
         self.train()
-        self.assertEqual(self.panel.rate.text(),"+6.00%")
+        self.assertEqual(self.panel.rate.text(),"+360.0%")
         self.assertEqual(self.panel.hour_rate.text(),"+360.0%")
         self.assertEqual(self.panel.elapsed.text(),"00:31")
         self.assertIn("%",self.panel.overlay_rows()[0]["metrics"][1][1])
@@ -269,16 +273,16 @@ class ExperienceUiTests(unittest.TestCase):
 
     def test_units_and_rate_labels_remain_consistent_in_each_mode(self):
         self.train()
-        self.assertEqual(self.panel.minute_caption.text(), 'Per minute')
-        self.assertEqual(self.panel.hour_caption.text(), 'Per hour')
-        self.assertEqual([w.text() for w in self.panel.meso_captions][1:], ['Per minute','Per hour'])
+        self.assertEqual(self.panel.average_caption.text(), 'Average / hr')
+        self.assertEqual(self.panel.hour_caption.text(), 'Recent / hr')
+        self.assertEqual([w.text() for w in self.panel.meso_captions][1:], ['Average / hr','Recent / hr'])
         self.assertTrue(all('%' in w.text() for w in (self.panel.gain,self.panel.rate,self.panel.hour_rate)))
         self.panel.set_display('raw')
         self.assertTrue(all('EXP' in w.text() for w in (self.panel.gain,self.panel.rate,self.panel.hour_rate)))
         self.panel.set_display('both')
         self.assertTrue(all('%' in w.text() for w in (self.panel.gain,self.panel.rate,self.panel.hour_rate)))
         self.assertEqual([widget.text() for widget in self.panel.raw_figures],
-                         ['+310 EXP', '600 EXP', '36,000 EXP'])
+                         ['+310 EXP', '36,000 EXP', '36,000 EXP'])
 
     def test_meso_units_wait_for_confirmed_log_then_remain_inline(self):
         self.panel.show();self.app.processEvents()
@@ -318,7 +322,7 @@ class ExperienceUiTests(unittest.TestCase):
     def test_raw_and_both_keep_percentage_first(self):
         self.train()
         self.panel.set_display("raw")
-        self.assertEqual(self.panel.rate.text(),"600 EXP")
+        self.assertEqual(self.panel.rate.text(),"36,000 EXP")
         self.assertEqual(self.panel.hour_rate.text(),"36,000 EXP")
         self.assertEqual(self.panel.overlay_rows()[0]["metrics"][1][1],"600 EXP")
         self.assertNotIn("raw_hour",self.panel.overlay_rows()[0])
@@ -691,7 +695,7 @@ class ExperienceUiTests(unittest.TestCase):
         self.assertEqual(row['basis'],'')
         self.assertEqual(row['status'],'')
         self.assertEqual(self.panel.state.text(),'')
-        self.assertEqual(self.panel.rates_note.text(),'Rates based on the last 5 minutes')
+        self.assertEqual(self.panel.hour_caption.toolTip(),'Rates based on the last 5 minutes')
         self.assertAlmostEqual(self.panel.tracker.window(300)['seconds'],300)
         self.assertGreater(self.panel.mesos.seconds,300)
         self.assertTrue(row['footer'].startswith('ETA '))
@@ -760,13 +764,13 @@ class ExperienceUiTests(unittest.TestCase):
         self.panel.set_connected(True);self.panel.start();self.feed(2000)
         full='Victoria Road: Tree Dungeon, Forest Up North V'
         self.panel.tracker.map_name=full;self.panel.resize(428,650);self.panel.show();self.panel.refresh();self.app.processEvents()
-        self.assertEqual(self.panel.map_label.text(),'Tree Dungeon, Forest Up North V')
-        self.assertEqual(self.panel.map_label.toolTip(),full)
-        self.assertTrue(self.panel.map_label.property('elideRight'))
+        self.assertEqual(self.panel.map_input.placeholderText(),'Tree Dungeon, Forest Up North V')
+        self.assertEqual(self.panel.map_input.toolTip(),full)
+        self.assertEqual(self.panel.map_input.text(),'')
         self.assertEqual(self.panel.tracker.map_name,full)
-        self.assertGreaterEqual(self.panel.map_label.width(),self.panel.map_label.fontMetrics().horizontalAdvance(self.panel.map_label.text()))
+        self.assertGreaterEqual(self.panel.map_input.width(),self.panel.map_input.fontMetrics().horizontalAdvance(self.panel.map_input.placeholderText()))
         self.panel.map_input.setText('My map: route 1');self.panel.refresh()
-        self.assertEqual(self.panel.map_label.text(),'My map: route 1')
+        self.assertEqual(self.panel.map_input.text(),'My map: route 1')
 
     def test_map_changes_save_a_segment_and_continue_the_total_timer(self):
         self.train()
@@ -930,8 +934,8 @@ class ExperienceUiTests(unittest.TestCase):
         from price_lens.experience import Run
         p=self.panel
         for i, (gain,amount) in enumerate([(2,400),(4,600),(30,12000),(2,500),(2,500)]):
-            row=Run(str(i),i,'Sam','Hunter','Subway','',30,30,seconds=120,progress=gain,
-                    meso_seconds=120,meso_basis='wallet' if i==2 else 'pickups',mesos=amount)
+            row=Run(str(i),i,'Sam','Hunter','Subway','',30,30,seconds=300,progress=gain*2.5,
+                    meso_seconds=300,meso_basis='wallet' if i==2 else 'pickups',mesos=int(amount*2.5))
             if i==3:row.gaps=1
             if i==4:row.end_level=31
             p.history.save(row)
@@ -940,9 +944,11 @@ class ExperienceUiTests(unittest.TestCase):
         self.assertIn('Level changed',p.table.item(0,0).toolTip())
         p.compare_button.click()
         self.assertEqual(p.table.rowCount(),1)
-        self.assertEqual([p.table.item(0,i).text() for i in (2,4,5)],['3','+2.00%','250'])
-        self.assertIsNone(p.selected_history_run())
-        p.compare_button.click()
+        entry=p.views.map_rows[0]
+        self.assertEqual((entry.count,entry.exp_minute,entry.mesos_minute),(3,2,250))
+        self.assertEqual(p.table.item(0,0).data(Qt.ItemDataRole.UserRole)[2:],('120.00%/hr','15,000/hr'))
+        self.assertEqual(p.history_records,[])
+        p.history_button.click()
         self.assertEqual(p.table.rowCount(),5)
 
 

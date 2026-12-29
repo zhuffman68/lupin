@@ -277,6 +277,19 @@ class TooltipAssociationTests(unittest.TestCase):
             for dx,dy in outline:image.setPixelColor(x+dx,y+dy,QColor('black'))
         return image,value,found,(x,y)
 
+    def test_captured_hand_can_lag_hotspot_only_with_the_same_verified_cell(self):
+        first,_,_,_=self.hand_case(0,(11,14))
+        latest,value,found,point=self.hand_case(1,(5,18))
+        first.setPixelColor(619,135,QColor('black'))
+        proof=TooltipAssociation.read(value,found,first)
+        self.assertTrue(proof.matches(latest,point))
+        self.assertFalse(proof.matches(latest,(point[0]+36,point[1])))
+        self.assertFalse(proof.matches(latest,point,exclude=(QRect(609,141,24,17),)))
+        changed=latest.copy();changed.setPixelColor(609,130,QColor('red'))
+        self.assertFalse(proof.matches(changed,point))
+        unverified=first.copy();unverified.setPixelColor(627,144,QColor('red'))
+        self.assertFalse(TooltipAssociation.read(value,found,unverified).matches(latest,point))
+
     def test_both_native_hands_can_expose_the_corner_of_a_covered_cursor_box(self):
         for phase in range(3):
             old,value,found,_=self.hand_case(phase)

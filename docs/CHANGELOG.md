@@ -5,6 +5,28 @@ source for published downloads. A local version note or successful build does no
 mean that version has been published. Current test results and platform limits
 remain in [VERIFICATION.md](../VERIFICATION.md).
 
+## 1.0.13 · December 29, 2026
+
+[Release notes and installation](PATCH_1.0.13.md) · [Downloads](https://github.com/zhuffman68/lupin/releases/tag/v1.0.13)
+
+### Database
+
+- Fixed the last tile shifting sideways or getting cut off in category menus, including **Items → Equipment → Earrings**.
+
+### Prices
+
+- **Where seen** shows shop positions again after MesoWatch changed its shop cards and room images. Lupin still checks the seller, room and channel before showing a pin.
+- Fixed timeouts when MesoWatch’s total differs from the number of offers in the table. Large lists get more time while new offers arrive.
+- Inventory pricing now follows the correct row when hovering lower slots. Bright tabs, new-item outlines and stack quantities are less likely to interrupt a price.
+- Shop prices fade over the **Add Item** window more reliably after moving the shop, including when the bundle field is disabled.
+
+### Training
+
+- See total gains, session averages and recent hourly rates together. A live graph tracks EXP, percentage progress, mesos and item drops. Choose the in-game rates under **Settings → Tracking**.
+- Expand **Loot value and target** for farming goals and estimated NPC or market values. These are estimates before expenses.
+- Open **Training history** to explore saved runs, map changes and trends. New sessions include timelines. Older records keep their original totals.
+- **Compare maps** ranks spots for the same character and level. Runs with at least five measured minutes can now qualify despite brief interruptions.
+
 ## 1.0.12 · December 22, 2026
 
 [Release notes and installation](PATCH_1.0.12.md) · [Downloads](https://github.com/zhuffman68/lupin/releases/tag/v1.0.12)

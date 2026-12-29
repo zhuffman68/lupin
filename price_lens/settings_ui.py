@@ -210,6 +210,12 @@ class SettingsDialog(QDialog):
         layout.addWidget(w.exp_overlay_check)
         layout.addWidget(w.meso_overlay_check)
         layout.addWidget(w.pickup_overlay_check)
+        w.overlay_pace_combo=QComboBox()
+        for title,mode in (('Last 5 minutes','recent'),('Session average','session'),('Both hourly rates','both')):
+            w.overlay_pace_combo.addItem(title,mode)
+        w.overlay_pace_combo.setCurrentIndex(max(0,w.overlay_pace_combo.findData(w.exp_panel.overlay_pace)))
+        w.overlay_pace_combo.currentIndexChanged.connect(lambda *_:w.set_overlay_pace(w.overlay_pace_combo.currentData()))
+        field(layout,'Overlay rates',w.overlay_pace_combo)
         layout = self.card('Tracking', 'EXP figures')
         w.exp_display_combo = QComboBox()
         for value, title in (('percent', 'Percentage'), ('raw', 'Raw EXP'), ('both', 'Percentage + raw EXP')):

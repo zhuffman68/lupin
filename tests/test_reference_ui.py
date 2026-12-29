@@ -44,6 +44,34 @@ class Market:
 
 
 class DatabaseUiTests(unittest.TestCase):
+    def test_last_tile_stays_in_its_column_when_replacing_a_visible_grid(self):
+        from price_lens.reference_widgets import ReferenceList
+        for drops in (False, True):
+            view=ReferenceList(self.media, tiles=True, drop_tiles=drops)
+            self.addCleanup(view.deleteLater)
+            self.addCleanup(view.close)
+            view.show()
+            for width in (492,428,520):
+                view.resize(width,454)
+                self.app.processEvents()
+                for count in (5,10,3,1,11):
+                    with self.subTest(drops=drops,width=width,count=count):
+                        records=[dict(key=(count,i),name='Earrings' if i==count-1 else 'Weapons',
+                                      subtitle='12 items',target=('fixture',i)) for i in range(count)]
+                        view.populate(records)
+                        self.app.processEvents()
+                        last=view.item(count-1)
+                        box=view.visualItemRect(last)
+                        first=view.visualItemRect(view.item(0))
+                        self.assertEqual(box.x(),first.x()+((count-1)%2)*view.gridSize().width())
+                        self.assertEqual(box.width(),first.width())
+                        self.assertLess(box.right(),view.viewport().width())
+                        view.scrollToItem(last)
+                        self.app.processEvents()
+                        self.assertIs(view.itemAt(view.visualItemRect(last).center()),last)
+            view.close()
+
+
     def test_tab_switches_reuse_counts_but_a_database_reload_refreshes_them(self):
         p=self.panel;p.update_status()
         with patch.object(p.store,'metadata',wraps=p.store.metadata) as metadata,\

@@ -16,7 +16,10 @@
 "const id=window.__lupinItem,clock=performance.now(),test=location.href==='about:blank';" \
 "const unavailable=()=>({kind:'unavailable'});" \
 "const txt=(el,selector)=>el.querySelector(selector)?.textContent?.trim()||'';" \
-"const matches=el=>txt(el,'.sv-tag').toLowerCase()===seller.toLowerCase();" \
+"const shopName=el=>{" \
+"const names=el.querySelectorAll(el.querySelector('.msh-hero-name')?'.msh-hero-name > span[data-no-ko]':'.sv-tag');" \
+"return names.length===1?names[0].textContent.trim():'';};" \
+"const matches=el=>shopName(el).toLowerCase()===seller.toLowerCase();" \
 "const state=window.__lupinShopRoute||(window.__lupinShopRoute={start:clock,clicked:false});" \
 "if(!state.clicked){" \
 "if(clock-state.start>12000)return unavailable();" \
@@ -53,19 +56,21 @@
 "const age=elapsed?Number(elapsed[1])*({h:3600,d:86400,m:60,s:1})[elapsed[2][0].toLowerCase()]:/^(?:updated )?(?:just )?now$/i.test(title)?0:null;" \
 "const tag=(cls,re)=>Number(txt(root,cls).match(re)?.[1])||null;" \
 "const room=tag('.sv-fm',/^FM\\s*(\\d+)$/i),channel=tag('.sv-ch',/^CH\\s*(\\d+)$/i);" \
-"const data={kind:'shop',v:1,market:doc.market,seller:txt(root,'.sv-tag'),channel,room,age};" \
+"const data={kind:'shop',v:1,market:doc.market,seller:shopName(root),channel,room,age};" \
 "if(!Number.isFinite(window.__lupinPinStart))window.__lupinPinStart=clock;" \
 "const recent=room&&channel&&age!==null&&age<7200;" \
 "if(recent&&clock-window.__lupinPinStart<4000&&(!root.querySelector('.sv-map-wrap .sv-dot')||!root.querySelector('.sv-map-wrap .sv-map')?.src)){if(!window.__lupinWaitingPin&&location.href!=='about:blank'){window.__lupinWaitingPin=true;return {stage:'marker'}}return null;}" \
 "const job=window.__lupinShop={result:null};" \
 "(async()=>{" \
 "if(recent){" \
-"const url='https://meso.watch/data/shopmap/maps/'+(80002000+room)+'.jpg';" \
-"if(!root.isConnected||txt(root,'.sv-tag').toLowerCase()!==seller.toLowerCase())return;" \
+"const base='https://meso.watch/data/shopmap/maps/',mapId=80002000+room;" \
+"const url=root.querySelector('.sv-map-wrap .sv-map')?.src;" \
+"const format=url===base+'small/'+mapId+'.webp'?'webp':url===base+mapId+'.jpg'?'jpeg':null;" \
+"if(!root.isConnected||!matches(root))return;" \
 "if(room!==tag('.sv-fm',/^FM\\s*(\\d+)$/i)||channel!==tag('.sv-ch',/^CH\\s*(\\d+)$/i))return;" \
 "const dot=root.querySelector('.sv-map-wrap .sv-dot');" \
 "const percent=s=>/^\\d+(?:\\.\\d+)?%$/.test(s)?parseFloat(s)/100:NaN;" \
-"if(dot&&room>=1&&room<=20&&root.querySelector('.sv-map-wrap .sv-map')?.src===url){" \
+"if(dot&&room>=1&&room<=20&&format){" \
 "const x=percent(dot.style.left),y=percent(dot.style.top);" \
 "if([x,y].every(v=>v>=0&&v<=1)){" \
 "if(window.__lupinRooms?.[room-1]==='1'){data.map={id:80002000+room,x,y,cached:true};return;}" \
@@ -79,9 +84,9 @@
 "let size=0;" \
 "for(;;){const {value,done}=await stream.read();if(done)break;" \
 "if((size+=value.byteLength)>524288){await stream.cancel();return}chunks.push(value)}" \
-"const jpeg=await new Promise((resolve,reject)=>{const reader=new FileReader();" \
+"const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();" \
 "reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(new Blob(chunks))});" \
-"data.map={id:80002000+room,x,y,jpeg};" \
+"data.map={id:mapId,x,y,[format]:encoded};" \
 "}finally{clearTimeout(timer)}" \
 "}" \
 "}" \
@@ -100,9 +105,9 @@
 "</tbody></table></div>" \
 "<template><div class=\"sv-modal\"><div class=\"sv-card\">" \
 "<div class=\"sv-title\"><span class=\"sv-ago\">2 minutes ago</span><span class=\"sv-count-items\">2 items seen</span></div>" \
-"<span class=\"sv-tag\">Seller1</span><span class=\"sv-fm\">FM3</span><span class=\"sv-ch\">CH 8</span>" \
+"<div class=\"msh-hero-name\"><span data-no-ko>Seller1</span> Shop</div><span class=\"sv-fm\">FM3</span><span class=\"sv-ch\">CH 8</span>" \
 "<div class=\"sv-map-wrap\"><span class=\"sv-dot\" style=\"left:21%;top:47%\"></span><img class=\"sv-map\"></div></div></div></template>" \
-"<script>document.querySelector('template').content.querySelector('.sv-map').setAttribute('src','https://meso.watch/data/shopmap/maps/80002003.jpg')</script>"
+"<script>document.querySelector('template').content.querySelector('.sv-map').setAttribute('src','https://meso.watch/data/shopmap/maps/small/80002003.webp')</script>"
 
 static int valid_shop_seller(const char *name) {
     size_t n=strlen(name);

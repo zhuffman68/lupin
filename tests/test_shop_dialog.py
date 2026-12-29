@@ -1,6 +1,8 @@
 """Price-form visibility from pixels, independently of prices/OCR/network."""
 import unittest
 
+from itertools import product
+
 from PySide6.QtCore import QRect,Qt
 from PySide6.QtGui import QColor,QImage,QPainter
 
@@ -184,6 +186,106 @@ class ShopDialogTests(unittest.TestCase):
         self.assertIsNone(price_entry_dialog(image,None))
         self.assertIsNone(price_entry_dialog(image,QRect(0,0,70,70)))
         self.assertIsNone(price_entry_dialog(image,shop,[QRect(300,210,232,139)]))
+
+    def framed_form(self):
+        image,_,_=self.moved_native_form(420,250,cover=False)
+        result=image.copy(420,250,232,139)
+        painter=QPainter(result)
+        for i in range(3):
+            painter.fillRect(116,27+i*20,109,17,QColor('black'))
+            painter.fillRect(117,28+i*20,107,15,QColor('white'))
+        for offset,color in enumerate(('white','#556677','white')):
+            painter.fillRect(offset,4,1,130,QColor(color))
+        painter.end()
+        return result
+
+    def test_opening_under_prices_on_either_side_of_a_moved_shop(self):
+        form=self.framed_form()
+        for scale in (.75,1,1.25,1.5,2):
+            def scaled(*values):return QRect(*(round(v*scale) for v in values))
+            for shift,y in product((-150,-110,-75,-47,35,45,60,90), (105,120,133,142,155)):
+                with self.subTest(scale=scale,shift=shift,y=y):
+                    shop=scaled(400+shift-222,y,199,236)
+                    target=scaled(400,174,232,139)
+                    canvas=QImage(round(840*scale),round(410*scale),QImage.Format.Format_RGBA8888)
+                    canvas.fill(QColor('#495d81'))
+                    painter=QPainter(canvas);painter.drawImage(target,form)
+                    labels=[scaled(400+shift,y+40*i,235,40) for i in range(6)]
+                    for box in labels:painter.fillRect(box,QColor('#171c26'))
+                    painter.end()
+                    entry=ShopPriceEntry();entry.observe(canvas,shop,labels,now=1)
+                    self.assertIsNotNone(entry.rectangle)
+                    self.assertLessEqual((entry.rectangle.topLeft()-target.topLeft()).manhattanLength(),3)
+                    if y==120:
+                        entry.observe(canvas.copy(),shop,labels,now=1.5)
+                        self.assertIsNotNone(entry.rectangle)
+
+    def test_prices_clamped_at_right_edge_can_overlap_a_form_left_of_the_table(self):
+        form=self.framed_form()
+        canvas=QImage(900,540,QImage.Format.Format_RGBA8888);canvas.fill(QColor('#495d81'))
+        painter=QPainter(canvas);painter.drawImage(400,200,form)
+        label=QRect(550,230,348,36)
+        painter.fillRect(label,QColor('#171c26'));painter.end()
+        rect=ShopPriceEntry().peek(canvas,QRect(680,190,199,236),[label])
+        self.assertIsNotNone(rect)
+        self.assertLessEqual(abs(rect.x()-400),2)
+
+    def test_exposed_right_column_needs_real_fields_frame_and_button(self):
+        for missing in (None,'edge','top','white','footer','rail'):
+            with self.subTest(missing=missing):
+                image,shop,hidden=self.moved_native_form()
+                p=QPainter(image);p.drawImage(420,250,self.framed_form())
+                for box in hidden:p.fillRect(box,QColor('#171c26'))
+                if missing:
+                    rect={'edge':(644,277,4,60),'top':(620,297,22,1),'white':(550,300,90,11),
+                          'footer':(550,365,98,18),'rail':(648,250,5,139)}[missing]
+                    p.fillRect(*rect,QColor('#495d81'))
+                p.end()
+                self.assertEqual(ShopPriceEntry().peek(image,shop,hidden) is None,missing is not None)
+
+    def test_disabled_bundle_field_and_unequal_label_widths_leave_only_corners(self):
+        # The two equipment prices end about eight pixels before the
+        # fields' right edge. The shorter scroll price exposes both buttons.
+        shop=QRect(305,274,199,236)
+        masks=[QRect(526,272+40*i,w+4,40) for i,w in enumerate((236,256,257,230))]
+        for failure in (None,'bundle-on','wrong-fill','no-trim','open-box','missing-footer','closed'):
+            with self.subTest(failure=failure):
+                canvas=QImage(1100,600,QImage.Format.Format_RGBA8888)
+                canvas.fill(QColor('#495d81'))
+                p=QPainter(canvas)
+                if failure!='closed':
+                    p.drawImage(572,316,self.framed_form())
+                    if failure!='bundle-on':
+                        p.fillRect(689,384,107,15,QColor('#678abc' if failure=='wrong-fill' else '#c9cfd4'))
+                    if failure=='no-trim':p.fillRect(796,364,1,15,QColor('white'))
+                    if failure=='open-box':p.fillRect(790,363,6,1,QColor('white'))
+                    if failure=='missing-footer':p.fillRect(702,432,46,17,QColor('gray'))
+                for mask in masks:p.fillRect(mask,QColor('#171c26'))
+                p.end()
+                state=ShopPriceEntry()
+                expected=QRect(572,316,232,139) if failure in (None,'bundle-on') else None
+                for t in (1,1.15,1.5):
+                    state.observe(canvas.copy(),shop,masks,now=t)
+                    self.assertEqual(state.rectangle,expected)
+                blank=canvas.copy();blank.fill(QColor('#495d81'))
+                state.observe(blank,shop,masks,now=1.55)
+                self.assertIsNone(state.rectangle)
+
+    def test_partial_confirmation_is_brief_and_closure_wins_immediately(self):
+        image,shop,_=self.moved_native_form(cover=False)
+        masks=[QRect(420,275,226,19)]
+        partial=image.copy();p=QPainter(partial);p.fillRect(masks[0],QColor('#171c26'));p.end()
+        self.assertIsNone(ShopPriceEntry().peek(partial,shop,masks))
+        for close in (False,True):
+            state=ShopPriceEntry();state.observe(image,shop,now=1)
+            state.observe(partial,shop,masks,now=1.1)
+            self.assertIsNotNone(state.rectangle)
+            if close:
+                blank=image.copy();blank.fill(QColor('#495d81'))
+                state.observe(blank,shop,masks,now=1.11)
+            else:state.observe(partial,shop,masks,now=1.21)
+            self.assertIsNone(state.rectangle)
+            self.assertTrue(state.blocking)
 
     def test_closure_needs_a_fresh_verified_shop_read_and_ignores_late_replies(self):
         image,shop=form_image();state=ShopPriceEntry()

@@ -32,7 +32,10 @@ fn tab_row_matches(old: &[u8],new: &[u8],active:bool,fringe:usize,outer_row:bool
         let ma=*a.iter().max().unwrap();let mb=*b.iter().max().unwrap();
         let (lo,hi)=(ma.min(mb),ma.max(mb));
         let limit=if lo<=30 {14} else {8};
-        if (lo==0&&hi>2)||(lo>0&&hi>limit*lo) {return false}
+        // Match inventory_pixels.py: allow the half-level rounding of
+        // a near-white sample. Keep exact white and shape checks strict.
+        let rounding=if lo<=30 {limit/2} else {0};
+        if (lo==0&&hi>2)||(lo>0&&hi>limit*lo+rounding) {return false}
         strong_flash|=lo>0&&hi>6*lo;
         if !direction(a,b) {
             let rim=outer_row||x<edge||x>=width-edge;
@@ -109,6 +112,24 @@ mod tests {
         for y in 25..31 {pixels[(y*207+12)*3..(y*207+12)*3+3].copy_from_slice(&[255;3])}
         pixels
     }
+    #[test]
+    fn rounded_peak_preserves_the_ink_of_a_real_tab_edge() {
+        let mut base=header();
+        for (i,shade) in [18,29,43].into_iter().enumerate() {
+            let p=(28*207+17+i)*3;
+            base[p..p+3].fill(255-shade);
+        }
+        let mut peak=base.clone();
+        for y in 22..41 {for x in 6..35 {for c in 0..3 {
+            let p=(y*207+x)*3+c;
+            peak[p]=255-((255-base[p]) as f32*0.08).round() as u8;
+        }}}
+        assert!(same_header(&base,&peak,207,0));
+        assert!(same_header(&peak,&base,207,0));
+        peak[(28*207+17)*3..(28*207+18)*3].fill(255);
+        assert!(!same_header(&base,&peak,207,0));
+    }
+
     #[test]
     fn selected_tab_whitening_preserves_ink_and_all_other_header_pixels() {
         let before=header();let mut after=before.clone();

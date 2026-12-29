@@ -58,8 +58,11 @@ distinct messages.
 
 MesoWatch positions its marker relative to its own FM room image. The helper
 uses that room number and image for rooms 1–20. Only an HTTPS same-origin
-room JPEG is eligible, without credentials or redirects, within 512 KiB
-and two seconds. Coordinates must be finite fractions inside the map.
+room image is eligible, without credentials or redirects, within 512 KiB
+and two seconds. The helper checks the exact room number in the current
+small WebP path or the older JPEG path. WebP images must have a single
+frame. The current shop header must identify a single matching seller.
+Coordinates must be finite fractions inside the map.
 The decoder caps source pixels at eight million and scales large images
 to fit 768 × 448. Missing or rejected images leave the listing visible without a pin.
 The service holds one decoded image per room in memory for the session.
@@ -150,8 +153,10 @@ present. It uses only the buying tab and its local Show more buttons.
 On Linux a user stylesheet suppresses layout of the offscreen document.
 The reader still uses the page's DOM fields, text and inline marker coordinates.
 On both platforms the native poll advances table expansion and
-checks for a marker. Larger tables allow more local Show more clicks per
-poll. A ten-second page stall budget resets when the row count grows. Approximate ages use a common time
+checks for a marker. The helper delivers the first visible rows immediately.
+Subsequent polls can group several local expansions, yielding between clicks
+after two seconds of work. Linux uses nice 4 for interactive detail lookups
+and nice 10 for the background market list. Approximate ages use a common time
 origin across the preview and full table. The original timestamp takes
 priority whenever available.
 
@@ -179,9 +184,18 @@ A price rejection allows one recheck of the same rendered table after
 240 ms without a new market request. A persistent failure discards the
 partial view and retains any previous complete result.
 
-Lupin accepts a complete table only when the number of offers matches the
-site's count and all rows validate. An explicit empty state is required for
-zero offers. A malformed or incomplete table keeps the last successful
+The buying tab can show a higher total than its table has offers. On each
+page Lupin counts seller rows and adds the number remaining on the **Show
+more** button. To use a lower total, two growing prefixes under the same
+badge must predict the same number. The final table must have grown to
+exactly that size with no button left. Only known seller rows and at most
+one identified listing prompt are eligible for this fallback. A single
+page, a changing total, repeated rows without growth or unknown row types
+cannot establish a lower count. The normal exact badge match still works.
+
+Every offer in the final table must validate. An explicit empty state is
+required for zero offers. A mismatch after a preview gets a short local
+recheck. A malformed or incomplete table keeps the last successful
 result at its previous check time. The shared service can save a separately
 verified sale series if the table fails. The legacy two-source merge is
 only for older records and helper replies. It never adds rows to a new
@@ -189,10 +203,12 @@ website table.
 
 Each lookup rejects tables above 8,192 rows. The app accepts at most
 40 progress messages, 8 MiB per document and 32 MiB across the entire
-response. Item lookups have ten seconds to show progress. A fresh
-item or table milestone or an increase in validated row count renews
-that interval, up to 30 seconds in total. Repeated counts cannot extend
-the deadline. Shop lookups retain the 20-second deadline.
+response. Item lookups have ten seconds to show progress. The first
+item and table milestones can renew that interval before rows appear.
+Each increase in verified offer count allows up to 15 seconds for more
+progress. The entire lookup is capped at 60 seconds. Repeated counts
+cannot extend the deadline. Individual map lookups retain the 20-second
+deadline. These budgets do not cause retries or change the cache lifetime.
 
 `listing-last-error.json` and `shop-last-error.json` store the last failure
 and timing summaries for up to five preceding failures of that type in

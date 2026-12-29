@@ -68,6 +68,29 @@ class ShopDetailTests(unittest.TestCase):
         self.assertIsNone(parse_seller(dict(self.doc,age=7200),self.row.seller,self.now).pin)
         self.assertTrue(replace(prior, seen=self.now-7200).warning(self.row,self.now))
 
+    def test_small_room_webp_needs_exact_format_and_room(self):
+        image = QImage(260, 180, QImage.Format.Format_RGB32)
+        image.fill(QColor('#4574bf'))
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        self.assertTrue(image.save(buffer, 'WEBP'))
+        encoded = base64.b64encode(buffer.data()).decode()
+        room = dict(id=80002007, x=.849, y=.719, webp=encoded)
+
+        def report(**changes):
+            return parse_seller(dict(self.doc, map=dict(room, **changes)), 'Seller0', self.now)
+
+        pin = report().pin
+        self.assertIsNotNone(pin)
+        self.assertEqual(pin[0].size(), image.size())
+        self.assertEqual(pin[1:], (.849, .719))
+        for bad in (dict(id=80002006), dict(y=2), dict(cached=True),
+                    dict(jpeg=encoded), dict(webp=encoded[:-8]), dict(webp='A'*700000),
+                    dict(webp=self.doc['map']['jpeg'])):
+            self.assertIsNone(report(**bad).pin)
+        self.assertIsNone(parse_seller(dict(self.doc, map=dict(self.doc['map'], jpeg=encoded)),
+                                       'Seller0', self.now).pin)
+
     def test_bad_or_missing_pin_is_unavailable(self):
         for change in ({'id':80002008},{'x':float('nan')},{'y':-1},{'x':1.05},
                        {'jpeg':'not a jpeg'},{'jpeg':'A'*700000}):

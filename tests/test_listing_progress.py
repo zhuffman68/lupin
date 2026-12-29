@@ -203,21 +203,27 @@ class ProgressTransportTests(unittest.TestCase):
         self.assertEqual(batches,[{'n':1},{'n':2}])
         self.assertEqual(json.loads(self.f.output),{'done':True})
 
-    def test_progress_extends_only_with_new_rows_and_never_beyond_thirty_seconds(self):
+    def test_only_new_rows_extend_progress_beyond_thirty_seconds_with_a_hard_limit(self):
         self.assertEqual(self.f.deadline.interval(),10000)
-        for offset, rows in [(8,30),(16,70),(24,110)]:
+        self.f._consume(b'{"stage":"item"}\n')
+        self.assertEqual(self.f.deadline.interval(),10000)
+        for offset, rows in [(8,30),(16,70),(24,110),(29,150),(40,190),(52,230)]:
             self.clock=1234+offset
             self.f.progress(rows)
-            self.assertEqual(self.f.deadline.interval(),min(10,30-offset)*1000)
-        self.clock+=3
-        self.f.progress(110)
-        self.assertEqual(self.f.milestones['last_growth'],24000)
-        self.f.progress(130)
+            self.assertEqual(self.f.deadline.interval(),min(15,60-offset)*1000)
+        self.clock+=5
+        with patch.object(self.f,'_extend') as extend:
+            self.f.progress(230)
+            self.f.progress(190)
+            self.f._consume(b'{"stage":"table"}\n')
+            extend.assert_not_called()
+        self.assertEqual(self.f.milestones['last_growth'],52000)
+        self.f.progress(270)
         self.assertEqual(self.f.deadline.interval(),3000)
         self.f._timeout()
         record=json.loads((self.path/'listing-last-error.json').read_text())
-        self.assertEqual(record['elapsed_ms'],27000)
-        self.assertEqual(record['verified_rows'],130)
+        self.assertEqual(record['elapsed_ms'],57000)
+        self.assertEqual(record['verified_rows'],270)
         self.assertEqual(record['milestones_ms']['first_rows'],8000)
         self.assertNotIn(self.f.identity,json.dumps(record))
 

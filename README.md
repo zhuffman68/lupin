@@ -14,7 +14,7 @@ Check market prices, track your training, and explore Classic World.
 
 **[Download the latest release](https://github.com/zhuffman68/lupin/releases/latest)** · [Installation](#installation)
 
-[What changed in 1.0.12](docs/PATCH_1.0.12.md) · Faster shop lookups, a single Prices list and map comparisons for Training.
+[What changed in 1.0.13](docs/PATCH_1.0.13.md) · A single Training dashboard, restored shop maps and better inventory pricing.
 
 ## Prices
 
@@ -33,13 +33,15 @@ Lupin checks MesoWatch at launch and every 30 minutes. Use **Refresh market** to
 
 ## Training
 
-Start a training session to see EXP gain, meso pickups, rates per minute and hour, and your estimated time to the next level. Compact overlays keep the numbers beside the game's status bar.
+See session gains, hourly averages and recent five-minute rates together on
+one dashboard. The graph follows your run or shows up to ten recent sessions
+when idle. Switch between EXP, progress, mesos and item drops.
 
-Save a session with a map label and notes. Open **History → Compare maps** to see typical EXP and meso rates for the same character and level, along with run counts and training time.
+Expand **Loot value and target** for estimated income and farming goals,
+**Training history** for past runs, or **Compare maps** to rank training
+spots at the same level. Choose in-game overlays in **Settings → Tracking**.
 
-**Items** shows your total and latest pickup. Choose **View pickups** for the full list, **Show item overlay** for an in-game summary or **History → Drop journal** to look back by map. Your journal stays local.
-
-Lupin reads the pickup log more often during bursts. Keep it visible. Messages that disappear before Lupin can confirm them can still be missed.
+Keep the pickup log visible. Brief messages can be missed. Loot values use current local prices and exclude expenses. Your training history stays on your device.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/zhuffman68/lupin/main/docs/media/tracking.gif" width="640" alt="Lupin tracking overlays updating while a character trains">

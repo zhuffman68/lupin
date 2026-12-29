@@ -4,7 +4,7 @@ Lupin compares market prices, tracks EXP, mesos and item pickups, and includes a
 
 ## Update schedules
 
-The 1.0.12 desktop app runs three independent data checks. Current market
+The 1.0.13 desktop app runs three independent data checks. Current market
 references refresh on launch and every 30 minutes. Historical prices use
 the shared daily archive. The local Classic World database checks its own
 manifest on launch and every six hours. None of these installs a desktop
@@ -328,12 +328,20 @@ The annotation process reports its settled rectangles after the last retiring
 label fades or the last position animation ends. This releases invisible masks
 even when later updates consist only of heartbeats. Generic and shop titles
 retain exact bright ink and the normal shop cursor history.
+Rust measures inventory slots relative to the verified inventory header.
+The first cell starts at (7, 48). Five columns advance by 36 logical pixels
+and six rows by 34. Each 32 × 32 cell uses rounded absolute endpoints.
+The four-pixel horizontal gaps and two-pixel vertical gaps remain outside
+the slot. This keeps the orange highlight at the boundary on lower rows.
+
 `inventory_pixels.py` and `reader/src/inventory_pixels.rs` agree on the native
 selected-tab white pulse. Version-three exports include an explicit `sourceTab`;
 only that verified path uses an immutable `InventoryHeader` rather than a raw
 header hash. A per-pixel distance-from-white fit allows an eightfold change,
 or up to fourteenfold when the brighter pixel is within 30 RGB levels of
-white. Inactive tabs and peak flashes also need coherent brightness along
+white. A near-white nonzero distance gets half a quantization level of
+rounding tolerance before multiplication. Pure white stays strict.
+Inactive tabs and peak flashes also need coherent brightness along
 each scanline so letter shapes survive. At the raster edge that test can remove
 a shared contribution from the stationary inventory paper. Cold discovery can
 fit the same tab sprite from the small residual red and blue differences of
@@ -349,6 +357,12 @@ both colours fit the same resampled bevel and enough aligned, exposed pixels
 change in the same direction toward or away from gold. Changes stay within
 two scaled edge pixels and a separately supported physical fringe at resized
 scales. At least 16 scaled interior pixels must be exposed and match exactly.
+At 75% scale the top row alone can fit a quarter-strength bevel against
+stationary paper when at least eight aligned exposed pixels change together.
+At 1×, a full vertical line of gold can replace up to four black quantity
+pixels in the lower half of the left edge when the other exposed pixels
+match the native bevel and supply at least eight anchors and 80% coverage.
+
 Tooltip corners require two current strokes in a three-sample lane at each end,
 plus a terminating cap and both complete side rails. A single background pixel
 can no longer erase a corner; a short inventory divider through the header
@@ -589,14 +603,21 @@ and reads the default **Where to buy** table after the page loads its shop
 reports. Native polls advance local Show more batches and check
 the marker on shop pages. A reusable view polls every 100 ms while
 working. It stops evaluating JavaScript while idle. The Linux helper skips offscreen body layout
-while preserving DOM reads. The page stops expanding after ten seconds without
-row growth. The app's ten-second stall timer renews on the first item
-and table stages and each increase in verified rows. The native helper
-and parent enforce a 30-second ceiling for item lookups. Relative
+while preserving DOM reads. The parent allows ten seconds between initial
+stages and up to 15 seconds after each increase in verified rows. Both
+native helpers and the parent cap each item lookup at 60 seconds. Room
+positions still have their own 20-second limit. Relative
 time labels share one clock across the preview and complete list.
 The projection follows
 the site's order and preserves copies, reported availability and channel
 uncertainty. Promotional rows and raw sales never enter the table.
+
+The shared native table reader checks the tab badge against the [pagination
+counts](docs/MARKET_LISTINGS.md). Two growing prefixes under one badge
+can establish a smaller total from the remaining count. A completed table
+must have exactly that many offers, with no unexplained row types. A
+persistent mismatch after a preview fails as incomplete. Local expansion
+and validation do not fetch a second copy of the item.
 
 `market_listings.py` accepts the ordered page only when its count matches
 and each row passes validation. The ordered form is versioned separately
@@ -681,8 +702,11 @@ helpers open the exact item page, select its buying table and expand
 local batches to find the requested seller. The displayed seller, row
 metadata seller and exact provider item ID must agree before opening
 the active row itself. The helper never clicks a report or menu button.
-It verifies the resulting shop card again and reads age from the shop's
-relative clock. Location, time and image checks still apply.
+The resulting shop card must expose one seller name. The current card
+uses the name span in its hero heading. Older cards use the seller tag.
+A missing, ambiguous or conflicting name in a new heading cannot fall
+back to another label on the card. The helper verifies the seller, FM room
+and channel again before using the marker and reads the shop's relative age.
 
 For Where seen, `--keep-item` allows an idle view to service another
 explicit seller selection for that same item. Each complete JSON line
@@ -695,7 +719,11 @@ deadline. A cached table alone has no live page, so the first click
 may still need to open one. There is no automatic seller prefetch.
 
 The session also caches one decoded background image per FM room (1–20).
-A fixed-width room mask lets a subsequent lookup skip JPEG retrieval only
+The shared native reader accepts only the exact MesoWatch small WebP
+or legacy JPEG path for the verified room. The response supplies one
+typed image or a cache reference. The decoder checks the corresponding
+signature, size limits and single-frame WebP format. A fixed-width room
+mask lets a subsequent lookup skip image retrieval only
 after verifying the exact map URL and reading the current marker. Cached
 images supply no location or seller evidence.
 `shop_detail.py` validates the market, seller, matched channel and room,
@@ -1321,7 +1349,7 @@ The meso coin aligns with the percent symbol. The meso footer shows the last
 confirmed pickup. Paused appears immediately, and Log covered appears after
 one second of continuous obstruction. The Training tab shows ongoing
 pickup status and keeps interruption counts in History. The Training page explains the five-minute
-rate basis below the controls and retains the level beside its ETA. Positive
+rate basis on the Recent heading and retains the level beside its ETA. Positive
 meso figures include a plus sign, and GUI figures use the same green. Shop
 price-change chips share the name row, with more vertical space before the
 market/last-sale line.
@@ -1392,7 +1420,13 @@ Programs install to `/opt/lupin` or `%LOCALAPPDATA%\\Programs\\Lupin`; launchers
 
 ## Local reference database
 
-Database is the third tab, with Items / Monsters / Skills / Maps / Quests and local prefix search. Items start with category tiles, then subcategories and weapon types. Skills start with illustrated job families and job lists. Search stays available at each depth; Back restores category, query, scroll position and the selected entry's subpage/rank. Main and subnavigation tabs are centered and use the shared selected/hover colors. `reference_widgets.py` provides fixed-geometry list/tile rows, nearby-image demand and interruptible forward/back slides. Search uses the same content fade as Prices.
+Database is the third tab, with Items / Monsters / Skills / Maps / Quests and local prefix search. Items start with category tiles, then subcategories and weapon types. Skills start with illustrated job families and job lists. Search stays available at each depth; Back restores category, query, scroll position and the selected entry's subpage/rank. Main and subnavigation tabs are centered and use the shared selected/hover colors. For category and drop grids, `ReferenceList.populate` finishes the Qt icon
+layout after assigning all tile sizes when the ordered list changes.
+This keeps the last tile in its column before any scroll restoration,
+thumbnail requests or slide snapshots. Image-only updates reuse the
+existing geometry.
+
+`reference_widgets.py` provides fixed-geometry list/tile rows, nearby-image demand and interruptible forward/back slides. Search uses the same content fade as Prices.
 
 The [database publisher](docs/DATABASE_UPDATES.md) runs every six hours
 on GitHub Actions, on demand and when publisher inputs change on main.
@@ -1530,14 +1564,59 @@ Market cards read the existing shared snapshot and watch controls, with updates 
 
 ## Session history and expanded references
 
-Training → History → Compare maps uses `training_comparison.py` on saved
-segments grouped by character, level and map. A named map requires two
-measured minutes, one level and uninterrupted EXP observations. Raw mode
-requires complete raw intervals. Each run has equal weight in the median.
-Meso rates use only pickup-based runs with two measured minutes on their
-own clock. Wallet-era records remain in Sessions. Map rows show sample count
-and total measured time. Only a session can open its saved item breakdown.
-The comparison does not change exports, saved records or live five-minute rates.
+`experience_widgets.py` and `training_views.py` share a single Training
+viewport. Session gains, session hourly rates and recent hourly rates use
+one two-second snapshot. Raw EXP uses raw measured seconds, percentage
+progress uses measured EXP time and mesos use the pickup clock. The graph
+remains in the main layout. The display setting determines percentage, raw
+or both. Settings separately controls the EXP, meso and item overlays.
+The in-game rate selector retains per-minute and per-hour display for a
+single basis. Both mode uses one line for each hourly rate and an arrow
+for deviations beyond two percent of a positive average.
+
+`training_inline.py` animates the three disclosures, reveals their contents
+inside the existing outer scroll area and bounds table height with paging.
+The graph sizes against the collapsed dashboard and available viewport
+height. Training history and Compare maps share the same inline list.
+A selected session has its own embedded graph and loot breakdown.
+The Drop journal and pickup rows also use that viewport. The user can
+page through five sessions or six pickups at a time. The main graph
+uses its own metric and time range and stays independent of saved runs. Only an explicit
+CSV export opens a system file chooser.
+
+`training_stats.py` samples existing confirmed totals about every ten
+active seconds and at segment boundaries. Samples store cumulative EXP,
+percentage points, meso and item totals, separate clocks, interruption
+bits, level and sparse item deltas keyed to a segment-local name index.
+At 2,160 samples the segment halves its sample count by merging pairs,
+preserving cumulative values, interruption flags and item deltas. New runs
+share a random local session ID across map segments. Start, reset and a
+confirmed character change allocate a new ID. SessionHistory writes the
+segment and its compressed JSON timeline to SQLite in one transaction.
+The training_series table follows the existing 500-segment retention.
+Session list reads and CSV export exclude timeline blobs. Older records
+without IDs remain separate and never acquire synthetic points.
+
+`training_chart.py` paints time series and the run history graph locally.
+Measured deltas provide the rolling rate and best sustained five minutes.
+Unknown intervals break the line. Session averages use exact ledger totals
+rather than an average of displayed rates. When idle, the dashboard uses up to ten recent runs. Training history opens
+on the session list with Trends as an optional graph. The chart supports elapsed
+ranges, keyboard or pointer inspection, markers and Reduce motion. Item
+targets use exact receipt names. Loot valuation reads existing local
+references and catalog sale prices, excludes unverified prices and never
+adds a price request. Reopening a run uses current prices. Market and NPC
+estimates are alternatives. Neither affects direct meso pickups.
+
+Training → Compare maps uses `training_comparison.py` on saved
+segments grouped by character, level and map. A named map requires five
+measured minutes, one level and at least 90% measured time for the selected
+EXP unit. A legacy record without a session clock must have no relevant
+gaps. Each eligible run has equal weight in the map median. Only pickup
+records with five measured minutes contribute to map meso rates. Select
+a map to inspect its qualifying sessions and pickups. Period summaries
+use duration-weighted rates, independently of the map median. Drill-down,
+CSV and the Drop journal read the same local records.
 
 `recent_items.py` keeps at most 100 exact-item sightings in memory, replacing
 repeated reads and never retaining frames. Live observations and history share
@@ -1706,7 +1785,12 @@ scenery cannot invalidate a frame merely by changing its translucent colours.
 Versions one/two remain readable for compatibility.
 Source-cell validation masks old/new cursor footprints only when sufficient
 visible evidence remains; pointer motion alone does not invalidate a proven
-item. Changing the visible cell, name, guard, origin or token clears both the
+item. At 1× a failed comparison can retry using a unique captured hand
+in each frame within eight pixels of the OS point. Each hand needs its
+own outline and palm samples, in-slot hotspot and clear annotation masks.
+The two measured hand footprints replace the two estimates. All other
+cell, title and frame checks remain active. Changing the visible cell,
+name, guard, origin or token clears both the
 retained card and brief OCR bridge. Python geometry preserves separate native
 panels instead of joining their translucent backgrounds. Annotation placement
 avoids the complete source and both native panels; when no safe placement fits, it withholds the
@@ -1726,42 +1810,39 @@ without moving inventory protection. Fresh geometry resets its pointer offset;
 omitted anchors/comparisons clear reused row state. This prevents a wider card
 from jumping above the whole inventory when a safe above-description lane exists.
 
-`shop_dialog.py` recognizes the shop's price-entry form from aligned magenta
-labels, native paper and independently exposed controls or frame evidence. Its
-bounded search includes the complete form beyond any maximum-width shop label,
-including the first and last list rows. Our annotations are normally excluded.
-An already measured form rechecks those controls directly when the cursor splits
-a label. Geometry is memoized per immutable capture and source/mask context;
-capture can obtain its exclusion before `image_ready` without consuming the GUI
-visibility transition. `ShopPriceEntry` blocks source/offer mutation while the
-form is visible and after closure until a fresh verified shop read. The GUI
-retains stable labels, observations, history and snapshot prices during that
-hold. Only while the verified form is actually visible does it export a scaled,
-crop-adjusted rectangle on shop annotations. The canvas measures each actual
-label and eases intersecting shop labels to 35% opacity over 110 ms; other shop
-labels, inventory cards and ordinary descriptions stay opaque. Closing/moving
-the form restores unaffected labels through the same interruptible fade without
-recreating them. Reduced motion snaps to the target. Exposed fixed table rims
-still have to match while held, so a lost container removes labels immediately.
-Older in-flight responses cannot mutate held observations. Form changes never
-create a market request or imply a scrolled shop.
-When our own labels cover the inputs/buttons, those controls are unknown rather
-than missing. This path additionally requires exposed caption ink, connected
-left/bottom frame strokes, native paper and the three aligned magenta labels.
-Exposed contradictory controls still reject the form; owned paint cannot supply
-any cue. A measured form uses the same rule on later frames, avoiding a
-recognize/fade/forget loop while those masks remain present.
-When those labels instead cover the caption/magenta column of an already
-verified form, two-dimensional orange components locate its exposed footer
-controls. Three current input fields, a current footer control and independently
-exposed right/bottom rails must then prove its new position. Unrelated orange
-scenery cannot merge the control rows into one projection. The last-form hint
-ends after confirmed closure and cannot itself authorize any current geometry.
-Some screen-capture paths omit our drawing even though annotation rectangles
-remain reported. A complete current native grid (three magenta labels, three
-white fields, two orange controls) plus both physical rails can recover in that
-case. Actual opaque paint cannot supply those native cues. No such recovery
-relaxes item-title or asking-price proofs.
+`shop_dialog.py` locates the To Sell form beside a verified player shop.
+The search covers the list and the actual label column, including labels
+clamped to the left by the screen edge. A label rectangle only extends
+the search and marks pixels to exclude. Detection uses current native UI
+structure. The main path checks the magenta labels, paper and exposed
+controls. With covered controls, all three labels, caption ink and connected
+left and bottom edges are required. If only a strip of the form is exposed,
+the detector can measure either side independently. The right side needs
+three outlined white fields with consistent spacing, an orange button and
+right and bottom frame strokes. The bottom bundle field also has a disabled
+gray state. When only the ends of the fields remain exposed, they need
+both black caps, fill, right stroke and trim on each field, both footer
+buttons and both frame rails. The left side needs three aligned pink
+strips, native heading and frame. These searches have fixed candidate limits.
+See [shop recognition](docs/SHOP_RECOGNITION.md) for the fallback rules.
+
+`ShopPriceEntry.peek` shares the current capture's geometry between capture
+and GUI without consuming a visibility change. Only an existing form can
+use the bounded cursor mask. After a full match, a partial read at the
+same position can bridge up to 200 ms with independent current controls
+and rails. Partial reads cannot extend that deadline. A blank frame or
+contradictory controls end the match immediately. Following closure,
+source and offer changes still require a new verified shop read. Old
+replies cannot change held prices, rows or history. The shop rim check
+continues throughout and removes labels when its container disappears.
+
+The GUI passes a scaled, crop-adjusted form rectangle only while it is
+visible. The independent canvas checks each measured price at its drawn
+position, including during and at the end of a 95 ms move. A change in
+overlap animates to 35% opacity or back to full opacity over 110 ms.
+Unchanged targets keep their animation. Reduced motion snaps to the target.
+Inventory cards and ordinary descriptions stay opaque. The form never
+triggers a market request or a scroll.
 
 Shop container guards sample the solid outer frame strokes, excluding the
 innermost bevel pixel that blends with sold-out/selected listing backgrounds.

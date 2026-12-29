@@ -13,7 +13,8 @@ from .snapshot_fetcher import MAX_DOCUMENT, SnapshotFetcher
 
 # A stalled request cannot consume the whole slow-but-progressing budget.
 STALL_SECONDS = 10
-MAX_SECONDS = 30
+ROW_STALL_SECONDS = 15
+MAX_SECONDS = 60
 STAGES = ('item', 'table', 'shop', 'marker', 'image')
 
 
@@ -115,7 +116,8 @@ class ListingFetcher(SnapshotFetcher):
 
     def _extend(self):
         remaining = MAX_SECONDS - self._elapsed()
-        self.deadline.start(max(1, ceil(1000 * min(remaining, STALL_SECONDS))))
+        stall = ROW_STALL_SECONDS if self.row_count else STALL_SECONDS
+        self.deadline.start(max(1, ceil(1000 * min(remaining, stall))))
 
     def _consume(self, chunk):
         # Several complete lines and part of the final document may arrive

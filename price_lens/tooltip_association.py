@@ -68,6 +68,31 @@ _HAND_CONTOURS = {
 }
 
 
+def _visible_hand(image,slot,point,exclude):
+    """Locate a unique 1x native hand within eight pixels of its OS hotspot."""
+    if point is None or slot.width()!=32 or slot.height()!=32:return None
+    x,y=point
+    candidates=slot.intersected(QRect(x-8,y-8,17,17))
+    if candidates.isEmpty():return None
+    patch=candidates.adjusted(-4,0,20,21)
+    if not image.rect().contains(patch):return None
+    pixels=_pixels(image,patch)
+    stride=4*patch.width()
+    def sample(x,y,n=1):
+        offset=y*stride+x*4
+        return pixels[offset:offset+4*n]
+    found=None
+    for dy in range(candidates.height()):
+        for dx in range(4,candidates.width()+4):
+            if sample(dx+9,dy+3) not in (_SHADE,_MID,_ICE):continue
+            ink=_HAND_CONTOURS.get(tuple(sample(dx+9,dy+v,3) for v in (3,9,13)))
+            if not ink or any(sample(dx+u,dy+v)!=b'\x00\x00\x00\xff' for u,v in ink):continue
+            hand=QRect(patch.x()+dx-6,patch.y()+dy-7,28,30)
+            if found is not None or any(hand.intersects(mask) for mask in exclude):return None
+            found=hand.translated(-slot.x(),-slot.y())
+    return found
+
+
 def _hand_mask(pixels, cursor):
     """Return a smaller occlusion only for a verified native hand in a 32px cell."""
     x,y=cursor.x()+6,cursor.y()+7
@@ -103,6 +128,7 @@ class TooltipAssociation:
     header: InventoryHeader | None = None
     panel_pointer: tuple | None = None
     frame_right_trims: tuple = ()
+    captured_hand: QRect | None = None
     _matches_cache: OrderedDict = field(default_factory=OrderedDict,init=False,repr=False,compare=False)
 
     @classmethod
@@ -195,7 +221,9 @@ class TooltipAssociation:
         return cls(token,source,slot,panel,comparison,source_kind,layout,
                    read_pointer,cursor,_pixels(image,slot),tuple(regions),
                       tuple(_fingerprint(image,r) for r in regions),title,caps,header_proof,
-                   frame_right_trims=trims)
+                   frame_right_trims=trims,
+                   captured_hand=(_visible_hand(image,slot,read_pointer,exclude)
+                       if header_proof and title and source.width()==207 else None))
 
     def contains_pointer(self,pointer):
         pointer=_point(pointer)
@@ -229,7 +257,19 @@ class TooltipAssociation:
                     visible=QRegion(local).subtracted(first).subtracted(last)
                     if sum(r.width()*r.height() for r in visible.intersected(inner))<16:
                         return False
-            return same_cell(self.slot_pixels,current,self.slot.width(),self.slot.height(),visible,self.source.width()/207)
+            if same_cell(self.slot_pixels,current,self.slot.width(),self.slot.height(),visible,self.source.width()/207):
+                return True
+            # The OS cursor report can lead a captured hand during movement.
+            # Retry only with independently measured hands in the same slot.
+            # Replace the estimate instead of expanding the excluded region.
+            if (self.captured_hand is None or self.title is None or not self.contains_pointer(point)
+                    or any(self.slot.intersects(r) for r in exclude)
+                    or any(self.slot.intersects(QRect(*r)) for r in self.title.exclude)):
+                return False
+            hand=_visible_hand(image,self.slot,point,exclude)
+            if hand is None or (before.contains(self.captured_hand) and after.contains(hand)):return False
+            measured=QRegion(local).subtracted(self.captured_hand).subtracted(hand)
+            return same_cell(self.slot_pixels,current,32,32,measured,1)
         # The rectangular cursor envelope is deliberately conservative. Near
         # a cell edge it can leave a narrow, fully exposed strip below 10% of
         # the cell. Require a scaled 4x4 block's worth of exact visible pixels
